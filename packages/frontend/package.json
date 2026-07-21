@@ -4,42 +4,56 @@
   "type": "module",
   "exports": {
     ".": {
-      "import": "./lib/index.js",
-      "types": "./lib/index.d.ts"
+      "types": {
+        "@albaz/source": "./src-lib/index.ts",
+        "default": "./lib/index.d.ts"
+      },
+      "@albaz/source": "./src-lib/index.ts",
+      "import": "./lib/index.js"
     }
+  },
+  "imports": {
+    "#comp/*.vue": "./src/components/*.vue",
+    "#src/*.css": "./src/*.css",
+    "#src/*.json": "./src/*.json",
+    "#src/*.vue": "./src/*.vue",
+    "#src/*": "./src/*.ts",
+    "#store/*": "./src/stores/*.ts",
+    "#util/*": "./src/utils/*.ts"
   },
   "files": [
     "lib",
-    "dist"
+    "dist",
+    "src-lib/index.ts"
   ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
-    "albaz": "albaz",
-    "dev": "albaz dev",
-    "build": "vue-tsc -b && albaz build",
-    "preview": "albaz preview"
+    "albaz": "node scripts/albaz.mjs",
+    "dev": "node scripts/albaz.mjs dev",
+    "build": "vue-tsc -b && node scripts/albaz.mjs build",
+    "typecheck": "vue-tsc -b",
+    "preview": "node scripts/albaz.mjs preview"
   },
   "dependencies": {
-    "@albaz/schema": "^0.2.0",
+    "@albaz/schema": "workspace:^",
     "rehype-stringify": "^10.0.1",
     "remark-emoji": "^5.0.2",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
-    "remeda": "^2.32.0",
     "unified": "^11.0.5",
     "vue": "^3.5.22",
-    "vue-i18n": "^11.1.12",
+    "vue-i18n": "11.3.1",
     "vue-router": "^4.6.3",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@albaz/cli": "^0.2.0",
-    "@types/node": "^24.6.0",
+    "@types/node": "^20.19.0",
     "@vitejs/plugin-vue": "^6.0.1",
-    "@vue/tsconfig": "^0.8.1",
-    "tsconfig": "^7.0.0",
-    "typescript": "~5.9.3",
-    "vite": "npm:rolldown-vite@7.1.14",
-    "vite-tsconfig-paths": "^5.1.4",
-    "vue-tsc": "^3.1.0"
+    "@vue/tsconfig": "^0.9.1",
+    "typescript": "^6.0.3",
+    "vite": "^7.2.2",
+    "vue-tsc": "^3.3.7"
   }
 }

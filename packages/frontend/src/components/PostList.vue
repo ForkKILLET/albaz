@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PostMeta } from '@albaz/schema'
-import PostMetaV from '@comp/entities/PostMetaV.vue'
+import PostMetaV from '#comp/entities/PostMetaV.vue'
 import { computed } from 'vue'
 
 const props = defineProps<{

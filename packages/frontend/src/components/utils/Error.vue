@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PostNotFoundError } from '@util/errors'
+import type { PostNotFoundError } from '#util/errors'
 import type { ZodError } from 'zod'
 
 defineProps<{

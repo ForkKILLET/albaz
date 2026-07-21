@@ -1,8 +1,9 @@
 import colors from 'picocolors'
 
-import { logger, Logger } from './logger'
+import { logger } from './logger'
 import { isDir, resolveViteConfigPath } from './utils'
-import { Err, Ok, Result } from 'fk-result'
+import { Err, Ok } from 'fk-result'
+import type { Result } from 'fk-result'
 
 export type DistMode = 'prebuilt' | 'local' | 'vite'
 

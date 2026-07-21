@@ -1,8 +1,8 @@
 import { PostIndex, PostContent, PostMeta } from '@albaz/schema'
 
-import { Bound } from '@util/decorators'
-import { fetcher } from '@store/fetcher'
-import { PostNotFoundError } from '@util/errors'
+import { Bound } from '#util/decorators'
+import { fetcher } from '#store/fetcher'
+import { PostNotFoundError } from '#util/errors'
 
 export class PostStore {
   static { Bound(PostStore) }
@@ -20,7 +20,11 @@ export class PostStore {
   }
 
   async fetchPostContent(slug: string): Promise<PostContent> {
-    const text = await fetcher.fetchText(`/${slug}`)
+    const path = slug
+      .split('/')
+      .map(segment => encodeURIComponent(segment))
+      .join('/')
+    const text = await fetcher.fetchText(`/${path}`)
     const content = PostContent.parse({ text })
     return content
   }

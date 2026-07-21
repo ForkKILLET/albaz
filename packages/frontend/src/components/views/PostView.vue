@@ -3,11 +3,11 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import z from 'zod'
 
-import BaseView from '@comp/BaseView.vue'
-import Await from '@comp/utils/Await.vue'
-import PostContentV from '@comp/entities/PostContentV.vue'
-import PostMetaV from '@comp/entities/PostMetaV.vue'
-import { blogStore } from '@store/blog'
+import BaseView from '#comp/BaseView.vue'
+import Await from '#comp/utils/Await.vue'
+import PostContentV from '#comp/entities/PostContentV.vue'
+import PostMetaV from '#comp/entities/PostMetaV.vue'
+import { blogStore } from '#store/blog'
 
 const route = useRoute()
 

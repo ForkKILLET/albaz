@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Await from '@comp/utils/Await.vue'
+import Await from '#comp/utils/Await.vue'
 
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'

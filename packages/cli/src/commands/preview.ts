@@ -1,8 +1,11 @@
+import path from 'node:path'
+
 import * as Vite from 'vite'
 
-import { createConfigManager, previewConfigInjector } from '../utils/config'
-import { DataMode, serve } from '../utils/serve'
-import { DistMode, getDistDir } from '../utils/distDir'
+import { serve } from '../utils/serve'
+import type { DataMode } from '../utils/serve'
+import { getDistDir } from '../utils/distDir'
+import type { DistMode } from '../utils/distDir'
 import { viteLogger } from '../utils/logger'
 
 export interface Options {
@@ -13,27 +16,32 @@ export interface Options {
   dataMode: DataMode
 }
 
-export async function preview(options: Options) {
+export async function startPreviewServer(options: Options) {
   const outDir = await getDistDir({
     distMode: options.distMode,
   })
 
-  const viteServer = await Vite.preview({
-    build: {
-      outDir,
-    },
-    plugins: [
-      previewConfigInjector(),
-    ],
-    server: {
-      middlewareMode: true,
-    },
-    clearScreen: false,
-    customLogger: viteLogger,
-  })
+  const distDir = outDir
+    ? path.resolve(outDir)
+    : await Vite
+        .resolveConfig(
+          {
+            clearScreen: false,
+            customLogger: viteLogger,
+          },
+          'serve',
+          'production',
+          'production',
+          true,
+        )
+        .then(config => path.resolve(config.root, config.build.outDir))
 
-  await serve('preview', {
+  return serve('preview', {
     ...options,
-    viteServer,
+    distDir,
   })
+}
+
+export async function preview(options: Options): Promise<void> {
+  await startPreviewServer(options)
 }

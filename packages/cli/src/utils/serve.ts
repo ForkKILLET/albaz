@@ -3,11 +3,11 @@ import http from 'node:http'
 import Connect from 'connect'
 import serveStatic from 'serve-static'
 import { createProxyServer } from 'http-proxy-3'
-import * as Vite from 'vite'
+import type * as Vite from 'vite'
 import colors from 'picocolors'
 
-import { logger, Logger } from './logger'
-import { configManager, ConfigManager } from './config'
+import { logger, viteLogger } from './logger'
+import { configManager, installPreviewConfigMiddleware } from './config'
 import { isDir } from './utils'
 
 export type DataMode = 'proxy' | 'static' | 'direct'
@@ -21,13 +21,11 @@ export interface ServeOptions {
 
 export type ServeType = 'dev' | 'preview'
 
-export interface ServeInternalOptions<Type extends ServeType> extends ServeOptions {
-  viteServer: (
-    Type extends 'dev' ? Vite.ViteDevServer :
-    Type extends 'preview' ? Vite.PreviewServer :
-    never
+export type ServeInternalOptions<Type extends ServeType> = ServeOptions & (
+  Type extends 'dev'
+    ? { viteServer: Vite.ViteDevServer }
+    : { distDir: string }
   )
-}
 
 export interface ServeResult {
   app: Connect.Server
@@ -35,7 +33,7 @@ export interface ServeResult {
 }
 
 export async function serve<Type extends ServeType>(type: Type, options: ServeInternalOptions<Type>): Promise<ServeResult> {
-  const { host, port, dataMode, viteServer } = options
+  const { host, port, dataMode } = options
   const address = `http://${host}:${port}`
 
   const app = Connect()
@@ -77,8 +75,22 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     },
   })
 
-  app.use(viteServer.middlewares)
-  viteServer.config.customLogger!.info(`blog at ${colors.dim(address)}`)
+  if ('viteServer' in options) {
+    app.use(options.viteServer.middlewares)
+    options.viteServer.config.customLogger!.info(`blog at ${colors.dim(address)}`)
+  }
+  else {
+    installPreviewConfigMiddleware({
+      middlewares: app,
+      config: {
+        root: options.distDir,
+        build: { outDir: '.' },
+        preview: { headers: {} },
+      },
+    })
+    app.use(serveStatic(options.distDir, { fallthrough: false }))
+    viteLogger.info(`blog at ${colors.dim(address)}`)
+  }
 
   const handleError: Connect.ErrorHandleFunction = (err, req, res, _next) => {
     logger.error(`data error ${req.method} ${colors.dim(req.url)} - ${err.message}`)
@@ -89,17 +101,30 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
   app.use(handleError)
 
   const server = http.createServer(app)
-  server.listen(port, host)
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, host, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
 
-  process.on('SIGINT', () => {
+  const handleSigint = () => {
     console.log()
-    viteServer.close()
-    viteServer.config.customLogger!.info('vite server closed')
+
+    if ('viteServer' in options) {
+      void options.viteServer.close()
+      options.viteServer.config.customLogger!.info('vite server closed')
+    }
+
     server.close()
     logger.info('server closed')
 
     process.exit(0)
-  })
+  }
+
+  process.once('SIGINT', handleSigint)
+  server.once('close', () => process.off('SIGINT', handleSigint))
 
   return { app, server }
 }

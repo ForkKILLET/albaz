@@ -1,5 +1,8 @@
-import t from "node:path";
-const e = () => t.resolve(import.meta.dirname, "..", "dist");
-export {
-  e as getDistDir
+import path from "node:path";
+const getDistDir = () => {
+  return path.resolve(import.meta.dirname, "..", "dist");
 };
+export {
+  getDistDir
+};
+//# sourceMappingURL=index.js.map

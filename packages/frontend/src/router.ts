@@ -1,8 +1,8 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 
-import HomeView from '@comp/views/HomeView.vue'
-import PostView from '@comp/views/PostView.vue'
-import NotFoundView from '@comp/views/NotFoundView.vue'
+import HomeView from '#comp/views/HomeView.vue'
+import PostView from '#comp/views/PostView.vue'
+import NotFoundView from '#comp/views/NotFoundView.vue'
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', component: HomeView },

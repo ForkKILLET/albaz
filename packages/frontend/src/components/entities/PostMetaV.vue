@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PostMeta } from '@albaz/schema'
-import Date from '@comp/utils/Date.vue'
-import PostTagsV from '@comp/entities/PostTagsV.vue'
+import Date from '#comp/utils/Date.vue'
+import PostTagsV from '#comp/entities/PostTagsV.vue'
 
 defineProps<{
   post: PostMeta

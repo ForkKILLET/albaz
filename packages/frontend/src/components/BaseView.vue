@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { kHeaderEl } from '@util/injections'
+import { kHeaderEl } from '#util/injections'
 import { inject } from 'vue'
 
 const headerEl = inject(kHeaderEl)

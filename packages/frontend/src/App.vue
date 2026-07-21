@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, provide, useTemplateRef } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
-import * as R from 'remeda'
 
-import { kHeaderEl } from '@util/injections'
+import { kHeaderEl } from '#util/injections'
 
 const header = useTemplateRef('header')
 
@@ -19,7 +18,7 @@ const crumbs = computed(() => route.path
   .split('/')
   .filter((segment, index) => ! index || segment)
   .reduce<Crumb[]>((crumbs, segment, index, { length }) => {
-    const prevPath = R.last(crumbs)?.path ?? ''
+    const prevPath = crumbs.at(-1)?.path ?? ''
     const isLeaf = index === length - 1
     crumbs.push({
       segment: index ? segment : '~',

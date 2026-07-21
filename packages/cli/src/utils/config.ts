@@ -6,13 +6,16 @@ import { loadConfig } from 'unconfig'
 import { load as parseYaml } from 'js-yaml'
 import equal from 'fast-deep-equal'
 import colors from 'picocolors'
-import { Plugin, normalizePath, send } from 'vite'
-import { PartialDeep } from 'type-fest'
+import { normalizePath, send } from 'vite'
+import type { Plugin } from 'vite'
+import type { PartialDeep } from 'type-fest'
 import defu from 'defu'
 
-import { BlogConfig, Config } from '@albaz/schema'
+import { Config } from '@albaz/schema'
+import type { BlogConfig } from '@albaz/schema'
 import { cleanUrl } from './utils'
-import { logger, Logger } from './logger'
+import { logger } from './logger'
+import type { Logger } from './logger'
 
 export interface ConfigManagerOptions {
   logger: Logger
@@ -78,8 +81,14 @@ export const createConfigManager = (): ConfigManager => {
 
 export const configManager = createConfigManager()
 
+const serializeConfig = (config: BlogConfig): string => JSON
+  .stringify(config)
+  .replace(/</g, '\\u003c')
+  .replace(/\u2028/g, '\\u2028')
+  .replace(/\u2029/g, '\\u2029')
+
 export const generateConfigScript = (config: BlogConfig): string =>
-  `<script>window.__ALBAZ_BLOG_CONFIG__ = ${JSON.stringify(config)};</script>`
+  `<script>window.__ALBAZ_BLOG_CONFIG__ = ${serializeConfig(config)};</script>`
 
 export const buildConfigInjector = (): Plugin => ({
   name: 'albaz:build-config-injector',
@@ -91,7 +100,7 @@ export const buildConfigInjector = (): Plugin => ({
 
 export const patchConfigHtml = (html: string, config: BlogConfig): string => (
   html.replace(
-    /<script>window\.__ALBAZ_BLOG_CONFIG__ = .+?<\/script>/,
+    /<script>window\.__ALBAZ_BLOG_CONFIG__ = [\s\S]+?<\/script>/,
     generateConfigScript(config),
   )
 )
@@ -99,11 +108,11 @@ export const patchConfigHtml = (html: string, config: BlogConfig): string => (
 export const previewConfigInjector = (): Plugin => ({
   name: 'albaz:preview-config-injector',
   configurePreviewServer: (server) => {
-    return () => server.middlewares.use(async (req, res, next) => {
-      if (res.writableEnded || req.headers['sec-fetch-dest'] === 'script') return next()
+    server.middlewares.use(async (req, res, next) => {
+      if (res.writableEnded || (req.method !== 'GET' && req.method !== 'HEAD')) return next()
 
       const url = req.url && cleanUrl(req.url)
-      if (! url?.endsWith('.html')) return next()
+      if (url !== '/' && url !== '/index.html') return next()
 
       const config = await configManager.load()
 

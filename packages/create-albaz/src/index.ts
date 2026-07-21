@@ -1,13 +1,14 @@
+#!/usr/bin/env node
+
 import path from 'node:path'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 
 import * as prompts from '@clack/prompts'
 import colors from 'picocolors'
-import { Command, Option } from '@commander-js/extra-typings'
+import { Command, Option } from 'commander'
 import { glob } from 'glob'
 import { execa } from 'execa'
-import { SpawnOptions } from 'node:child_process'
 
 const DEFAULT_PROJECT_NAME = 'albaz-project'
 
@@ -194,7 +195,7 @@ const cli = new Command()
     }
   })
 
-cli.parse()
+await cli.parseAsync()
 
 function exit(message: string, code: number = 1): never {
   prompts.cancel(message)

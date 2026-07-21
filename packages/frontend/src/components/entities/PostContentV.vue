@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PostContent } from '@albaz/schema'
-import Markdown from '@comp/utils/Markdown.vue'
+import Markdown from '#comp/utils/Markdown.vue'
 
 defineProps<{
   file: string

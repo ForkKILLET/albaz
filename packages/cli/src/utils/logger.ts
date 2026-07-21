@@ -1,5 +1,4 @@
-import { Direction } from 'node:tty'
-import nodeUtil from 'node:util'
+import type { Direction } from 'node:tty'
 
 import colors from 'picocolors'
 import getAnsiRegex from 'ansi-regex'

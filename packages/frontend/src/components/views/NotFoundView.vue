@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import BaseView from '@comp/BaseView.vue'
+import BaseView from '#comp/BaseView.vue'
 
 
 </script>

@@ -1,7 +1,8 @@
 import * as Vite from 'vite'
 
 import { buildConfigInjector } from '../utils/config'
-import { serve, ServeOptions } from '../utils/serve'
+import { serve } from '../utils/serve'
+import type { ServeOptions } from '../utils/serve'
 import { resolveViteConfigPath } from '../utils/utils'
 import { logger, viteLogger } from '../utils/logger'
 

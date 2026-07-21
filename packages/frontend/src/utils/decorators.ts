@@ -1,4 +1,4 @@
-import type { Ctor, Func } from '@util/types'
+import type { Ctor, Func } from '#util/types'
 
 export const Bound = (target: Ctor) => {
   for (const key of Reflect.ownKeys(target.prototype)) {
@@ -29,4 +29,3 @@ export const Bound = (target: Ctor) => {
     }
   }
 }
-

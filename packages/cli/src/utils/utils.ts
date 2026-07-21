@@ -1,11 +1,11 @@
-import fs from 'node:fs'
+import type { Stats } from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 
 export const cleanUrl = (url: string) =>url.replace(/[?#].*$/, '')
 
 export type StatResult =
-  | { ty: 'ok', stats: fs.Stats }
+  | { ty: 'ok', stats: Stats }
   | { ty: 'not-found' }
   | { ty: 'err', err: NodeJS.ErrnoException | null }
 

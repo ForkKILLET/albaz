@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T">
 import { computed } from 'vue'
-import Error from '@comp/utils/Error.vue'
-import type { AllError } from '@util/errors'
-import { wrapPromise } from '@util/promise'
+import Error from '#comp/utils/Error.vue'
+import type { AllError } from '#util/errors'
+import { wrapPromise } from '#util/promise'
 import Loading from './Loading.vue'
 
 const props = defineProps<{

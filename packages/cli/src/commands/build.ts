@@ -1,8 +1,8 @@
 import * as Vite from 'vite'
+import dtsPlugin from 'unplugin-dts/vite'
 
-import { buildConfigInjector, createConfigManager } from '../utils/config'
+import { buildConfigInjector } from '../utils/config'
 import { resolveViteConfigPath } from '../utils/utils'
-import dtsPlugin from 'vite-plugin-dts'
 import { logger, viteLogger } from '../utils/logger'
 
 export const build = async () => {
@@ -28,6 +28,9 @@ export const build = async () => {
       }),
     ],
     build: {
+      target: 'node20',
+      minify: false,
+      sourcemap: true,
       outDir: 'lib',
       lib: {
         entry: 'src-lib/index.ts',
