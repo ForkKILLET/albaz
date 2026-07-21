@@ -34,6 +34,7 @@
     "dev": "node scripts/albaz.mjs dev",
     "build": "vue-tsc -b && node scripts/albaz.mjs build",
     "typecheck": "vue-tsc -b",
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/frontend/test",
     "preview": "node scripts/albaz.mjs preview"
   },
   "dependencies": {

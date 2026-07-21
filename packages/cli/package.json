@@ -24,7 +24,8 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/cli/test"
   },
   "devDependencies": {
     "@albaz/frontend": "workspace:^",

@@ -6,11 +6,13 @@
   "main": "index.js",
   "scripts": {
     "build": "pnpm --filter @albaz/schema build && pnpm --filter @albaz/cli build && pnpm --filter @albaz/frontend build && pnpm --filter create-albaz build && pnpm --filter @albaz/admin build",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "^6.0.3",
     "vitest": "^4.0.17"
   },
   "keywords": [],

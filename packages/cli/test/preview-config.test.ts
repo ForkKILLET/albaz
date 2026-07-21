@@ -6,11 +6,18 @@ import path from 'node:path'
 import connect from 'connect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { previewConfigInjector } from '../src/utils/config'
+import {
+  installPreviewConfigMiddleware,
+  previewConfigInjector,
+} from '../src/utils/config'
 
 describe('preview config injection', () => {
   let tempDir: string
   let server: http.Server
+
+  it('uses the typed middleware installer as the Vite preview hook', () => {
+    expect(previewConfigInjector().configurePreviewServer).toBe(installPreviewConfigMiddleware)
+  })
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-preview-'))
@@ -31,19 +38,14 @@ describe('preview config injection', () => {
 
   it.each(['/', '/index.html'])('injects runtime config for %s before static serving', async requestPath => {
     const app = connect()
-    const plugin = previewConfigInjector()
-    if (typeof plugin.configurePreviewServer !== 'function') {
-      throw new Error('Preview plugin is missing configurePreviewServer')
-    }
-
-    plugin.configurePreviewServer({
+    installPreviewConfigMiddleware({
       middlewares: app,
       config: {
         root: tempDir,
         build: { outDir: 'dist' },
         preview: { headers: {} },
       },
-    } as never)
+    })
     app.use((_req, res) => res.end('fallback'))
 
     server = http.createServer(app)

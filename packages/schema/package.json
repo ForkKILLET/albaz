@@ -23,7 +23,8 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/schema/test"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
