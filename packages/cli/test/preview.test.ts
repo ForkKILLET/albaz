@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { preview as vitePreview } from 'vite'
 
+import { RUNTIME_CONFIG_PATH } from '@albaz/schema'
 import { startPreviewServer } from '../src/commands/preview'
 
 vi.mock('vite', async (importOriginal) => {
@@ -103,6 +104,47 @@ describe('preview server', () => {
       expect(response.status).toBe(200)
       expect(await response.text()).toBe('export const ready = true')
       expect(vitePreview).not.toHaveBeenCalled()
+    }
+    finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve())
+      })
+    }
+  })
+
+  it('reloads project config for runtime requests within one server lifecycle', async () => {
+    const configPath = path.join(tempDir, 'albaz.config.yaml')
+    await fs.writeFile(configPath, `blog:
+  blogTitle: Before update
+  dataEndpoint: https://before.example/data
+`)
+
+    const { server } = await startPreviewServer({
+      host: '127.0.0.1',
+      port: 0,
+      dataMode: 'direct',
+      distMode: 'local',
+    })
+
+    try {
+      const address = server.address()
+      if (! address || typeof address === 'string') throw new Error('Missing preview server address')
+
+      const runtimeUrl = `http://127.0.0.1:${address.port}/${RUNTIME_CONFIG_PATH}`
+      await expect(fetch(runtimeUrl).then(response => response.json())).resolves.toMatchObject({
+        dataEndpoint: 'https://before.example/data',
+        legacyBlogTitle: 'Before update',
+      })
+
+      await fs.writeFile(configPath, `blog:
+  blogTitle: After update
+  dataEndpoint: https://after.example/data
+`)
+
+      await expect(fetch(runtimeUrl).then(response => response.json())).resolves.toMatchObject({
+        dataEndpoint: 'https://after.example/data',
+        legacyBlogTitle: 'After update',
+      })
     }
     finally {
       await new Promise<void>((resolve, reject) => {

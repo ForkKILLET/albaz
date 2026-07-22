@@ -3,13 +3,14 @@ import path from 'node:path'
 
 import { glob } from 'glob'
 
+import { createProjectConfigLoader } from '../config/loader'
 import { getDistDir } from '../utils/distDir'
 import { safeStat } from '../utils/utils'
-import { configManager } from '../utils/config'
 import { logger } from '../utils/logger'
 import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
 
 export const export_ = async () => {
+  const configLoader = createProjectConfigLoader()
   const distDir = await getDistDir({ distMode: 'prebuilt' })
 
   const stat = await safeStat('./dist')
@@ -40,8 +41,11 @@ export const export_ = async () => {
   })
 
   await logger.task('writing runtime config', async () => {
-    const { blog: blogConfig } = await configManager.load()
-    await writeRuntimeConfig('./dist', createRuntimeConfig(blogConfig))
+    const config = await configLoader.load()
+    await writeRuntimeConfig('./dist', createRuntimeConfig({
+      dataEndpoint: config.data.endpoint,
+      legacyBlogTitle: config.legacyBlogTitle,
+    }))
   })
 
   logger.info('export complete')

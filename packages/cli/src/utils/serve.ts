@@ -6,8 +6,8 @@ import { createProxyServer } from 'http-proxy-3'
 import type * as Vite from 'vite'
 import colors from 'picocolors'
 
+import type { ProjectConfigLoader } from '../config/loader'
 import { logger, viteLogger } from './logger'
-import { configManager } from './config'
 import { createRuntimeConfig, createRuntimeConfigMiddleware } from './runtime'
 import { isDir } from './utils'
 
@@ -26,7 +26,7 @@ export type ServeInternalOptions<Type extends ServeType> = ServeOptions & (
   Type extends 'dev'
     ? { viteServer: Vite.ViteDevServer }
     : { distDir: string }
-  )
+  ) & { configLoader: ProjectConfigLoader }
 
 export interface ServeResult {
   app: Connect.Server
@@ -34,24 +34,23 @@ export interface ServeResult {
 }
 
 export async function serve<Type extends ServeType>(type: Type, options: ServeInternalOptions<Type>): Promise<ServeResult> {
-  const { host, port, dataMode } = options
+  const { host, port, dataMode, configLoader } = options
   const address = `http://${host}:${port}`
 
   const app = Connect()
-
-  const config = await configManager.load({ ignoreCache: true })
-  const servedDataEndpoint = dataMode === 'direct' ? config.blog.dataEndpoint : '/data/'
+  const config = await configLoader.load()
+  const servedDataEndpoint = dataMode === 'direct' ? config.data.endpoint : '/data/'
 
   app.use(createRuntimeConfigMiddleware(async () => {
-    const currentConfig = await configManager.load({ ignoreCache: true })
-    return createRuntimeConfig(
-      currentConfig.blog,
-      dataMode === 'direct' ? currentConfig.blog.dataEndpoint : servedDataEndpoint,
-    )
+    const currentConfig = await configLoader.load({ refresh: true })
+    return createRuntimeConfig({
+      dataEndpoint: dataMode === 'direct' ? currentConfig.data.endpoint : servedDataEndpoint,
+      legacyBlogTitle: currentConfig.legacyBlogTitle,
+    })
   }))
 
   if (dataMode === 'static') {
-    const dataDir = options.dataDir ?? config.dev.dataDir
+    const dataDir = options.dataDir ?? config.data.localDir
     if (! dataDir) {
       logger.fatal('data directory not specified')
     }
@@ -64,7 +63,7 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     logger.info(`data at ${colors.dim(`${address}/data/`)} (static -> ${colors.dim(dataDir)})`)
   }
   else if (dataMode === 'proxy') {
-    const { dataEndpoint } = config.blog
+    const dataEndpoint = config.data.endpoint
 
     const proxyServer = createProxyServer({
       target: dataEndpoint,
@@ -76,7 +75,7 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     logger.info(`data at ${colors.dim(`${address}/data/`)} (proxy -> ${colors.dim(dataEndpoint)})`)
   }
   else if (dataMode === 'direct') {
-    logger.info(`data at ${colors.dim(config.blog.dataEndpoint)} (direct)`)
+    logger.info(`data at ${colors.dim(config.data.endpoint)} (direct)`)
   }
 
   if ('viteServer' in options) {

@@ -71,6 +71,9 @@ importers:
       unconfig:
         specifier: ^7.4.0
         version: 7.4.0
+      zod:
+        specifier: ^4.1.12
+        version: 4.1.12
     devDependencies:
       '@commander-js/extra-typings':
         specifier: ^14.0.0

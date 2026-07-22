@@ -66,7 +66,7 @@ dev:
 | `blog.dataEndpoint` | `./data` | 浏览器读取数据的基地址 |
 | `dev.dataDir` | 无 | static 模式挂载的本地目录 |
 
-CLI 会读取工作目录中的 `albaz.config.*` 并使用 `@albaz/schema` 校验。static 和 proxy 模式会在当前进程内把前端的数据地址改为 `/data/`，不会改写配置文件。
+CLI 会读取工作目录中的 `albaz.config.*`，并使用自身的项目配置 schema 校验。该配置只服务于 CLI，不属于 `@albaz/schema` 中浏览器和数据源之间的共享协议。static 和 proxy 模式会把 runtime config 中的数据地址设为 `/data/`，不会改写项目配置文件。
 
 ## 数据格式
 
@@ -115,7 +115,7 @@ CLI 会读取工作目录中的 `albaz.config.*` 并使用 `@albaz/schema` 校�
 
 | 包 | 职责 | 状态 |
 | --- | --- | --- |
-| [`@albaz/schema`](packages/schema) | 配置、manifest 与文章数据的 Zod 运行时契约 | 可用 |
+| [`@albaz/schema`](packages/schema) | runtime config、manifest 与文章数据的共享 Zod 契约 | 可用 |
 | [`@albaz/cli`](packages/cli) | 开发、构建、预览、导出与数据服务 | 可用，部分命令仍针对当前 frontend 布局 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |

@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import * as Vite from 'vite'
 
+import { createProjectConfigLoader } from '../config/loader'
 import { serve } from '../utils/serve'
 import type { DataMode } from '../utils/serve'
 import { getDistDir } from '../utils/distDir'
@@ -17,6 +18,7 @@ export interface Options {
 }
 
 export async function startPreviewServer(options: Options) {
+  const configLoader = createProjectConfigLoader()
   const outDir = await getDistDir({
     distMode: options.distMode,
   })
@@ -38,6 +40,7 @@ export async function startPreviewServer(options: Options) {
 
   return serve('preview', {
     ...options,
+    configLoader,
     distDir,
   })
 }

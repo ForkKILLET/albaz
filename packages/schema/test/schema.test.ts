@@ -4,23 +4,10 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  Config,
   PostIndex,
   RUNTIME_CONFIG_PATH,
   RuntimeConfigV1,
 } from '../src/index'
-
-describe('Config', () => {
-  it('applies the current defaults', () => {
-    expect(Config.parse({})).toEqual({
-      blog: {
-        blogTitle: 'My Albaz Blog',
-        dataEndpoint: './data',
-      },
-      dev: {},
-    })
-  })
-})
 
 describe('RuntimeConfigV1', () => {
   it('parses the public browser configuration', () => {

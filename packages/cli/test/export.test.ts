@@ -41,9 +41,8 @@ describe('export runtime config', () => {
     await fs.writeFile(
       path.join(tempDir, 'albaz.config.yaml'),
       [
-        'blog:',
-        '  blogTitle: Exported blog',
-        '  dataEndpoint: https://example.test/exported-data/',
+        'data:',
+        '  endpoint: https://example.test/exported-data/',
       ].join('\n'),
     )
     process.chdir(tempDir)
@@ -68,7 +67,6 @@ describe('export runtime config', () => {
     expect(runtimeConfig).toEqual({
       version: 1,
       dataEndpoint: 'https://example.test/exported-data/',
-      legacyBlogTitle: 'Exported blog',
     })
   })
 })

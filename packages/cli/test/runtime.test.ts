@@ -15,8 +15,8 @@ import {
 } from '../src/utils/runtime'
 
 const runtimeConfig = createRuntimeConfig({
-  blogTitle: 'Runtime test blog',
   dataEndpoint: 'https://example.test/data/',
+  legacyBlogTitle: 'Runtime test blog',
 })
 
 describe('runtime config', () => {
@@ -36,17 +36,17 @@ describe('runtime config', () => {
   })
 
   it('derives the versioned browser config without mutating project config', () => {
-    const blogConfig = {
-      blogTitle: 'A blog',
+    const options = {
       dataEndpoint: 'https://source.example/data/',
+      legacyBlogTitle: 'A blog',
     }
 
-    expect(createRuntimeConfig(blogConfig, '/data/')).toEqual({
+    expect(createRuntimeConfig({ ...options, dataEndpoint: '/data/' })).toEqual({
       version: 1,
       dataEndpoint: '/data/',
       legacyBlogTitle: 'A blog',
     })
-    expect(blogConfig.dataEndpoint).toBe('https://source.example/data/')
+    expect(options.dataEndpoint).toBe('https://source.example/data/')
   })
 
   it('serves GET and HEAD requests, including query strings, with explicit headers', async () => {

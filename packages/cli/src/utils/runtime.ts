@@ -9,18 +9,23 @@ import {
   RUNTIME_CONFIG_VERSION,
   RuntimeConfigV1 as RuntimeConfigV1Schema,
 } from '@albaz/schema'
-import type { BlogConfig, RuntimeConfigV1 } from '@albaz/schema'
+import type { RuntimeConfigV1 } from '@albaz/schema'
 import { cleanUrl } from './utils'
 
 export type RuntimeConfigProvider = () => RuntimeConfigV1 | Promise<RuntimeConfigV1>
 
-export const createRuntimeConfig = (
-  blogConfig: BlogConfig,
-  dataEndpoint = blogConfig.dataEndpoint,
-): RuntimeConfigV1 => RuntimeConfigV1Schema.parse({
+export interface CreateRuntimeConfigOptions {
+  dataEndpoint: string
+  legacyBlogTitle?: string
+}
+
+export const createRuntimeConfig = ({
+  dataEndpoint,
+  legacyBlogTitle,
+}: CreateRuntimeConfigOptions): RuntimeConfigV1 => RuntimeConfigV1Schema.parse({
   version: RUNTIME_CONFIG_VERSION,
   dataEndpoint,
-  legacyBlogTitle: blogConfig.blogTitle,
+  ...(legacyBlogTitle ? { legacyBlogTitle } : {}),
 })
 
 export const serializeRuntimeConfig = (runtimeConfig: RuntimeConfigV1): string =>

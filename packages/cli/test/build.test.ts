@@ -22,9 +22,8 @@ describe('build runtime config', () => {
     await fs.writeFile(
       path.join(tempDir, 'albaz.config.yaml'),
       [
-        'blog:',
-        '  blogTitle: Built blog',
-        '  dataEndpoint: https://example.test/built-data/',
+        'data:',
+        '  endpoint: https://example.test/built-data/',
       ].join('\n'),
     )
     process.chdir(tempDir)
@@ -45,7 +44,6 @@ describe('build runtime config', () => {
     expect(runtimeConfig).toEqual({
       version: 1,
       dataEndpoint: 'https://example.test/built-data/',
-      legacyBlogTitle: 'Built blog',
     })
   })
 })
