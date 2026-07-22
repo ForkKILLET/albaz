@@ -1,1 +1,0 @@
-{"version":3,"file":"index.js","sources":["../src-lib/index.ts"],"sourcesContent":["import path from 'node:path'\n\nexport const getDistDir = () => {\n  return path.resolve(import.meta.dirname, '..', 'dist')\n}\n"],"names":[],"mappings":";AAEO,MAAM,aAAa,MAAM;AAC9B,SAAO,KAAK,QAAQ,YAAY,SAAS,MAAM,MAAM;AACvD;"}

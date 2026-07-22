@@ -96,7 +96,7 @@ CLI 会读取工作目录中的 `albaz.config.*` 并使用 `@albaz/schema` 校�
 | 命令 | 当前行为 |
 | --- | --- |
 | `albaz dev` | 启动 Vite middleware 和数据服务；默认 `localhost:1800`、static 数据模式 |
-| `albaz build` | 构建当前 frontend 源码布局的应用和辅助库 |
+| `albaz build` | 构建当前 Vite renderer，并注入 Albaz 配置 |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到当前目录的 `./dist` 并注入配置 |
 
@@ -117,11 +117,11 @@ CLI 会读取工作目录中的 `albaz.config.*` 并使用 `@albaz/schema` 校�
 | --- | --- | --- |
 | [`@albaz/schema`](packages/schema) | 配置、manifest 与文章数据的 Zod 运行时契约 | 可用 |
 | [`@albaz/cli`](packages/cli) | 开发、构建、预览、导出与数据服务 | 可用，部分命令仍针对当前 frontend 布局 |
-| [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA、预构建站点与 `getDistDir()` | 可用 |
+| [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin`](packages/admin) | 未来的博客管理端 | 尚未实现 |
 
-主要依赖关系是 frontend → schema、CLI → schema；CLI 在 prebuilt 模式下动态定位 frontend。create-albaz 生成同时依赖 CLI 和 frontend 的消费项目，admin 目前与这条链路无关。
+主要依赖关系是 frontend → schema、CLI → schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin 目前与这条链路无关。
 
 ## 本地开发
 
@@ -142,7 +142,7 @@ pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-frontend 的仓库构建桥依赖已经生成的 CLI 产物；从根目录运行 `pnpm build` 会处理这个顺序。
+frontend 将 CLI 声明为 workspace 开发依赖并使用它注入构建配置；从根目录运行 `pnpm build` 会处理 CLI → frontend 的顺序。
 
 ## 安全边界
 

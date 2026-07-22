@@ -1,7 +1,10 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
+
 import colors from 'picocolors'
 
 import { logger } from './logger'
-import { isDir, resolveViteConfigPath } from './utils'
+import { isDir, isFile, resolveViteConfigPath } from './utils'
 import { Err, Ok } from 'fk-result'
 import type { Result } from 'fk-result'
 
@@ -13,6 +16,31 @@ export interface GetDistDirOptions {
 
 type DistDirResolver = () => Promise<Result<string | undefined, string>>
 
+const DEFAULT_RENDERER_PACKAGE = '@albaz/frontend'
+
+export interface ResolvePackageDistDirOptions {
+  packageName?: string
+  projectRoot?: string
+}
+
+export const resolvePackageDistDir = async ({
+  packageName = DEFAULT_RENDERER_PACKAGE,
+  projectRoot = process.cwd(),
+}: ResolvePackageDistDirOptions = {}): Promise<Result<string | undefined, string>> => {
+  try {
+    const requireFromProject = createRequire(path.resolve(projectRoot, 'package.json'))
+    const entryPath = requireFromProject.resolve(`${packageName}/prebuilt`)
+    if (! await isFile(entryPath)) {
+      return Err(`renderer entry does not exist: ${entryPath}`)
+    }
+    return Ok(path.dirname(entryPath))
+  }
+  catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return Err(`could not resolve renderer ${colors.green(packageName)}: ${message}`)
+  }
+}
+
 const DIST_DIR_RESOLVERS: Record<DistMode, DistDirResolver> = {
   vite: async () => {
     const hasViteConfig = await resolveViteConfigPath()
@@ -21,15 +49,7 @@ const DIST_DIR_RESOLVERS: Record<DistMode, DistDirResolver> = {
       : Err('missing Vite config file')
   },
 
-  prebuilt: async () => {
-    try {
-      const { getDistDir } = await import('@albaz/frontend')
-      return Ok(getDistDir())
-    }
-    catch (err) {
-      return Err(`missing package ${colors.green('@albaz/frontend')}`)
-    }
-  },
+  prebuilt: resolvePackageDistDir,
 
   local: async () => {
     return await isDir('./dist')

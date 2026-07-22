@@ -3,14 +3,7 @@
   "version": "0.2.0",
   "type": "module",
   "exports": {
-    ".": {
-      "types": {
-        "@albaz/source": "./src-lib/index.ts",
-        "default": "./lib/index.d.ts"
-      },
-      "@albaz/source": "./src-lib/index.ts",
-      "import": "./lib/index.js"
-    }
+    "./prebuilt": "./dist/index.html"
   },
   "imports": {
     "#comp/*.vue": "./src/components/*.vue",
@@ -22,23 +15,25 @@
     "#util/*": "./src/utils/*.ts"
   },
   "files": [
-    "lib",
-    "dist",
-    "src-lib/index.ts"
+    "dist"
   ],
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "albaz": "node scripts/albaz.mjs",
-    "dev": "node scripts/albaz.mjs dev",
-    "build": "vue-tsc -b && node scripts/albaz.mjs build",
+    "albaz": "albaz",
+    "dev": "albaz dev --data-dir ./fixtures/blog-data",
+    "build": "vue-tsc -b && albaz build",
     "typecheck": "vue-tsc -b",
     "test": "vitest run --root ../.. --config vitest.config.ts packages/frontend/test",
-    "preview": "node scripts/albaz.mjs preview"
+    "preview": "albaz preview"
   },
-  "dependencies": {
+  "devDependencies": {
+    "@albaz/cli": "workspace:^",
     "@albaz/schema": "workspace:^",
+    "@types/node": "^20.19.0",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "@vue/tsconfig": "^0.9.1",
     "rehype-stringify": "^10.0.1",
     "remark-emoji": "^5.0.2",
     "remark-parse": "^11.0.0",
@@ -47,12 +42,7 @@
     "vue": "^3.5.22",
     "vue-i18n": "11.3.1",
     "vue-router": "^4.6.3",
-    "zod": "^4.1.12"
-  },
-  "devDependencies": {
-    "@types/node": "^20.19.0",
-    "@vitejs/plugin-vue": "^6.0.1",
-    "@vue/tsconfig": "^0.9.1",
+    "zod": "^4.1.12",
     "typescript": "^6.0.3",
     "vite": "^7.2.2",
     "vue-tsc": "^3.3.7"

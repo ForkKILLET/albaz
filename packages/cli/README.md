@@ -6,7 +6,7 @@ Albaz 的命令行工具与可编程 Commander 入口，负责配置加载、数
 
 ## 安装
 
-使用 prebuilt frontend 时同时安装 CLI 的 peer dependencies：
+使用 prebuilt frontend 时，把 CLI、renderer 和 Vite 都声明为项目的直接依赖：
 
 ```sh
 pnpm add -D @albaz/cli @albaz/frontend vite
@@ -17,7 +17,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | 命令 | 当前行为 |
 | --- | --- |
 | `albaz dev` | 启动 Vite middleware 与数据服务；默认 `localhost:1800`、static 数据模式 |
-| `albaz build` | 构建当前 frontend 布局的应用与 `src-lib` 辅助库 |
+| `albaz build` | 构建当前 Vite renderer，并注入 Albaz 配置 |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到当前目录的 `./dist` |
 
@@ -48,9 +48,9 @@ const cli = createCli()
 
 ## 当前边界
 
-- `build` 使用 `src-lib/index.ts`、`tsconfig.lib.json` 和 `lib/` 等 frontend 特定布局，不是通用站点构建器；
 - `export` 会替换 `dist` 中的普通内容并注入配置，但不会复制博客数据，顶层隐藏文件也不在当前清理范围内；
-- prebuilt 模式需要可用的 `@albaz/frontend` 安装。
+- prebuilt 模式从项目根解析 `@albaz/frontend/prebuilt`，因此 renderer 必须是消费项目的直接依赖；
+- 当前默认 renderer 包名仍是 `@albaz/frontend`，尚未开放配置项。
 
 ## 仓库开发
 
