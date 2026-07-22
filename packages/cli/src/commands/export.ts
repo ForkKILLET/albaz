@@ -9,7 +9,7 @@ import { safeStat } from '../utils/utils'
 import { logger } from '../utils/logger'
 import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
 
-export const export_ = async () => {
+export const exportSite = async () => {
   const configLoader = createProjectConfigLoader()
   const distDir = await getDistDir({ distMode: 'prebuilt' })
 

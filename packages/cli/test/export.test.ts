@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { RUNTIME_CONFIG_PATH } from '@albaz/schema'
-import { export_ } from '../src/commands/export'
+import { exportSite } from '../src/commands/export'
 
 describe('export runtime config', () => {
   let originalCwd: string
@@ -54,7 +54,7 @@ describe('export runtime config', () => {
   })
 
   it('copies the renderer unchanged and writes project runtime JSON', async () => {
-    await export_()
+    await exportSite()
 
     await expect(fs.readFile(path.join(tempDir, 'dist/index.html'), 'utf8'))
       .resolves.toBe('<!doctype html><title>Prebuilt renderer</title>')

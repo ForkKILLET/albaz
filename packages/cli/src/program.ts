@@ -6,7 +6,7 @@ import type { ServeOptions } from './utils/serve'
 
 const runBuild = async () => (await import('./commands/build')).build()
 const runDev = async (options: ServeOptions) => (await import('./commands/dev')).dev(options)
-const runExport = async () => (await import('./commands/export')).export_()
+const runExport = async () => (await import('./commands/export')).exportSite()
 const runPreview = async (options: PreviewOptions) => (await import('./commands/preview')).preview(options)
 
 const hostOption = () => new Option('--host <host>', 'hostname')
