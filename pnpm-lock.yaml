@@ -18,7 +18,11 @@ importers:
         specifier: ^4.0.17
         version: 4.1.10(@types/node@20.19.43)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
 
-  packages/admin:
+  packages/admin-core:
+    dependencies:
+      '@albaz/schema':
+        specifier: workspace:^
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: ^20.19.0

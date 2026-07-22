@@ -5,7 +5,7 @@ Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它�
 这种取舍也很明确：当前展示端是客户端渲染的 hash SPA，正文需要额外请求，因此首屏速度和 SEO 并不是它的优势。
 
 > [!WARNING]
-> Albaz 仍处于早期开发阶段。manifest v1、CLI、默认 frontend 和脚手架已经形成基本闭环；测试仍未覆盖完整浏览器流程，`@albaz/admin` 也还没有实际管理功能。
+> Albaz 仍处于早期开发阶段。manifest v1、CLI、默认 frontend 和脚手架已经形成基本闭环；测试仍未覆盖完整浏览器流程，`@albaz/admin-core` 也还没有完成可用的管理功能。
 
 ## 快速开始
 
@@ -130,7 +130,7 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 | [`@albaz/cli`](packages/cli) | 项目配置、开发、构建、预览、导出与数据服务 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
-| [`@albaz/admin`](packages/admin) | 未来的博客管理端 | 尚未实现 |
+| [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地存储 | 正在实现 |
 
 CLI 与 frontend 都依赖共享协议包 schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin 目前与这条链路无关。
 
@@ -174,7 +174,7 @@ pnpm test:real-data
 - legacy manifest adapter 仍需维护，尚未规定弃用期限；
 - PostStore 没有显式刷新、失效或取消接口；
 - 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
-- admin 仍是占位包，数据写入协议、认证和存储适配器尚未设计；
+- admin-core 正在实现，admin HTTP/CLI 与 frontend 尚未建立；
 - 仓库尚无 CI、lint 和正式发布流程。
 
 近期工作顺序是：补齐服务与浏览器测试，定义 admin 所需的写入协议和信任边界，再开始管理端实现。

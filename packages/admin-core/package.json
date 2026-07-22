@@ -1,5 +1,5 @@
 {
-  "name": "@albaz/admin",
+  "name": "@albaz/admin-core",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -19,12 +19,15 @@
     "build": "vite build",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --config vitest.config.ts packages/admin/test --passWithNoTests"
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/admin-core/test --passWithNoTests"
+  },
+  "dependencies": {
+    "@albaz/schema": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
     "typescript": "^6.0.3",
-    "vite": "^7.2.2",
-    "unplugin-dts": "^1.0.3"
+    "unplugin-dts": "^1.0.3",
+    "vite": "^7.2.2"
   }
 }
