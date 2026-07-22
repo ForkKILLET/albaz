@@ -1,6 +1,6 @@
 # @albaz/schema
 
-Albaz 的共享运行时契约。CLI 和 frontend 通过本包的 Zod schema 校验浏览器 runtime config、文章索引和正文数据；它不只是 TypeScript 类型包。
+Albaz 的共享运行时契约。本包定义 CLI/frontend 之间的 runtime config，以及数据源/frontend 之间的版本化 manifest；CLI 生成并校验前者，frontend 校验两者。它不只是 TypeScript 类型包。
 
 项目文件 `albaz.config.*` 只由 CLI 使用，其 schema 归属于 `@albaz/cli`，不属于跨包协议。
 
@@ -18,21 +18,31 @@ pnpm add @albaz/schema
 | --- | --- |
 | `RuntimeConfigV1` | 浏览器读取的版本化 runtime config |
 | `RUNTIME_CONFIG_PATH` | 固定资源路径 `@albaz/runtime.json` |
-| `PostMeta` | 文章文件、标题、摘要、日期与标签 |
-| `PostIndex` | manifest 中的文章元数据数组 |
-| `PostContent` | frontend 拉取纯文本后使用的正文对象 |
+| `ManifestV1` | manifest v1 的 wire schema，日期字段保持 ISO 字符串 |
+| `MANIFEST_VERSION` | 当前 manifest 版本 `1` |
+| `MANIFEST_PATH` | 固定 manifest 路径 `@albaz/index.json` |
+| `BlogManifest` | frontend 使用的 normalized manifest，日期为 `Date` |
+| `PostMeta` | normalized 文章元数据与正文引用 |
+| `PostContentReference` | 正文相对路径和 MIME 类型 |
+| `parseManifest` | 解析 v1，或将无版本旧 manifest 迁移到 normalized model |
 
 每个 schema 都有同名 TypeScript 类型：
 
 ```ts
-import { PostIndex, RuntimeConfigV1, type PostMeta } from '@albaz/schema'
+import { RuntimeConfigV1, parseManifest, type PostMeta } from '@albaz/schema'
 
 const runtimeConfig = RuntimeConfigV1.parse(runtimeInput)
-const index = PostIndex.parse(input)
-const firstPost: PostMeta | undefined = index.posts[0]
+const { sourceVersion, manifest } = parseManifest(manifestInput, {
+  legacyBlogTitle: runtimeConfig.legacyBlogTitle,
+})
+const firstPost: PostMeta | undefined = manifest.posts[0]
 ```
 
-`RuntimeConfigV1` 校验 CLI 暴露给 renderer 的浏览器配置。`createdAt` 和 `updatedAt` 会转换成 `Date`；`PostMeta` 的字段目前全部必填，manifest 尚无协议版本字段。
+`ManifestV1` 的 `createdAt` 和 `updatedAt` 必须是包含时区的 ISO 日期时间。`parseManifest` 会将它们转换成 `Date`，并返回来源版本。
+
+每篇文章具有独立的稳定 `id`、路由 `slug` 与正文 `content.path`。`id` 和 `slug` 在整个 manifest 内必须唯一；`slug` 与正文路径必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
+
+无 `version` 的旧 `{ posts: [{ file, ... }] }` 数据仍可解析：`file` 会同时映射到 `id`、`slug` 和 `content.path`，扩展名推导正文类型。旧格式只接受 `.md` 与 `.html`；显式出现未知 `version` 时会直接抛出 `UnsupportedManifestVersionError`，不会回退为旧格式。
 
 ## 仓库开发
 

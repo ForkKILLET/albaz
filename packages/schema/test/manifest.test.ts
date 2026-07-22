@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  BlogManifest,
+  MANIFEST_PATH,
+  MANIFEST_VERSION,
+  ManifestV1,
+  UnsupportedManifestVersionError,
+  parseManifest,
+} from '../src/index'
+
+const NOW = '2026-01-02T03:04:05.000Z'
+
+const createPostV1 = (overrides: Record<string, unknown> = {}) => ({
+  id: 'hello-world',
+  slug: 'posts/hello-world',
+  title: 'Hello World',
+  summary: 'A test post',
+  createdAt: NOW,
+  updatedAt: '2026-01-03T04:05:06+08:00',
+  tags: ['albaz'],
+  content: {
+    path: 'posts/hello-world.md',
+    mediaType: 'text/markdown',
+  },
+  ...overrides,
+})
+
+const createManifestV1 = (posts = [createPostV1()]) => ({
+  version: 1,
+  blog: { title: 'Test Blog' },
+  posts,
+})
+
+describe('ManifestV1', () => {
+  it('exports the current protocol identifiers', () => {
+    expect(MANIFEST_PATH).toBe('@albaz/index.json')
+    expect(MANIFEST_VERSION).toBe(1)
+  })
+
+  it('validates wire dates and normalizes them to Date values', () => {
+    const input = createManifestV1()
+    const wire = ManifestV1.parse(input)
+    const parsed = parseManifest(input)
+
+    expect(wire.posts[0]?.createdAt).toBe(NOW)
+    expect(wire.posts[0]?.updatedAt).toBe('2026-01-03T04:05:06+08:00')
+    expect(parsed.sourceVersion).toBe(1)
+    expect(parsed.manifest).toEqual(BlogManifest.parse({
+      blog: { title: 'Test Blog' },
+      posts: [{
+        ...createPostV1(),
+        createdAt: new Date(NOW),
+        updatedAt: new Date('2026-01-03T04:05:06+08:00'),
+      }],
+    }))
+  })
+
+  it('requires an explicit timezone in wire dates', () => {
+    const input = createManifestV1([
+      createPostV1({ createdAt: '2026-01-02T03:04:05' }),
+    ])
+
+    expect(() => ManifestV1.parse(input)).toThrow()
+  })
+
+  it.each([
+    ['id', [createPostV1(), createPostV1({ slug: 'another-post' })]],
+    ['slug', [createPostV1(), createPostV1({ id: 'another-id' })]],
+  ])('rejects duplicate post %s values', (_field, posts) => {
+    expect(() => ManifestV1.parse(createManifestV1(posts))).toThrow(/duplicate post/)
+  })
+
+  it.each([
+    '',
+    '/leading',
+    'trailing/',
+    'double//segment',
+    '.',
+    '..',
+    'nested/./post',
+    'nested/../post',
+    'windows\\post',
+    'post?draft=true',
+    'post#heading',
+    'post\u0000name',
+  ])('rejects unsafe slug %j', slug => {
+    expect(() => ManifestV1.parse(
+      createManifestV1([createPostV1({ slug })]),
+    )).toThrow(/safe relative POSIX path/)
+  })
+
+  it.each([
+    '',
+    '/leading.md',
+    'trailing.md/',
+    'double//post.md',
+    './post.md',
+    '../post.md',
+    'nested/../post.md',
+    'windows\\post.md',
+    'post.md?raw=true',
+    'post.md#heading',
+    'post\u007fname.md',
+  ])('rejects unsafe content path %j', contentPath => {
+    expect(() => ManifestV1.parse(createManifestV1([
+      createPostV1({
+        content: {
+          path: contentPath,
+          mediaType: 'text/markdown',
+        },
+      }),
+    ]))).toThrow(/safe relative POSIX path/)
+  })
+
+  it('rejects an explicit unsupported version without legacy fallback', () => {
+    expect(() => parseManifest({
+      version: 2,
+      posts: [],
+    })).toThrow(UnsupportedManifestVersionError)
+  })
+
+  it('normalizes the v1 shape emitted by the scaffold', () => {
+    const parsed = parseManifest(createManifestV1([
+      createPostV1({
+        id: 'hello-world',
+        slug: 'hello-world',
+        summary: 'My first post in Albaz',
+        updatedAt: NOW,
+        tags: ['albaz', 'test'],
+        content: {
+          path: 'hello-world.md',
+          mediaType: 'text/markdown',
+        },
+      }),
+    ]))
+
+    expect(parsed.sourceVersion).toBe(1)
+    expect(parsed.manifest.blog.title).toBe('Test Blog')
+    expect(parsed.manifest.posts[0]).toEqual({
+      id: 'hello-world',
+      slug: 'hello-world',
+      title: 'Hello World',
+      summary: 'My first post in Albaz',
+      createdAt: new Date(NOW),
+      updatedAt: new Date(NOW),
+      tags: ['albaz', 'test'],
+      content: {
+        path: 'hello-world.md',
+        mediaType: 'text/markdown',
+      },
+    })
+  })
+})
+
+describe('legacy manifest adapter', () => {
+
+  it.each([
+    ['post.md', 'text/markdown'],
+    ['archive/POST.HTML', 'text/html'],
+  ] as const)('maps %s to %s', (file, mediaType) => {
+    const parsed = parseManifest(
+      {
+        posts: [{
+          file,
+          title: 'Archived post',
+          summary: '',
+          createdAt: NOW,
+          updatedAt: NOW,
+          tags: [],
+        }],
+      },
+      { legacyBlogTitle: 'Legacy Blog' },
+    )
+
+    expect(parsed.sourceVersion).toBe('legacy')
+    expect(parsed.manifest.blog.title).toBe('Legacy Blog')
+    expect(parsed.manifest.posts[0]?.content).toEqual({
+      path: file,
+      mediaType,
+    })
+  })
+
+  it('rejects unsupported legacy file types', () => {
+    expect(() => parseManifest({
+      posts: [{
+        file: 'post.txt',
+        title: 'Text post',
+        summary: '',
+        createdAt: NOW,
+        updatedAt: NOW,
+        tags: [],
+      }],
+    })).toThrow(/Unsupported legacy post media type/)
+  })
+
+  it('rejects incomplete legacy metadata', () => {
+    expect(() => parseManifest({ posts: [{ file: 'missing-fields.md' }] })).toThrow()
+  })
+})

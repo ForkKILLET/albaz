@@ -1,0 +1,211 @@
+import z from 'zod'
+
+export const MANIFEST_PATH = '@albaz/index.json'
+export const MANIFEST_VERSION = 1
+
+const RelativePosixPath = z.string().superRefine((value, ctx) => {
+  const segments = value.split('/')
+  const hasUnsafeSegment = segments.some(segment => (
+    ! segment || segment === '.' || segment === '..'
+  ))
+
+  if (
+    ! value
+    || value.startsWith('/')
+    || value.endsWith('/')
+    || value.includes('\\')
+    || value.includes('?')
+    || value.includes('#')
+    || /\p{Cc}/u.test(value)
+    || hasUnsafeSegment
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'must be a safe relative POSIX path',
+    })
+  }
+})
+
+export const ManifestMediaType = z.enum(['text/markdown', 'text/html'])
+export type ManifestMediaType = z.infer<typeof ManifestMediaType>
+
+export const PostContentReference = z.object({
+  path: RelativePosixPath,
+  mediaType: ManifestMediaType,
+})
+export type PostContentReference = z.infer<typeof PostContentReference>
+
+const ManifestPostV1 = z.object({
+  id: z.string().min(1),
+  slug: RelativePosixPath,
+  title: z.string(),
+  summary: z.string(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+  tags: z.array(z.string()),
+  content: PostContentReference,
+})
+
+interface DuplicatePostField {
+  field: 'id' | 'slug'
+  index: number
+  value: string
+}
+
+const findDuplicatePostFields = (
+  posts: readonly Pick<z.infer<typeof ManifestPostV1>, 'id' | 'slug'>[],
+): DuplicatePostField[] => {
+  const duplicates: DuplicatePostField[] = []
+
+  for (const field of ['id', 'slug'] as const) {
+    const seen = new Set<string>()
+    posts.forEach((post, index) => {
+      if (seen.has(post[field])) {
+        duplicates.push({ field, index, value: post[field] })
+      }
+      seen.add(post[field])
+    })
+  }
+
+  return duplicates
+}
+
+export const ManifestV1 = z
+  .object({
+    version: z.literal(MANIFEST_VERSION),
+    blog: z.object({
+      title: z.string().min(1),
+    }),
+    posts: z.array(ManifestPostV1),
+  })
+  .superRefine((manifest, ctx) => {
+    for (const duplicate of findDuplicatePostFields(manifest.posts)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `duplicate post ${duplicate.field}: ${duplicate.value}`,
+        path: ['posts', duplicate.index, duplicate.field],
+      })
+    }
+  })
+export type ManifestV1 = z.infer<typeof ManifestV1>
+
+export const PostMeta = z.object({
+  id: z.string().min(1),
+  slug: RelativePosixPath,
+  title: z.string(),
+  summary: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  tags: z.array(z.string()),
+  content: PostContentReference,
+})
+export type PostMeta = z.infer<typeof PostMeta>
+
+export const BlogManifest = z
+  .object({
+    blog: z.object({
+      title: z.string().min(1),
+    }),
+    posts: z.array(PostMeta),
+  })
+  .superRefine((manifest, ctx) => {
+    for (const duplicate of findDuplicatePostFields(manifest.posts)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `duplicate post ${duplicate.field}: ${duplicate.value}`,
+        path: ['posts', duplicate.index, duplicate.field],
+      })
+    }
+  })
+export type BlogManifest = z.infer<typeof BlogManifest>
+
+const LegacyPostMeta = z.object({
+  file: RelativePosixPath,
+  title: z.string(),
+  summary: z.string(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+  tags: z.array(z.string()),
+})
+
+const LegacyManifest = z.object({
+  posts: z.array(LegacyPostMeta),
+})
+
+export interface ParseManifestOptions {
+  legacyBlogTitle?: string
+}
+
+export interface ParsedManifest {
+  sourceVersion: 'legacy' | 1
+  manifest: BlogManifest
+}
+
+export class UnsupportedManifestVersionError extends Error {
+  override name = 'UnsupportedManifestVersionError'
+  readonly version: unknown
+
+  constructor(version: unknown) {
+    super(`Unsupported manifest version: ${String(version)}`)
+    this.version = version
+  }
+}
+
+const getLegacyMediaType = (file: string): ManifestMediaType => {
+  const fileLower = file.toLowerCase()
+  if (fileLower.endsWith('.md')) return 'text/markdown'
+  if (fileLower.endsWith('.html')) return 'text/html'
+  throw new Error(`Unsupported legacy post media type: ${file}`)
+}
+
+export const parseManifest = (
+  input: unknown,
+  { legacyBlogTitle = 'My Albaz Blog' }: ParseManifestOptions = {},
+): ParsedManifest => {
+  if (
+    typeof input === 'object'
+    && input !== null
+    && Object.hasOwn(input, 'version')
+  ) {
+    const inputVersion = Reflect.get(input, 'version') as unknown
+    if (inputVersion !== MANIFEST_VERSION) {
+      throw new UnsupportedManifestVersionError(inputVersion)
+    }
+
+    const manifest = ManifestV1.parse(input)
+    return {
+      sourceVersion: MANIFEST_VERSION,
+      manifest: BlogManifest.parse({
+        blog: manifest.blog,
+        posts: manifest.posts.map(post => ({
+          ...post,
+          createdAt: new Date(post.createdAt),
+          updatedAt: new Date(post.updatedAt),
+        })),
+      }),
+    }
+  }
+
+  const legacyManifest = LegacyManifest.parse(input)
+  return {
+    sourceVersion: 'legacy',
+    manifest: BlogManifest.parse({
+      blog: {
+        title: legacyBlogTitle,
+      },
+      posts: legacyManifest.posts.map(post => ({
+        id: post.file,
+        slug: post.file,
+        title: post.title,
+        summary: post.summary,
+        createdAt: post.createdAt,
+        updatedAt: post.updatedAt,
+        tags: post.tags,
+        content: {
+          path: post.file,
+          mediaType: getLegacyMediaType(post.file),
+        },
+      })),
+    }),
+  }
+}
