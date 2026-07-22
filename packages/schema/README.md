@@ -43,6 +43,8 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id` 和 `route.path` 在整个 manifest 内必须唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
+manifest v1 的根对象、`blog`、文章、`route` 与 `content` 都允许扩展字段；`ManifestV1.parse()` 和 `parseManifest()` 会保留这些未知字段，同时继续校验所有已知字段。normalized manifest 仍会移除协议字段 `version`。
+
 无 `version` 的旧 `{ posts: [{ file, ... }] }` 数据仍可解析：`file` 会同时映射到 `id`、`route.path` 和 `content.path`，扩展名推导正文类型。因此 legacy URL 仍包含文件扩展名，例如 `file: "hello.md"` 对应 `#/post/hello.md`。旧格式只接受 `.md` 与 `.html`；显式出现未知 `version` 时会直接抛出 `UnsupportedManifestVersionError`，不会回退为旧格式。
 
 ## 仓库开发

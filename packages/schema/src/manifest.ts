@@ -32,13 +32,17 @@ export type ManifestMediaType = z.infer<typeof ManifestMediaType>
 export const PostContentReference = z.object({
   path: RelativePosixPath,
   mediaType: ManifestMediaType,
-})
+}).passthrough()
 export type PostContentReference = z.infer<typeof PostContentReference>
 
 export const PostRoute = z.object({
   path: RelativePosixPath,
-})
+}).passthrough()
 export type PostRoute = z.infer<typeof PostRoute>
+
+const BlogInfo = z.object({
+  title: z.string().min(1),
+}).passthrough()
 
 const ManifestPostV1 = z.object({
   id: z.string().min(1),
@@ -49,7 +53,7 @@ const ManifestPostV1 = z.object({
   updatedAt: z.iso.datetime({ offset: true }),
   tags: z.array(z.string()),
   content: PostContentReference,
-})
+}).passthrough()
 
 interface DuplicatePostField {
   field: 'id' | 'route.path'
@@ -83,11 +87,10 @@ const findDuplicatePostFields = (
 export const ManifestV1 = z
   .object({
     version: z.literal(MANIFEST_VERSION),
-    blog: z.object({
-      title: z.string().min(1),
-    }),
+    blog: BlogInfo,
     posts: z.array(ManifestPostV1),
   })
+  .passthrough()
   .superRefine((manifest, ctx) => {
     for (const duplicate of findDuplicatePostFields(manifest.posts)) {
       ctx.addIssue({
@@ -108,16 +111,15 @@ export const PostMeta = z.object({
   updatedAt: z.date(),
   tags: z.array(z.string()),
   content: PostContentReference,
-})
+}).passthrough()
 export type PostMeta = z.infer<typeof PostMeta>
 
 export const BlogManifest = z
   .object({
-    blog: z.object({
-      title: z.string().min(1),
-    }),
+    blog: BlogInfo,
     posts: z.array(PostMeta),
   })
+  .passthrough()
   .superRefine((manifest, ctx) => {
     for (const duplicate of findDuplicatePostFields(manifest.posts)) {
       ctx.addIssue({
@@ -183,10 +185,11 @@ export const parseManifest = (
     }
 
     const manifest = ManifestV1.parse(input)
+    const { version: _version, ...normalizedManifest } = manifest
     return {
       sourceVersion: MANIFEST_VERSION,
       manifest: BlogManifest.parse({
-        blog: manifest.blog,
+        ...normalizedManifest,
         posts: manifest.posts.map(post => ({
           ...post,
           createdAt: new Date(post.createdAt),

@@ -68,6 +68,47 @@ describe('ManifestV1', () => {
     expect(() => ManifestV1.parse(input)).toThrow()
   })
 
+  it('preserves extension fields at every v1 object level', () => {
+    const input = {
+      ...createManifestV1(),
+      extensionAtRoot: { enabled: true },
+      blog: {
+        title: 'Test Blog',
+        extensionAtBlog: 'custom-theme',
+      },
+      posts: [{
+        ...createPostV1(),
+        extensionAtPost: ['draft'],
+        route: {
+          path: 'posts/hello-world',
+          extensionAtRoute: 'canonical',
+        },
+        content: {
+          path: 'posts/hello-world.md',
+          mediaType: 'text/markdown',
+          extensionAtContent: { digest: 'abc123' },
+        },
+      }],
+    }
+
+    expect(ManifestV1.parse(input)).toEqual(input)
+    expect(parseManifest(input).manifest).toMatchObject({
+      extensionAtRoot: { enabled: true },
+      blog: {
+        extensionAtBlog: 'custom-theme',
+      },
+      posts: [{
+        extensionAtPost: ['draft'],
+        route: {
+          extensionAtRoute: 'canonical',
+        },
+        content: {
+          extensionAtContent: { digest: 'abc123' },
+        },
+      }],
+    })
+  })
+
   it.each([
     [
       'id',
