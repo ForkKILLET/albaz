@@ -6,7 +6,9 @@
   "posts": [
     {
       "id": "welcome",
-      "slug": "welcome",
+      "route": {
+        "path": "welcome"
+      },
       "title": "Welcome to Albaz",
       "summary": "A local post for developing the default renderer.",
       "createdAt": "2026-07-23T00:00:00.000Z",

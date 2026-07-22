@@ -79,7 +79,9 @@ data:
   "posts": [
     {
       "id": "hello-world",
-      "slug": "hello-world",
+      "route": {
+        "path": "hello-world"
+      },
       "title": "Hello World",
       "summary": "My first post in Albaz",
       "createdAt": "2026-07-22T00:00:00.000Z",
@@ -94,9 +96,9 @@ data:
 }
 ```
 
-`id` 是稳定身份，`slug` 用于路由，`content.path` 是相对于 `dataEndpoint` 的正文路径。`id` 和 `slug` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
+`id` 是文章的稳定身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id` 和 `route.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
 
-无 `version` 的旧 `{ posts: [{ file, ... }] }` manifest 仍可读取，`.md`/`.html` 的 `file` 会被适配为新模型。显式未知版本会直接报错，不会回退。当前还没有从 frontmatter 自动生成索引的工具。
+无 `version` 的旧 `{ posts: [{ file, ... }] }` manifest 仍可读取：`file` 会同时映射为 `id`、`route.path` 和 `content.path`，`.md`/`.html` 扩展名用于推导正文类型。显式未知版本会直接报错，不会回退。当前还没有从 frontmatter 自动生成索引的工具。
 
 ## CLI
 
@@ -150,6 +152,15 @@ pnpm --filter @albaz/cli typecheck
 ```
 
 frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
+
+可以用一份不进入仓库的真实数据目录执行只读契约检查：
+
+```sh
+ln -s /path/to/blog-data .work/real-data
+pnpm test:real-data
+```
+
+也可以通过 `ALBAZ_REAL_DATA_DIR` 指定其他目录。该检查要求 manifest 已是 v1，并验证所有 `content.path` 均可读取且正文非空；它不会修改数据。常规 `pnpm test` 在未配置真实数据时会跳过这项检查。
 
 ## 安全边界
 

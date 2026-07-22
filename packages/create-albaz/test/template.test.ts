@@ -28,7 +28,9 @@ describe('create-albaz templates', () => {
       posts: [
         {
           id: 'hello-world',
-          slug: 'hello-world',
+          route: {
+            path: 'hello-world',
+          },
           title: 'Hello World',
           summary: 'My first post in Albaz',
           content: {

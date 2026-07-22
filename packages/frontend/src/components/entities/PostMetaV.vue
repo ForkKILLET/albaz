@@ -12,7 +12,7 @@ defineProps<{
 <template>
   <div :class="['post-meta', flavor]">
     <h2 class="post-title">
-      <RouterLink :to="`/post/${post.slug}`">{{ post.title }}</RouterLink>
+      <RouterLink :to="`/post/${post.route.path}`">{{ post.title }}</RouterLink>
     </h2>
     <span class="post-summary">{{ post.summary }}</span>
 

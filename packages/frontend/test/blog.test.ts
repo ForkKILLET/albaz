@@ -13,14 +13,14 @@ describe('PostStore', () => {
     vi.unstubAllGlobals()
   })
 
-  it('resolves a v1 slug to its independent content path and caches by id', async () => {
+  it('resolves a v1 route path to its independent content path and caches by id', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({
         version: 1,
         blog: { title: 'Versioned blog' },
         posts: [{
           id: 'post-1',
-          slug: 'notes/hello',
+          route: { path: 'notes/hello' },
           title: 'Hello',
           summary: 'A post',
           ...postDates,
@@ -48,7 +48,7 @@ describe('PostStore', () => {
     })
     expect(meta).toMatchObject({
       id: 'post-1',
-      slug: 'notes/hello',
+      route: { path: 'notes/hello' },
     })
     expect(content).toEqual({
       text: '# Hello',
@@ -88,7 +88,7 @@ describe('PostStore', () => {
       blog: { title: 'Legacy blog title' },
       posts: [{
         id: 'hello-world.md',
-        slug: 'hello-world.md',
+        route: { path: 'hello-world.md' },
         content: {
           path: 'hello-world.md',
           mediaType: 'text/markdown',

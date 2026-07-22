@@ -11,7 +11,7 @@ const props = defineProps<{
 const postsFiltered = computed(() => {
   const { posts, folder } = props
   if (! folder) return posts
-  return posts.filter(post => post.slug.startsWith(folder))
+  return posts.filter(post => post.route.path.startsWith(folder))
 })
 </script>
 

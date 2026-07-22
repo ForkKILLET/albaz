@@ -13,7 +13,7 @@ const route = useRoute()
 const blogStore = mustInject(kPostStore)
 
 const Params = z.object({
-  slug: z.string(),
+  routePath: z.string(),
 })
 const params = computed(() => Params.parse(route.params))
 </script>
@@ -21,12 +21,12 @@ const params = computed(() => Params.parse(route.params))
 <template>
   <BaseView>
     <template #header>
-      <Await :promise="blogStore.getPostMeta(params.slug)" #="{ data: meta }">
+      <Await :promise="blogStore.getPostMeta(params.routePath)" #="{ data: meta }">
         <PostMetaV :post="meta" flavor="title" />
       </Await>
     </template>
 
-    <Await :promise="blogStore.getPostContent(params.slug)" #="{ data: content }">
+    <Await :promise="blogStore.getPostContent(params.routePath)" #="{ data: content }">
       <PostContentV :content="content" />
     </Await>
   </BaseView>

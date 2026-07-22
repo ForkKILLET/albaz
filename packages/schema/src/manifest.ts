@@ -35,9 +35,14 @@ export const PostContentReference = z.object({
 })
 export type PostContentReference = z.infer<typeof PostContentReference>
 
+export const PostRoute = z.object({
+  path: RelativePosixPath,
+})
+export type PostRoute = z.infer<typeof PostRoute>
+
 const ManifestPostV1 = z.object({
   id: z.string().min(1),
-  slug: RelativePosixPath,
+  route: PostRoute,
   title: z.string(),
   summary: z.string(),
   createdAt: z.iso.datetime({ offset: true }),
@@ -47,23 +52,28 @@ const ManifestPostV1 = z.object({
 })
 
 interface DuplicatePostField {
-  field: 'id' | 'slug'
+  field: 'id' | 'route.path'
   index: number
+  path: ['id'] | ['route', 'path']
   value: string
 }
 
 const findDuplicatePostFields = (
-  posts: readonly Pick<z.infer<typeof ManifestPostV1>, 'id' | 'slug'>[],
+  posts: readonly Pick<z.infer<typeof ManifestPostV1>, 'id' | 'route'>[],
 ): DuplicatePostField[] => {
   const duplicates: DuplicatePostField[] = []
 
-  for (const field of ['id', 'slug'] as const) {
+  for (const field of ['id', 'route.path'] as const) {
     const seen = new Set<string>()
     posts.forEach((post, index) => {
-      if (seen.has(post[field])) {
-        duplicates.push({ field, index, value: post[field] })
+      const value = field === 'id' ? post.id : post.route.path
+      const path: DuplicatePostField['path'] = field === 'id'
+        ? ['id']
+        : ['route', 'path']
+      if (seen.has(value)) {
+        duplicates.push({ field, index, path, value })
       }
-      seen.add(post[field])
+      seen.add(value)
     })
   }
 
@@ -83,7 +93,7 @@ export const ManifestV1 = z
       ctx.addIssue({
         code: 'custom',
         message: `duplicate post ${duplicate.field}: ${duplicate.value}`,
-        path: ['posts', duplicate.index, duplicate.field],
+        path: ['posts', duplicate.index, ...duplicate.path],
       })
     }
   })
@@ -91,7 +101,7 @@ export type ManifestV1 = z.infer<typeof ManifestV1>
 
 export const PostMeta = z.object({
   id: z.string().min(1),
-  slug: RelativePosixPath,
+  route: PostRoute,
   title: z.string(),
   summary: z.string(),
   createdAt: z.date(),
@@ -113,7 +123,7 @@ export const BlogManifest = z
       ctx.addIssue({
         code: 'custom',
         message: `duplicate post ${duplicate.field}: ${duplicate.value}`,
-        path: ['posts', duplicate.index, duplicate.field],
+        path: ['posts', duplicate.index, ...duplicate.path],
       })
     }
   })
@@ -195,7 +205,9 @@ export const parseManifest = (
       },
       posts: legacyManifest.posts.map(post => ({
         id: post.file,
-        slug: post.file,
+        route: {
+          path: post.file,
+        },
         title: post.title,
         summary: post.summary,
         createdAt: post.createdAt,

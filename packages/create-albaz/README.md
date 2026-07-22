@@ -30,7 +30,7 @@ data:
   localDir: ./data
 ```
 
-博客标题写入 manifest 的 `blog.title`；示例文章使用稳定的 `id`、`slug` 和显式的 Markdown `content` 描述。
+博客标题写入 manifest 的 `blog.title`；示例文章使用稳定的 `id`、相对于 `/post` 的 `route.path`，以及相对于数据端点的 Markdown `content.path`。
 
 生成项目提供以下脚本：
 

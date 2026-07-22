@@ -13,7 +13,9 @@ const NOW = '2026-01-02T03:04:05.000Z'
 
 const createPostV1 = (overrides: Record<string, unknown> = {}) => ({
   id: 'hello-world',
-  slug: 'posts/hello-world',
+  route: {
+    path: 'posts/hello-world',
+  },
   title: 'Hello World',
   summary: 'A test post',
   createdAt: NOW,
@@ -26,7 +28,9 @@ const createPostV1 = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const createManifestV1 = (posts = [createPostV1()]) => ({
+const createManifestV1 = (
+  posts: readonly ReturnType<typeof createPostV1>[] = [createPostV1()],
+) => ({
   version: 1,
   blog: { title: 'Test Blog' },
   posts,
@@ -65,10 +69,25 @@ describe('ManifestV1', () => {
   })
 
   it.each([
-    ['id', [createPostV1(), createPostV1({ slug: 'another-post' })]],
-    ['slug', [createPostV1(), createPostV1({ id: 'another-id' })]],
-  ])('rejects duplicate post %s values', (_field, posts) => {
-    expect(() => ManifestV1.parse(createManifestV1(posts))).toThrow(/duplicate post/)
+    [
+      'id',
+      [createPostV1(), createPostV1({ route: { path: 'another-post' } })],
+      ['posts', 1, 'id'],
+    ],
+    [
+      'route.path',
+      [createPostV1(), createPostV1({ id: 'another-id' })],
+      ['posts', 1, 'route', 'path'],
+    ],
+  ] as const)('rejects duplicate post %s values', (field, posts, path) => {
+    const result = ManifestV1.safeParse(createManifestV1(posts))
+
+    expect(result.success).toBe(false)
+    if (result.success) throw new Error('expected manifest validation to fail')
+    expect(result.error.issues).toContainEqual(expect.objectContaining({
+      message: expect.stringContaining(`duplicate post ${field}`),
+      path,
+    }))
   })
 
   it.each([
@@ -84,9 +103,9 @@ describe('ManifestV1', () => {
     'post?draft=true',
     'post#heading',
     'post\u0000name',
-  ])('rejects unsafe slug %j', slug => {
+  ])('rejects unsafe route path %j', routePath => {
     expect(() => ManifestV1.parse(
-      createManifestV1([createPostV1({ slug })]),
+      createManifestV1([createPostV1({ route: { path: routePath } })]),
     )).toThrow(/safe relative POSIX path/)
   })
 
@@ -124,7 +143,9 @@ describe('ManifestV1', () => {
     const parsed = parseManifest(createManifestV1([
       createPostV1({
         id: 'hello-world',
-        slug: 'hello-world',
+        route: {
+          path: 'hello-world',
+        },
         summary: 'My first post in Albaz',
         updatedAt: NOW,
         tags: ['albaz', 'test'],
@@ -139,7 +160,9 @@ describe('ManifestV1', () => {
     expect(parsed.manifest.blog.title).toBe('Test Blog')
     expect(parsed.manifest.posts[0]).toEqual({
       id: 'hello-world',
-      slug: 'hello-world',
+      route: {
+        path: 'hello-world',
+      },
       title: 'Hello World',
       summary: 'My first post in Albaz',
       createdAt: new Date(NOW),
@@ -175,9 +198,15 @@ describe('legacy manifest adapter', () => {
 
     expect(parsed.sourceVersion).toBe('legacy')
     expect(parsed.manifest.blog.title).toBe('Legacy Blog')
-    expect(parsed.manifest.posts[0]?.content).toEqual({
-      path: file,
-      mediaType,
+    expect(parsed.manifest.posts[0]).toMatchObject({
+      id: file,
+      route: {
+        path: file,
+      },
+      content: {
+        path: file,
+        mediaType,
+      },
     })
   })
 

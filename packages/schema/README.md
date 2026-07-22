@@ -22,7 +22,8 @@ pnpm add @albaz/schema
 | `MANIFEST_VERSION` | 当前 manifest 版本 `1` |
 | `MANIFEST_PATH` | 固定 manifest 路径 `@albaz/index.json` |
 | `BlogManifest` | frontend 使用的 normalized manifest，日期为 `Date` |
-| `PostMeta` | normalized 文章元数据与正文引用 |
+| `PostMeta` | normalized 文章元数据、路由与正文引用 |
+| `PostRoute` | 相对于 frontend `/post` 路由的文章路径 |
 | `PostContentReference` | 正文相对路径和 MIME 类型 |
 | `parseManifest` | 解析 v1，或将无版本旧 manifest 迁移到 normalized model |
 
@@ -40,9 +41,9 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 `ManifestV1` 的 `createdAt` 和 `updatedAt` 必须是包含时区的 ISO 日期时间。`parseManifest` 会将它们转换成 `Date`，并返回来源版本。
 
-每篇文章具有独立的稳定 `id`、路由 `slug` 与正文 `content.path`。`id` 和 `slug` 在整个 manifest 内必须唯一；`slug` 与正文路径必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
+每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id` 和 `route.path` 在整个 manifest 内必须唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
-无 `version` 的旧 `{ posts: [{ file, ... }] }` 数据仍可解析：`file` 会同时映射到 `id`、`slug` 和 `content.path`，扩展名推导正文类型。旧格式只接受 `.md` 与 `.html`；显式出现未知 `version` 时会直接抛出 `UnsupportedManifestVersionError`，不会回退为旧格式。
+无 `version` 的旧 `{ posts: [{ file, ... }] }` 数据仍可解析：`file` 会同时映射到 `id`、`route.path` 和 `content.path`，扩展名推导正文类型。因此 legacy URL 仍包含文件扩展名，例如 `file: "hello.md"` 对应 `#/post/hello.md`。旧格式只接受 `.md` 与 `.html`；显式出现未知 `version` 时会直接抛出 `UnsupportedManifestVersionError`，不会回退为旧格式。
 
 ## 仓库开发
 

@@ -24,10 +24,10 @@ frontend 会：
 
 1. 请求并校验 `./@albaz/runtime.json`；
 2. 请求并解析 `{dataEndpoint}/@albaz/index.json`；
-3. 用 `post.slug` 生成文章路由，再根据独立的 `post.content.path` 请求正文；
+3. 把 `post.route.path` 接在 `/post` 后生成文章路由，再按相对于 `dataEndpoint` 的 `post.content.path` 请求正文；
 4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML。
 
-manifest v1 包含博客标题以及稳定的文章 `id`、路由 `slug` 和正文描述。frontend 也会把旧版 `{ posts: [{ file, ... }] }` manifest 适配成相同的内部模型；兼容期间，旧版博客标题来自 runtime config 的 `legacyBlogTitle`。
+manifest v1 包含博客标题，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 也会把旧版 `{ posts: [{ file, ... }] }` manifest 适配成相同的内部模型：`file` 同时成为 `id`、`route.path` 和 `content.path`；兼容期间，旧版博客标题来自 runtime config 的 `legacyBlogTitle`。
 
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 与转换结果当前直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿。
 

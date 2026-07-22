@@ -12,7 +12,7 @@ export class PostStore {
   readonly legacyBlogTitle: string | undefined
   manifest: BlogManifest | null = null
   manifestPromise: Promise<BlogManifest> | null = null
-  readonly postMetasBySlug = new Map<string, PostMeta>()
+  readonly postMetasByRoutePath = new Map<string, PostMeta>()
   readonly postContentsById = new Map<string, PostContent>()
   readonly postContentPromisesById = new Map<string, Promise<PostContent>>()
 
@@ -27,7 +27,7 @@ export class PostStore {
       legacyBlogTitle: this.legacyBlogTitle,
     })
     manifest.posts.forEach(post => {
-      this.postMetasBySlug.set(post.slug, post)
+      this.postMetasByRoutePath.set(post.route.path, post)
     })
     return manifest
   }
@@ -53,15 +53,15 @@ export class PostStore {
     }
   }
 
-  async getPostMeta(slug: string): Promise<PostMeta> {
+  async getPostMeta(routePath: string): Promise<PostMeta> {
     await this.getManifest()
-    const meta = this.postMetasBySlug.get(slug)
-    if (! meta) throw new PostNotFoundError(slug)
+    const meta = this.postMetasByRoutePath.get(routePath)
+    if (! meta) throw new PostNotFoundError(routePath)
     return meta
   }
 
-  async getPostContent(slug: string): Promise<PostContent> {
-    const post = await this.getPostMeta(slug)
+  async getPostContent(routePath: string): Promise<PostContent> {
+    const post = await this.getPostMeta(routePath)
     const cached = this.postContentsById.get(post.id)
     if (cached) return cached
 
