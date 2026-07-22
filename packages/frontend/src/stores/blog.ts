@@ -1,4 +1,5 @@
-import { PostIndex, PostContent, PostMeta } from '@albaz/schema'
+import { MANIFEST_PATH, parseManifest } from '@albaz/schema'
+import type { BlogManifest, PostMeta } from '@albaz/schema'
 
 import { Bound } from '#util/decorators'
 import type { Fetcher } from '#store/fetcher'
@@ -8,44 +9,80 @@ export class PostStore {
   static { Bound(PostStore) }
 
   readonly fetcher: Fetcher
-  postIndex: PostIndex | null = null
-  postMetas: Record<string, PostMeta> = {}
-  postContents: Record<string, PostContent> = {}
+  readonly legacyBlogTitle: string | undefined
+  manifest: BlogManifest | null = null
+  manifestPromise: Promise<BlogManifest> | null = null
+  readonly postMetasBySlug = new Map<string, PostMeta>()
+  readonly postContentsById = new Map<string, PostContent>()
+  readonly postContentPromisesById = new Map<string, Promise<PostContent>>()
 
-  constructor(fetcher: Fetcher) {
+  constructor(fetcher: Fetcher, legacyBlogTitle?: string) {
     this.fetcher = fetcher
+    this.legacyBlogTitle = legacyBlogTitle
   }
 
-  async fetchPostIndex(): Promise<PostIndex> {
-    const index = await this.fetcher.fetchJson<PostIndex>('/@albaz/index.json').then(PostIndex.parse)
-    index.posts.forEach(post => {
-      this.postMetas[post.file] = post
+  async fetchManifest(): Promise<BlogManifest> {
+    const raw = await this.fetcher.fetchJson<unknown>(`/${MANIFEST_PATH}`)
+    const { manifest } = parseManifest(raw, {
+      legacyBlogTitle: this.legacyBlogTitle,
     })
-    return index
+    manifest.posts.forEach(post => {
+      this.postMetasBySlug.set(post.slug, post)
+    })
+    return manifest
   }
 
-  async fetchPostContent(slug: string): Promise<PostContent> {
-    const path = slug
+  async fetchPostContent(post: PostMeta): Promise<PostContent> {
+    const path = post.content.path
       .split('/')
       .map(segment => encodeURIComponent(segment))
       .join('/')
     const text = await this.fetcher.fetchText(`/${path}`)
-    const content = PostContent.parse({ text })
-    return content
+    return { text, mediaType: post.content.mediaType }
   }
 
-  async getPostIndex(): Promise<PostIndex> {
-    return this.postIndex ??= await this.fetchPostIndex()
+  async getManifest(): Promise<BlogManifest> {
+    if (this.manifest) return this.manifest
+    this.manifestPromise ??= this.fetchManifest()
+
+    try {
+      return this.manifest = await this.manifestPromise
+    }
+    finally {
+      this.manifestPromise = null
+    }
   }
 
-  async getPostMeta(file: string): Promise<PostMeta> {
-    await this.getPostIndex()
-    const meta = this.postMetas[file]
-    if (! meta) throw new PostNotFoundError(file)
+  async getPostMeta(slug: string): Promise<PostMeta> {
+    await this.getManifest()
+    const meta = this.postMetasBySlug.get(slug)
+    if (! meta) throw new PostNotFoundError(slug)
     return meta
   }
 
-  async getPostContent(file: string): Promise<PostContent> {
-    return this.postContents[file] ??= await this.fetchPostContent(file)
+  async getPostContent(slug: string): Promise<PostContent> {
+    const post = await this.getPostMeta(slug)
+    const cached = this.postContentsById.get(post.id)
+    if (cached) return cached
+
+    let pending = this.postContentPromisesById.get(post.id)
+    if (! pending) {
+      pending = this.fetchPostContent(post)
+      this.postContentPromisesById.set(post.id, pending)
+    }
+
+    try {
+      const content = await pending
+      this.postContentsById.set(post.id, content)
+      return content
+    }
+    finally {
+      this.postContentPromisesById.delete(post.id)
+    }
   }
+}
+
+export interface PostContent {
+  text: string
+  mediaType: PostMeta['content']['mediaType']
 }

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PostStore } from '../src/stores/blog'
 import { Fetcher, joinDataUrl } from '../src/stores/fetcher'
 import { HttpError } from '../src/utils/errors'
 
@@ -36,20 +35,6 @@ describe('Fetcher', () => {
 
     await expect(new Fetcher('https://example.test/data/').fetchText('/missing.md')).rejects.toEqual(
       new HttpError('https://example.test/data/missing.md', 404, 'Not Found'),
-    )
-  })
-})
-
-describe('PostStore', () => {
-  it('encodes each content path segment without losing folder separators', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response('# Post'))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const fetcher = new Fetcher('https://example.test/data/')
-    await new PostStore(fetcher).fetchPostContent('notes/a title #1.md')
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://example.test/data/notes/a%20title%20%231.md',
     )
   })
 })

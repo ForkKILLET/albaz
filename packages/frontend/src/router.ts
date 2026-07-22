@@ -8,7 +8,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/', component: HomeView },
   { path: '/post', component: HomeView },
   { path: '/post/:folder(.*/)', component: HomeView },
-  { path: '/post/:file(.+)', component: PostView },
+  { path: '/post/:slug(.+)', component: PostView },
   { path: '/:path(.*)*', component: NotFoundView },
 ]
 

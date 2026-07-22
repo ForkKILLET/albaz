@@ -23,9 +23,11 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 frontend 会：
 
 1. 请求并校验 `./@albaz/runtime.json`；
-2. 请求 `{dataEndpoint}/@albaz/index.json`；
-3. 根据 `post.file` 请求 Markdown 或 HTML 正文；
-4. 在 hash 路由下显示文章，例如 `#/post/hello-world.md`。
+2. 请求并解析 `{dataEndpoint}/@albaz/index.json`；
+3. 用 `post.slug` 生成文章路由，再根据独立的 `post.content.path` 请求正文；
+4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML。
+
+manifest v1 包含博客标题以及稳定的文章 `id`、路由 `slug` 和正文描述。frontend 也会把旧版 `{ posts: [{ file, ... }] }` manifest 适配成相同的内部模型；兼容期间，旧版博客标题来自 runtime config 的 `legacyBlogTitle`。
 
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 与转换结果当前直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿。
 

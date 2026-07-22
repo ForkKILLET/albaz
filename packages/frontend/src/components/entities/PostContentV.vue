@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import type { PostContent } from '@albaz/schema'
 import Markdown from '#comp/utils/Markdown.vue'
+import type { PostContent } from '#store/blog'
 
 defineProps<{
-  file: string
   content: PostContent
 }>()
 </script>
 
 <template>
   <div class="post-content">
-    <template v-if="file.endsWith('.html')">
+    <template v-if="content.mediaType === 'text/html'">
       <div v-html="content.text" class="html"></div>
     </template>
-    <template v-else-if="file.endsWith('.md')">
+    <template v-else>
       <Markdown :source="content.text" />
     </template>
   </div>

@@ -9,7 +9,7 @@ import en from '#src/locales/en.json'
 import { PostStore } from '#store/blog'
 import { loadRuntimeConfig } from '#store/config'
 import { Fetcher } from '#store/fetcher'
-import { kPostStore, kRuntimeConfig } from '#util/injections'
+import { kPostStore } from '#util/injections'
 
 const AVAILABLE_LANGS = ['zh', 'en']
 
@@ -25,7 +25,10 @@ const renderStartupError = (target: HTMLElement, error: unknown) => {
 
 const main = async (target: HTMLElement) => {
   const config = await loadRuntimeConfig()
-  const blogStore = new PostStore(new Fetcher(config.dataEndpoint))
+  const blogStore = new PostStore(
+    new Fetcher(config.dataEndpoint),
+    config.legacyBlogTitle,
+  )
   const i18n = createI18n({
     messages: {
       zh,
@@ -38,7 +41,6 @@ const main = async (target: HTMLElement) => {
   createApp(App)
     .use(router)
     .use(i18n)
-    .provide(kRuntimeConfig, config)
     .provide(kPostStore, blogStore)
     .mount(target)
 }

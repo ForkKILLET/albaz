@@ -2,16 +2,15 @@
 import Await from '#comp/utils/Await.vue'
 import BaseView from '#comp/BaseView.vue'
 import PostList from '#comp/PostList.vue'
-import { kPostStore, kRuntimeConfig, mustInject } from '#util/injections'
+import { kPostStore, mustInject } from '#util/injections'
 import z from 'zod'
 import { useRoute } from 'vue-router'
 import { computed } from 'vue'
 
 const route = useRoute()
-const config = mustInject(kRuntimeConfig)
 const blogStore = mustInject(kPostStore)
 
-const postIndex = blogStore.getPostIndex()
+const manifest = blogStore.getManifest()
 
 const Params = z.object({
   folder: z.string().optional(),
@@ -22,11 +21,13 @@ const params = computed(() => Params.parse(route.params))
 <template>
   <BaseView>
     <template #header>
-      <h1>{{ config.legacyBlogTitle ?? 'My Albaz Blog' }}</h1>
+      <Await :promise="manifest" #="{ data }">
+        <h1>{{ data.blog.title }}</h1>
+      </Await>
     </template>
 
-    <Await :promise="postIndex" #="{ data: index }">
-      <PostList :posts="index.posts" :folder="params.folder" />
+    <Await :promise="manifest" #="{ data }">
+      <PostList :posts="data.posts" :folder="params.folder" />
     </Await>
   </BaseView>
 </template>

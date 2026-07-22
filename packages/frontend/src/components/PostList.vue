@@ -11,7 +11,7 @@ const props = defineProps<{
 const postsFiltered = computed(() => {
   const { posts, folder } = props
   if (! folder) return posts
-  return posts.filter(post => post.file.startsWith(folder))
+  return posts.filter(post => post.slug.startsWith(folder))
 })
 </script>
 
@@ -23,7 +23,7 @@ const postsFiltered = computed(() => {
     </div>
 
     <div class="post-list-entries">
-      <PostMetaV v-for="post of postsFiltered" :key="post.file" :post="post" flavor="entry" />
+      <PostMetaV v-for="post of postsFiltered" :key="post.id" :post="post" flavor="entry" />
     </div>
   </div>
 </template>

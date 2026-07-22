@@ -3,8 +3,8 @@ import type { ZodError } from 'zod'
 export class PostNotFoundError extends Error {
   name = 'PostNotFoundError'
 
-  constructor(file: string) {
-    super(`Post not found: ${file}`)
+  constructor(slug: string) {
+    super(`Post not found: ${slug}`)
   }
 }
 
