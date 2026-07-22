@@ -12,6 +12,7 @@ export type AdminCoreErrorCode =
   | 'invalid_command'
   | 'mutation_failed'
   | 'write_locked'
+  | 'transaction_recovery_failed'
 
 export class AdminCoreError extends Error {
   override name = 'AdminCoreError'
@@ -162,5 +163,19 @@ export class WriteLockedError extends AdminCoreError {
   constructor(lockPath: string, options?: ErrorOptions) {
     super('write_locked', `Another admin operation holds the write lock: ${lockPath}`, options)
     this.lockPath = lockPath
+  }
+}
+
+export class TransactionRecoveryError extends AdminCoreError {
+  override name = 'TransactionRecoveryError'
+  readonly transactionId: string
+
+  constructor(transactionId: string, message: string, options?: ErrorOptions) {
+    super(
+      'transaction_recovery_failed',
+      `Cannot recover transaction ${transactionId}: ${message}`,
+      options,
+    )
+    this.transactionId = transactionId
   }
 }

@@ -219,11 +219,18 @@ export class AdminService {
       ...snapshot.manifest,
       posts: snapshot.manifest.posts.map(post => post.id === command.id ? nextPost : post),
     })
-    return this.repository.apply({
+    const result = await this.repository.apply({
       expectedManifestRevision: snapshot.revision,
       manifest,
       content: contentWrite,
     })
+    if (command.patch.content && ! contentWrite) {
+      return {
+        ...result,
+        contentRevision: command.expected.contentRevision,
+      }
+    }
+    return result
   }
 
   async removePost(command: RemovePostCommand): Promise<RemovePostResult> {

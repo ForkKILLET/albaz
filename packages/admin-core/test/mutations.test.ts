@@ -192,6 +192,31 @@ describe('filesystem admin mutations', () => {
     expect((await admin.getSnapshot()).manifest.blog.title).toBe('Newer title')
   })
 
+  it('reports an unchanged content revision for a media-type-only update', async () => {
+    const admin = await openAdmin()
+    const before = await admin.getPost('existing-id')
+    const result = await admin.updatePost({
+      id: 'existing-id',
+      expected: {
+        manifestRevision: before.manifestRevision,
+        contentRevision: before.content.revision,
+      },
+      patch: {
+        content: {
+          text: before.content.text,
+          mediaType: 'text/html',
+        },
+      },
+    })
+
+    expect(result).toMatchObject({
+      contentRevision: before.content.revision,
+      changes: [{ path: '@albaz/index.json', kind: 'modified' }],
+    })
+    expect(result.changes).toHaveLength(1)
+    expect((await admin.getPost('existing-id')).post.content.mediaType).toBe('text/html')
+  })
+
   it('rejects a stale content revision independently of the manifest', async () => {
     const admin = await openAdmin()
     const stale = await admin.getPost('existing-id')

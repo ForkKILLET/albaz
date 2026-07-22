@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -6,76 +5,34 @@ import { MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
 
 import {
   ContentReadError,
-  ContentAlreadyExistsError,
   DataRootError,
   ManifestReadError,
   ManifestValidationError,
   PathOutsideDataRootError,
-  RevisionConflictError,
-  MutationFailedError,
-  WriteLockedError,
 } from '../errors'
 import type {
   BlogSnapshot,
   ContentSnapshot,
-  FileChange,
   MutationResult,
   RepositoryMutation,
   ValidationIssue,
   ValidationReport,
 } from '../models'
 import type { BlogRepository } from '../repository'
-import { resolveDataPathForWrite, resolveExistingDataPath } from './paths'
-
-const LOCK_PATH = '@albaz/.admin.lock'
-
-const revisionOf = (bytes: Uint8Array): string =>
-  `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+import { withWriteLock } from './lock'
+import { resolveExistingDataPath } from './paths'
+import {
+  hasPendingTransactions,
+  persistMutation,
+  recoverTransactions,
+  revisionOf,
+} from './transactions'
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
 
 const serializeManifest = (manifest: ManifestV1): Uint8Array =>
   Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)
-
-const pathExists = async (target: string): Promise<boolean> => {
-  try {
-    await fs.lstat(target)
-    return true
-  }
-  catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') return false
-    throw error
-  }
-}
-
-const stageFile = async (target: string, bytes: Uint8Array): Promise<string> => {
-  await fs.mkdir(path.dirname(target), { recursive: true })
-  const staged = path.join(
-    path.dirname(target),
-    `.${path.basename(target)}.albaz-${randomUUID()}.tmp`,
-  )
-  const handle = await fs.open(staged, 'wx', 0o600)
-  try {
-    await handle.writeFile(bytes)
-    await handle.sync()
-  }
-  finally {
-    await handle.close()
-  }
-  return staged
-}
-
-const replaceFile = async (target: string, bytes: Uint8Array): Promise<void> => {
-  const staged = await stageFile(target, bytes)
-  try {
-    await fs.rename(staged, target)
-  }
-  catch (error) {
-    await fs.rm(staged, { force: true })
-    throw error
-  }
-}
 
 const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[]): ValidationIssue[] =>
   issues.map(issue => ({
@@ -98,16 +55,22 @@ export class FileSystemBlogRepository implements BlogRepository {
 
   static async open({ dataDir }: OpenFileSystemRepositoryOptions): Promise<FileSystemBlogRepository> {
     const requestedRoot = path.resolve(dataDir)
+    let dataRoot: string
     try {
-      const dataRoot = await fs.realpath(requestedRoot)
+      dataRoot = await fs.realpath(requestedRoot)
       const stat = await fs.stat(dataRoot)
       if (! stat.isDirectory()) throw new DataRootError(dataDir)
-      return new FileSystemBlogRepository(dataRoot)
     }
     catch (cause) {
       if (cause instanceof DataRootError) throw cause
       throw new DataRootError(dataDir, { cause })
     }
+
+    const repository = new FileSystemBlogRepository(dataRoot)
+    if (await hasPendingTransactions(dataRoot)) {
+      await withWriteLock(dataRoot, () => recoverTransactions(dataRoot))
+    }
+    return repository
   }
 
   private async readManifestBytes(): Promise<Uint8Array> {
@@ -261,131 +224,14 @@ export class FileSystemBlogRepository implements BlogRepository {
     }
   }
 
-  private async withWriteLock<T>(operation: () => Promise<T>): Promise<T> {
-    const lockPath = await resolveDataPathForWrite(this.dataRoot, LOCK_PATH)
-    try {
-      await fs.mkdir(lockPath)
-    }
-    catch (cause) {
-      if (isNodeError(cause) && cause.code === 'EEXIST') {
-        throw new WriteLockedError(LOCK_PATH, { cause })
-      }
-      throw cause
-    }
-
-    try {
-      return await operation()
-    }
-    finally {
-      await fs.rm(lockPath, { recursive: true, force: true })
-    }
-  }
-
   async apply(mutation: RepositoryMutation): Promise<MutationResult> {
-    return this.withWriteLock(async () => {
-      const current = await this.readManifest()
-      if (current.revision !== mutation.expectedManifestRevision) {
-        throw new RevisionConflictError(
-          'manifest',
-          MANIFEST_PATH,
-          mutation.expectedManifestRevision,
-          current.revision,
-        )
-      }
-
+    return withWriteLock(this.dataRoot, async () => {
       const parsed = ManifestV1.safeParse(mutation.manifest)
       if (! parsed.success) {
         throw new ManifestValidationError(schemaIssues(parsed.error.issues))
       }
-
-      const manifestTarget = await resolveExistingDataPath(this.dataRoot, MANIFEST_PATH)
       const manifestBytes = serializeManifest(parsed.data)
-      let contentTarget: string | undefined
-      let contentBytes: Uint8Array | undefined
-      let previousContentBytes: Uint8Array | undefined
-      let contentCreated = false
-
-      if (mutation.content) {
-        contentTarget = await resolveDataPathForWrite(this.dataRoot, mutation.content.path)
-        contentBytes = Buffer.from(mutation.content.text)
-        const exists = await pathExists(contentTarget)
-        if (mutation.content.expectedRevision === null) {
-          if (exists) throw new ContentAlreadyExistsError(mutation.content.path)
-          contentCreated = true
-        }
-        else {
-          if (! exists) {
-            throw new RevisionConflictError(
-              'content',
-              mutation.content.path,
-              mutation.content.expectedRevision,
-              null,
-            )
-          }
-          previousContentBytes = await fs.readFile(contentTarget)
-          const actualRevision = revisionOf(previousContentBytes)
-          if (actualRevision !== mutation.content.expectedRevision) {
-            throw new RevisionConflictError(
-              'content',
-              mutation.content.path,
-              mutation.content.expectedRevision,
-              actualRevision,
-            )
-          }
-        }
-      }
-
-      let stagedContent: string | undefined
-      let stagedManifest: string | undefined
-      let contentReplaced = false
-      try {
-        if (contentTarget && contentBytes) {
-          stagedContent = await stageFile(contentTarget, contentBytes)
-        }
-        stagedManifest = await stageFile(manifestTarget, manifestBytes)
-
-        if (contentTarget && stagedContent) {
-          await fs.rename(stagedContent, contentTarget)
-          stagedContent = undefined
-          contentReplaced = true
-        }
-        await fs.rename(stagedManifest, manifestTarget)
-        stagedManifest = undefined
-      }
-      catch (cause) {
-        if (contentReplaced && contentTarget) {
-          try {
-            if (contentCreated) await fs.rm(contentTarget, { force: true })
-            else if (previousContentBytes) await replaceFile(contentTarget, previousContentBytes)
-          }
-          catch (rollbackCause) {
-            throw new MutationFailedError(
-              'Mutation failed and post content could not be rolled back',
-              { cause: new AggregateError([cause, rollbackCause]) },
-            )
-          }
-        }
-        throw new MutationFailedError('Mutation could not be persisted', { cause })
-      }
-      finally {
-        await Promise.all([
-          stagedContent && fs.rm(stagedContent, { force: true }),
-          stagedManifest && fs.rm(stagedManifest, { force: true }),
-        ])
-      }
-
-      const changes: FileChange[] = [{ path: MANIFEST_PATH, kind: 'modified' }]
-      if (mutation.content && contentBytes) {
-        changes.push({
-          path: mutation.content.path,
-          kind: contentCreated ? 'created' : 'modified',
-        })
-      }
-      return {
-        manifestRevision: revisionOf(manifestBytes),
-        contentRevision: contentBytes && revisionOf(contentBytes),
-        changes,
-      }
+      return persistMutation(this.dataRoot, mutation, manifestBytes)
     })
   }
 }
