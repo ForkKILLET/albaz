@@ -1,4 +1,3 @@
-import { config } from '#store/config'
 import { Bound } from '#util/decorators'
 import { HttpError } from '#util/errors'
 
@@ -11,8 +10,14 @@ export const joinDataUrl = (endpoint: string, path: string): string => {
 export class Fetcher {
   static { Bound(Fetcher) }
 
+  readonly endpoint: string
+
+  constructor(endpoint: string) {
+    this.endpoint = endpoint
+  }
+
   async fetch(url: string) {
-    const requestUrl = joinDataUrl(config.dataEndpoint, url)
+    const requestUrl = joinDataUrl(this.endpoint, url)
     const response = await fetch(requestUrl)
     if (! response.ok) {
       throw new HttpError(requestUrl, response.status, response.statusText)
@@ -30,5 +35,3 @@ export class Fetcher {
     return res.text()
   }
 }
-
-export const fetcher = new Fetcher()

@@ -7,9 +7,10 @@ import BaseView from '#comp/BaseView.vue'
 import Await from '#comp/utils/Await.vue'
 import PostContentV from '#comp/entities/PostContentV.vue'
 import PostMetaV from '#comp/entities/PostMetaV.vue'
-import { blogStore } from '#store/blog'
+import { kPostStore, mustInject } from '#util/injections'
 
 const route = useRoute()
+const blogStore = mustInject(kPostStore)
 
 const Params = z.object({
   file: z.string(),

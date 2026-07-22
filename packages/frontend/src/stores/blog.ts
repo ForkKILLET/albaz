@@ -1,18 +1,23 @@
 import { PostIndex, PostContent, PostMeta } from '@albaz/schema'
 
 import { Bound } from '#util/decorators'
-import { fetcher } from '#store/fetcher'
+import type { Fetcher } from '#store/fetcher'
 import { PostNotFoundError } from '#util/errors'
 
 export class PostStore {
   static { Bound(PostStore) }
 
+  readonly fetcher: Fetcher
   postIndex: PostIndex | null = null
   postMetas: Record<string, PostMeta> = {}
   postContents: Record<string, PostContent> = {}
 
+  constructor(fetcher: Fetcher) {
+    this.fetcher = fetcher
+  }
+
   async fetchPostIndex(): Promise<PostIndex> {
-    const index = await fetcher.fetchJson<PostIndex>('/@albaz/index.json').then(PostIndex.parse)
+    const index = await this.fetcher.fetchJson<PostIndex>('/@albaz/index.json').then(PostIndex.parse)
     index.posts.forEach(post => {
       this.postMetas[post.file] = post
     })
@@ -24,7 +29,7 @@ export class PostStore {
       .split('/')
       .map(segment => encodeURIComponent(segment))
       .join('/')
-    const text = await fetcher.fetchText(`/${path}`)
+    const text = await this.fetcher.fetchText(`/${path}`)
     const content = PostContent.parse({ text })
     return content
   }
@@ -44,5 +49,3 @@ export class PostStore {
     return this.postContents[file] ??= await this.fetchPostContent(file)
   }
 }
-
-export const blogStore = new PostStore()

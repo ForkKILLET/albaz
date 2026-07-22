@@ -17,7 +17,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | 命令 | 当前行为 |
 | --- | --- |
 | `albaz dev` | 启动 Vite middleware 与数据服务；默认 `localhost:1800`、static 数据模式 |
-| `albaz build` | 构建当前 Vite renderer，并注入 Albaz 配置 |
+| `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到当前目录的 `./dist` |
 
@@ -48,9 +48,11 @@ const cli = createCli()
 
 ## 当前边界
 
-- `export` 会替换 `dist` 中的普通内容并注入配置，但不会复制博客数据，顶层隐藏文件也不在当前清理范围内；
+- `export` 会替换 `dist` 中的普通内容并写入 runtime config，但不会复制博客数据，顶层隐藏文件也不在当前清理范围内；
 - prebuilt 模式从项目根解析 `@albaz/frontend/prebuilt`，因此 renderer 必须是消费项目的直接依赖；
 - 当前默认 renderer 包名仍是 `@albaz/frontend`，尚未开放配置项。
+
+浏览器配置固定位于 `./@albaz/runtime.json`。dev/preview 动态返回该文件，build/export 则写入静态产物；static 与 proxy 模式使用同源的 `/data/`，不会把监听地址写入浏览器配置。
 
 ## 仓库开发
 

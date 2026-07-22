@@ -1,5 +1,7 @@
 import z from 'zod'
 
+export * from './runtime'
+
 export const DevConfig = z
   .object({
     dataDir: z.string().optional(),

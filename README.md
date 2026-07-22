@@ -38,14 +38,14 @@ pnpm preview:static
 albaz.config.*
        │
        ▼
-@albaz/cli ── 注入配置 ──> 静态 frontend
+@albaz/cli ── runtime.json ──> 静态 frontend
        │                         │
        ├─ static：挂载本地数据   │
        ├─ proxy：代理远程数据    ├─ GET /@albaz/index.json
        └─ direct：浏览器直连     └─ GET /{post.file}
 ```
 
-frontend 启动时读取 CLI 注入的博客配置，随后从 `dataEndpoint` 获取文章索引和正文。CLI 可以在开发期挂载本地目录、代理远程端点，也可以让浏览器直接访问数据源。
+frontend 启动时读取同源的 `./@albaz/runtime.json`，随后从其中的 `dataEndpoint` 获取文章索引和正文。CLI 可以动态提供或在构建/导出时写入这份版本化配置，并可挂载本地目录、代理远程端点或让浏览器直接访问数据源。
 
 ## 配置
 
@@ -96,9 +96,9 @@ CLI 会读取工作目录中的 `albaz.config.*` 并使用 `@albaz/schema` 校�
 | 命令 | 当前行为 |
 | --- | --- |
 | `albaz dev` | 启动 Vite middleware 和数据服务；默认 `localhost:1800`、static 数据模式 |
-| `albaz build` | 构建当前 Vite renderer，并注入 Albaz 配置 |
+| `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
-| `albaz export` | 将 prebuilt frontend 复制到当前目录的 `./dist` 并注入配置 |
+| `albaz export` | 将 prebuilt frontend 复制到 `./dist` 并写入 runtime config |
 
 `dev` 和 `preview` 支持三种数据模式：
 
@@ -142,7 +142,7 @@ pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-frontend 将 CLI 声明为 workspace 开发依赖并使用它注入构建配置；从根目录运行 `pnpm build` 会处理 CLI → frontend 的顺序。
+frontend 的发布构建是独立的标准 Vite build；CLI 只用于本地 dev/preview。根构建仍按 workspace 脚本规定的顺序执行。
 
 ## 安全边界
 
@@ -153,7 +153,7 @@ frontend 将 CLI 声明为 workspace 开发依赖并使用它注入构建配置�
 - frontend 是客户端渲染的 hash SPA；
 - manifest 没有版本与兼容策略，`file` 同时承担路径、路由标识和内容类型；
 - store 缓存没有刷新、失效、取消或重试机制；
-- 测试目前覆盖 schema、CLI 配置注入和 frontend 数据请求等最小行为，尚无组件或端到端测试；
+- 测试目前覆盖 schema、CLI runtime config/build/export/preview 和 frontend 数据请求等行为，尚无组件或完整端到端测试；
 - admin 仍是占位包；
 - 仓库尚无 CI、lint 和正式发布流程。
 

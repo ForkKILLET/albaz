@@ -1,12 +1,13 @@
 import fsp from 'node:fs/promises'
+import path from 'node:path'
 
 import { glob } from 'glob'
 
 import { getDistDir } from '../utils/distDir'
 import { safeStat } from '../utils/utils'
-import { configManager, patchConfigHtml } from '../utils/config'
+import { configManager } from '../utils/config'
 import { logger } from '../utils/logger'
-import path from 'node:path'
+import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
 
 export const export_ = async () => {
   const distDir = await getDistDir({ distMode: 'prebuilt' })
@@ -34,16 +35,13 @@ export const export_ = async () => {
   await logger.task('copying dist', async () => {
     for (const file of await glob(`${distDir}/*`, { dot: true })) {
       const filename = path.basename(file)
-      if (filename === 'index.html') {
-        logger.info('injecting blog config into index.html...')
-        const { blog: blogConfig } = await configManager.load()
-        const html = await fsp.readFile(file, 'utf8')
-        const htmlPatched = patchConfigHtml(html, blogConfig)
-        await fsp.writeFile('./dist/index.html', htmlPatched, 'utf8')
-        continue
-      }
       await fsp.cp(file, path.resolve('./dist', filename), { recursive: true })
     }
+  })
+
+  await logger.task('writing runtime config', async () => {
+    const { blog: blogConfig } = await configManager.load()
+    await writeRuntimeConfig('./dist', createRuntimeConfig(blogConfig))
   })
 
   logger.info('export complete')

@@ -22,26 +22,25 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 
 frontend 会：
 
-1. 从 `window.__ALBAZ_BLOG_CONFIG__` 读取配置；
+1. 请求并校验 `./@albaz/runtime.json`；
 2. 请求 `{dataEndpoint}/@albaz/index.json`；
 3. 根据 `post.file` 请求 Markdown 或 HTML 正文；
 4. 在 hash 路由下显示文章，例如 `#/post/hello-world.md`。
 
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 与转换结果当前直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿。
 
+runtime config 必须符合 `RuntimeConfigV1`。配置加载完成后 frontend 才创建 Fetcher、PostStore 和 Vue 应用；加载失败会在挂载节点中显示启动错误。
+
 ## 仓库开发
 
-frontend 通过 workspace 开发依赖调用已构建的 CLI：
+frontend 使用标准 Vite build；CLI 只用于带本地数据的 dev/preview：
 
 ```sh
-pnpm --filter @albaz/cli build
 pnpm --filter @albaz/frontend dev
 pnpm --filter @albaz/frontend typecheck
 pnpm --filter @albaz/frontend test
 pnpm --filter @albaz/frontend build
 ```
-
-根级 `pnpm build` 已处理正确顺序。
 
 `dev` 默认读取 `fixtures/blog-data` 中的 manifest v1 与 Markdown 示例，因此克隆仓库并安装依赖后即可启动，不需要额外准备博客配置。fixture 只用于仓库开发；发布包的 `files` 白名单仅包含 `dist`，不会将其发布。
 

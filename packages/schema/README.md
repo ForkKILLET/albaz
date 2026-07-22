@@ -17,6 +17,8 @@ pnpm add @albaz/schema
 | `DevConfig` | 开发期本地数据目录 |
 | `BlogConfig` | 博客标题与数据端点 |
 | `Config` | 完整 Albaz 配置 |
+| `RuntimeConfigV1` | 浏览器读取的版本化 runtime config |
+| `RUNTIME_CONFIG_PATH` | 固定资源路径 `@albaz/runtime.json` |
 | `PostMeta` | 文章文件、标题、摘要、日期与标签 |
 | `PostIndex` | manifest 中的文章元数据数组 |
 | `PostContent` | frontend 拉取纯文本后使用的正文对象 |

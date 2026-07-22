@@ -2,13 +2,14 @@
 import Await from '#comp/utils/Await.vue'
 import BaseView from '#comp/BaseView.vue'
 import PostList from '#comp/PostList.vue'
-import { config } from '#store/config'
-import { blogStore } from '#store/blog'
+import { kPostStore, kRuntimeConfig, mustInject } from '#util/injections'
 import z from 'zod'
 import { useRoute } from 'vue-router'
 import { computed } from 'vue'
 
 const route = useRoute()
+const config = mustInject(kRuntimeConfig)
+const blogStore = mustInject(kPostStore)
 
 const postIndex = blogStore.getPostIndex()
 
@@ -21,7 +22,7 @@ const params = computed(() => Params.parse(route.params))
 <template>
   <BaseView>
     <template #header>
-      <h1>{{ config.blogTitle }}</h1>
+      <h1>{{ config.legacyBlogTitle ?? 'My Albaz Blog' }}</h1>
     </template>
 
     <Await :promise="postIndex" #="{ data: index }">

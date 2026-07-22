@@ -1,12 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('#store/config', () => ({
-  config: {
-    blogTitle: 'Test blog',
-    dataEndpoint: 'https://example.test/data/',
-  },
-}))
-
 import { PostStore } from '../src/stores/blog'
 import { Fetcher, joinDataUrl } from '../src/stores/fetcher'
 import { HttpError } from '../src/utils/errors'
@@ -32,7 +25,7 @@ describe('Fetcher', () => {
     const fetchMock = vi.fn().mockResolvedValue(response)
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(new Fetcher().fetchText('/hello.md')).resolves.toBe('hello')
+    await expect(new Fetcher('https://example.test/data/').fetchText('/hello.md')).resolves.toBe('hello')
     expect(fetchMock).toHaveBeenCalledWith('https://example.test/data/hello.md')
   })
 
@@ -41,7 +34,7 @@ describe('Fetcher', () => {
       new Response('missing', { status: 404, statusText: 'Not Found' }),
     ))
 
-    await expect(new Fetcher().fetchText('/missing.md')).rejects.toEqual(
+    await expect(new Fetcher('https://example.test/data/').fetchText('/missing.md')).rejects.toEqual(
       new HttpError('https://example.test/data/missing.md', 404, 'Not Found'),
     )
   })
@@ -52,7 +45,8 @@ describe('PostStore', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('# Post'))
     vi.stubGlobal('fetch', fetchMock)
 
-    await new PostStore().fetchPostContent('notes/a title #1.md')
+    const fetcher = new Fetcher('https://example.test/data/')
+    await new PostStore(fetcher).fetchPostContent('notes/a title #1.md')
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.test/data/notes/a%20title%20%231.md',

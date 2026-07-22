@@ -26,11 +26,13 @@ describe('preview server', () => {
     originalCwd = process.cwd()
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-preview-server-'))
     await fs.mkdir(path.join(tempDir, 'dist/assets'), { recursive: true })
+    await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
     await fs.writeFile(
       path.join(tempDir, 'dist/index.html'),
-      '<html><head><script>window.__ALBAZ_BLOG_CONFIG__ = {"old":true};</script></head></html>',
+      '<!doctype html><title>Test renderer</title>',
     )
     await fs.writeFile(path.join(tempDir, 'dist/assets/app.js'), 'export const ready = true')
+    await fs.writeFile(path.join(tempDir, 'data/@albaz/index.json'), '{"posts":[]}')
     process.chdir(tempDir)
   })
 
@@ -44,7 +46,8 @@ describe('preview server', () => {
     const { server } = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
-      dataMode: 'direct',
+      dataMode: 'static',
+      dataDir: path.join(tempDir, 'data'),
       distMode: 'local',
     })
 
@@ -53,18 +56,21 @@ describe('preview server', () => {
       if (! address || typeof address === 'string') throw new Error('Missing preview server address')
 
       const origin = `http://127.0.0.1:${address.port}`
-      const [indexResponse, assetResponse] = await Promise.all([
+      const [indexResponse, assetResponse, runtimeResponse] = await Promise.all([
         fetch(`${origin}/`),
         fetch(`${origin}/assets/app.js`),
+        fetch(`${origin}/@albaz/runtime.json`),
       ])
 
       expect(indexResponse.status).toBe(200)
-      const indexHtml = await indexResponse.text()
-      expect(indexHtml).toContain('window.__ALBAZ_BLOG_CONFIG__')
-      expect(indexHtml).toContain('My Albaz Blog')
-      expect(indexHtml).not.toContain('{"old":true}')
+      expect(await indexResponse.text()).toBe('<!doctype html><title>Test renderer</title>')
       expect(assetResponse.status).toBe(200)
       expect(await assetResponse.text()).toBe('export const ready = true')
+      expect(runtimeResponse.status).toBe(200)
+      const runtimeConfig = await runtimeResponse.json()
+      expect(runtimeConfig).toMatchObject({ version: 1, dataEndpoint: '/data/' })
+      expect(JSON.stringify(runtimeConfig)).not.toContain('127.0.0.1')
+      expect(JSON.stringify(runtimeConfig)).not.toContain(':0')
       expect(vitePreview).not.toHaveBeenCalled()
     }
     finally {

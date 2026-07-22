@@ -1,6 +1,7 @@
 import * as Vite from 'vite'
 
-import { buildConfigInjector } from '../utils/config'
+import { configManager } from '../utils/config'
+import { createRuntimeConfig, runtimeConfigBuildAsset } from '../utils/runtime'
 import { resolveViteConfigPath } from '../utils/utils'
 import { logger, viteLogger } from '../utils/logger'
 
@@ -9,10 +10,12 @@ export const build = async () => {
     logger.fatal(`missing Vite config file`)
   }
 
+  const { blog: blogConfig } = await configManager.load()
+
   logger.info('building app...')
   await Vite.build({
     plugins: [
-      buildConfigInjector(),
+      runtimeConfigBuildAsset(createRuntimeConfig(blogConfig)),
     ],
     clearScreen: false,
     customLogger: viteLogger,

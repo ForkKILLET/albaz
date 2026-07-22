@@ -55,3 +55,12 @@ a:hover {
 h1, h2 {
   text-align: center;
 }
+
+.startup-error {
+  box-sizing: border-box;
+  max-width: 48rem;
+  margin: 4rem auto;
+  padding: 1rem 1.5rem;
+  color: #b91c1c;
+  white-space: pre-wrap;
+}

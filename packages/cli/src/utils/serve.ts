@@ -7,7 +7,8 @@ import type * as Vite from 'vite'
 import colors from 'picocolors'
 
 import { logger, viteLogger } from './logger'
-import { configManager, installPreviewConfigMiddleware } from './config'
+import { configManager } from './config'
+import { createRuntimeConfig, createRuntimeConfigMiddleware } from './runtime'
 import { isDir } from './utils'
 
 export type DataMode = 'proxy' | 'static' | 'direct'
@@ -39,6 +40,15 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
   const app = Connect()
 
   const config = await configManager.load({ ignoreCache: true })
+  const servedDataEndpoint = dataMode === 'direct' ? config.blog.dataEndpoint : '/data/'
+
+  app.use(createRuntimeConfigMiddleware(async () => {
+    const currentConfig = await configManager.load({ ignoreCache: true })
+    return createRuntimeConfig(
+      currentConfig.blog,
+      dataMode === 'direct' ? currentConfig.blog.dataEndpoint : servedDataEndpoint,
+    )
+  }))
 
   if (dataMode === 'static') {
     const dataDir = options.dataDir ?? config.dev.dataDir
@@ -69,25 +79,11 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     logger.info(`data at ${colors.dim(config.blog.dataEndpoint)} (direct)`)
   }
 
-  configManager.override({
-    blog: {
-      dataEndpoint: dataMode === 'direct' ? config.blog.dataEndpoint : `${address}/data/`,
-    },
-  })
-
   if ('viteServer' in options) {
     app.use(options.viteServer.middlewares)
     options.viteServer.config.customLogger!.info(`blog at ${colors.dim(address)}`)
   }
   else {
-    installPreviewConfigMiddleware({
-      middlewares: app,
-      config: {
-        root: options.distDir,
-        build: { outDir: '.' },
-        preview: { headers: {} },
-      },
-    })
     app.use(serveStatic(options.distDir, { fallthrough: false }))
     viteLogger.info(`blog at ${colors.dim(address)}`)
   }
