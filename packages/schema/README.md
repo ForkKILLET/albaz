@@ -21,6 +21,7 @@ pnpm add @albaz/schema
 | `ManifestV1` | manifest v1 的 wire schema，日期字段保持 ISO 字符串 |
 | `MANIFEST_VERSION` | 当前 manifest 版本 `1` |
 | `MANIFEST_PATH` | 固定 manifest 路径 `@albaz/index.json` |
+| `ManifestPostV1` | 管理工具读写的 v1 wire 文章 schema，日期为字符串 |
 | `BlogManifest` | frontend 使用的 normalized manifest，日期为 `Date` |
 | `PostMeta` | normalized 文章元数据、路由与正文引用 |
 | `PostRoute` | 相对于 frontend `/post` 路由的文章路径 |

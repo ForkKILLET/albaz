@@ -44,7 +44,7 @@ const BlogInfo = z.object({
   title: z.string().min(1),
 }).passthrough()
 
-const ManifestPostV1 = z.object({
+export const ManifestPostV1 = z.object({
   id: z.string().min(1),
   route: PostRoute,
   title: z.string(),
@@ -54,6 +54,7 @@ const ManifestPostV1 = z.object({
   tags: z.array(z.string()),
   content: PostContentReference,
 }).passthrough()
+export type ManifestPostV1 = z.infer<typeof ManifestPostV1>
 
 interface DuplicatePostField {
   field: 'id' | 'route.path' | 'content.path'

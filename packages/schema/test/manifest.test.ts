@@ -4,6 +4,7 @@ import {
   BlogManifest,
   MANIFEST_PATH,
   MANIFEST_VERSION,
+  ManifestPostV1,
   ManifestV1,
   UnsupportedManifestVersionError,
   parseManifest,
@@ -52,6 +53,10 @@ describe('ManifestV1', () => {
   it('exports the current protocol identifiers', () => {
     expect(MANIFEST_PATH).toBe('@albaz/index.json')
     expect(MANIFEST_VERSION).toBe(1)
+  })
+
+  it('exports the wire post schema for writers', () => {
+    expect(ManifestPostV1.parse(createPostV1())).toEqual(createPostV1())
   })
 
   it('validates wire dates and normalizes them to Date values', () => {
