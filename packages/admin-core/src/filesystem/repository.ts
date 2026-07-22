@@ -1,0 +1,216 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+import { MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
+
+import {
+  ContentReadError,
+  DataRootError,
+  ManifestReadError,
+  ManifestValidationError,
+  PathOutsideDataRootError,
+} from '../errors'
+import type {
+  BlogSnapshot,
+  ContentSnapshot,
+  ValidationIssue,
+  ValidationReport,
+} from '../models'
+import type { BlogRepository } from '../repository'
+import { resolveExistingDataPath } from './paths'
+
+const revisionOf = (bytes: Uint8Array): string =>
+  `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+
+const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
+  error instanceof Error && 'code' in error
+
+const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[]): ValidationIssue[] =>
+  issues.map(issue => ({
+    severity: 'error',
+    code: 'manifest_invalid',
+    message: issue.message,
+    path: issue.path.map(String).join('.'),
+  }))
+
+export interface OpenFileSystemRepositoryOptions {
+  dataDir: string
+}
+
+export class FileSystemBlogRepository implements BlogRepository {
+  readonly dataRoot: string
+
+  private constructor(dataRoot: string) {
+    this.dataRoot = dataRoot
+  }
+
+  static async open({ dataDir }: OpenFileSystemRepositoryOptions): Promise<FileSystemBlogRepository> {
+    const requestedRoot = path.resolve(dataDir)
+    try {
+      const dataRoot = await fs.realpath(requestedRoot)
+      const stat = await fs.stat(dataRoot)
+      if (! stat.isDirectory()) throw new DataRootError(dataDir)
+      return new FileSystemBlogRepository(dataRoot)
+    }
+    catch (cause) {
+      if (cause instanceof DataRootError) throw cause
+      throw new DataRootError(dataDir, { cause })
+    }
+  }
+
+  private async readManifestBytes(): Promise<Uint8Array> {
+    try {
+      const manifestPath = await resolveExistingDataPath(this.dataRoot, MANIFEST_PATH)
+      return await fs.readFile(manifestPath)
+    }
+    catch (cause) {
+      if (cause instanceof PathOutsideDataRootError) throw cause
+      throw new ManifestReadError(MANIFEST_PATH, { cause })
+    }
+  }
+
+  async readManifest(): Promise<BlogSnapshot> {
+    const bytes = await this.readManifestBytes()
+    let input: unknown
+    try {
+      input = JSON.parse(Buffer.from(bytes).toString('utf8')) as unknown
+    }
+    catch (cause) {
+      throw new ManifestValidationError([{
+        severity: 'error',
+        code: 'manifest_invalid_json',
+        message: 'Manifest is not valid JSON',
+        path: MANIFEST_PATH,
+      }], { cause })
+    }
+
+    const parsed = ManifestV1.safeParse(input)
+    if (! parsed.success) {
+      throw new ManifestValidationError(schemaIssues(parsed.error.issues))
+    }
+
+    return {
+      manifest: parsed.data,
+      revision: revisionOf(bytes),
+    }
+  }
+
+  async readContent(contentPath: string): Promise<ContentSnapshot> {
+    let resolved: string
+    try {
+      resolved = await resolveExistingDataPath(this.dataRoot, contentPath)
+    }
+    catch (cause) {
+      if (cause instanceof PathOutsideDataRootError) throw cause
+      const reason = isNodeError(cause) && cause.code === 'ENOENT'
+        ? 'missing'
+        : 'unreadable'
+      throw new ContentReadError(contentPath, reason, { cause })
+    }
+
+    try {
+      const stat = await fs.stat(resolved)
+      if (! stat.isFile()) {
+        throw new ContentReadError(contentPath, 'not-file')
+      }
+      const bytes = await fs.readFile(resolved)
+      return {
+        text: bytes.toString('utf8'),
+        revision: revisionOf(bytes),
+      }
+    }
+    catch (cause) {
+      if (cause instanceof ContentReadError) throw cause
+      throw new ContentReadError(contentPath, 'unreadable', { cause })
+    }
+  }
+
+  async validate(): Promise<ValidationReport> {
+    const issues: ValidationIssue[] = []
+    let snapshot: BlogSnapshot
+    try {
+      snapshot = await this.readManifest()
+    }
+    catch (error) {
+      if (error instanceof ManifestValidationError) {
+        issues.push(...error.issues)
+      }
+      else if (error instanceof PathOutsideDataRootError) {
+        issues.push({
+          severity: 'error',
+          code: 'manifest_outside_data_root',
+          message: error.message,
+          path: error.relativePath,
+        })
+      }
+      else {
+        issues.push({
+          severity: 'error',
+          code: 'manifest_unreadable',
+          message: error instanceof Error ? error.message : 'Cannot read manifest',
+          path: MANIFEST_PATH,
+        })
+      }
+      return { valid: false, issues }
+    }
+
+    for (const post of snapshot.manifest.posts) {
+      try {
+        const content = await this.readContent(post.content.path)
+        if (! content.text.trim()) {
+          issues.push({
+            severity: 'warning',
+            code: 'content_empty',
+            message: `Post content is empty: ${post.content.path}`,
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+      }
+      catch (error) {
+        if (error instanceof PathOutsideDataRootError) {
+          issues.push({
+            severity: 'error',
+            code: 'content_outside_data_root',
+            message: error.message,
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+        else if (error instanceof ContentReadError) {
+          const code = error.reason === 'missing'
+            ? 'content_missing'
+            : error.reason === 'not-file'
+              ? 'content_not_file'
+              : 'content_unreadable'
+          issues.push({
+            severity: 'error',
+            code,
+            message: error.message,
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+        else {
+          issues.push({
+            severity: 'error',
+            code: 'content_unreadable',
+            message: error instanceof Error ? error.message : 'Cannot read post content',
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+      }
+    }
+
+    return {
+      valid: ! issues.some(issue => issue.severity === 'error'),
+      issues,
+    }
+  }
+}
+
+export const openFileSystemRepository = (
+  options: OpenFileSystemRepositoryOptions,
+): Promise<FileSystemBlogRepository> => FileSystemBlogRepository.open(options)

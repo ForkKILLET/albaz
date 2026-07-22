@@ -130,7 +130,7 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 | [`@albaz/cli`](packages/cli) | 项目配置、开发、构建、预览、导出与数据服务 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
-| [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地存储 | 正在实现 |
+| [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地存储 | 只读核心可用，写入正在实现 |
 
 CLI 与 frontend 都依赖共享协议包 schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin 目前与这条链路无关。
 

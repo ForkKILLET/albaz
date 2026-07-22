@@ -19,7 +19,7 @@ export default defineConfig({
       fileName: 'index',
     },
     rollupOptions: {
-      external: id => dependencies.some(
+      external: id => id.startsWith('node:') || dependencies.some(
         dependency => id === dependency || id.startsWith(`${dependency}/`),
       ),
     },
