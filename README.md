@@ -1,17 +1,17 @@
 # Albaz
 
-Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它把博客数据、展示站点和管理工具拆成独立部分：静态前端在浏览器运行时读取数据，更新文章不需要重新构建站点，也可以用不同前端消费同一个数据源。
+Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它把博客数据、展示站点和管理工具拆成独立部分：静态 renderer 在浏览器运行时读取数据，更新文章不需要重新构建站点，也可以用不同 renderer 消费同一个数据源。
 
 这种取舍也很明确：当前展示端是客户端渲染的 hash SPA，正文需要额外请求，因此首屏速度和 SEO 并不是它的优势。
 
 > [!WARNING]
-> Albaz 仍处于早期开发阶段。展示端、CLI 和脚手架已经可以形成基本闭环；manifest 尚未版本化，测试仍是最小基线，`@albaz/admin` 还没有实际管理功能。
+> Albaz 仍处于早期开发阶段。manifest v1、CLI、默认 frontend 和脚手架已经形成基本闭环；测试仍未覆盖完整浏览器流程，`@albaz/admin` 也还没有实际管理功能。
 
 ## 快速开始
 
 运行环境：Node.js `^20.19.0 || >=22.12.0`。
 
-使用交互式脚手架创建一个使用预构建 frontend 的博客项目：
+创建一个使用预构建 frontend 的博客项目：
 
 ```sh
 pnpm create albaz my-blog
@@ -40,56 +40,63 @@ albaz.config.*
        ▼
 @albaz/cli ── runtime.json ──> 静态 frontend
        │                         │
-       ├─ static：挂载本地数据   │
-       ├─ proxy：代理远程数据    ├─ GET /@albaz/index.json
-       └─ direct：浏览器直连     └─ GET /{post.file}
+       ├─ static：挂载本地数据   ├─ GET /@albaz/index.json
+       ├─ proxy：代理远程数据    └─ GET /{post.content.path}
+       └─ direct：浏览器直连
 ```
 
-frontend 启动时读取同源的 `./@albaz/runtime.json`，随后从其中的 `dataEndpoint` 获取文章索引和正文。CLI 可以动态提供或在构建/导出时写入这份版本化配置，并可挂载本地目录、代理远程端点或让浏览器直接访问数据源。
+frontend 启动时读取同源的 `./@albaz/runtime.json`，随后从其中的 `dataEndpoint` 获取 manifest 和正文。CLI 可以动态提供或在构建/导出时写入这份版本化配置，并可挂载本地目录、代理远程端点或让浏览器直接访问数据源。
 
 ## 配置
 
 脚手架生成 `albaz.config.yaml`：
 
 ```yaml
-blog:
-  blogTitle: My Albaz Blog
-  dataEndpoint: /data
-
-dev:
-  dataDir: ./data
+data:
+  endpoint: /data
+  localDir: ./data
 ```
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `blog.blogTitle` | `My Albaz Blog` | 页面显示的博客标题 |
-| `blog.dataEndpoint` | `./data` | 浏览器读取数据的基地址 |
-| `dev.dataDir` | 无 | static 模式挂载的本地目录 |
+| `data.endpoint` | `./data` | 浏览器读取博客数据的基地址 |
+| `data.localDir` | 无 | static 模式挂载的本地目录 |
 
-CLI 会读取工作目录中的 `albaz.config.*`，并使用自身的项目配置 schema 校验。该配置只服务于 CLI，不属于 `@albaz/schema` 中浏览器和数据源之间的共享协议。static 和 proxy 模式会把 runtime config 中的数据地址设为 `/data/`，不会改写项目配置文件。
+项目配置只服务于 CLI，由 CLI 自己的 schema 校验；博客标题属于 manifest。static 和 proxy 模式会把 runtime config 中的数据地址设为同源 `/data/`，不会改写项目配置文件。
+
+旧的 `blog.blogTitle`、`blog.dataEndpoint` 和 `dev.dataDir` 暂时仍可读取，CLI 会输出迁移警告。旧标题只用于兼容无版本 manifest。
 
 ## 数据格式
 
-数据端点下必须存在 `@albaz/index.json`：
+数据端点下必须存在 `@albaz/index.json`。manifest v1 示例：
 
 ```json
 {
+  "version": 1,
+  "blog": {
+    "title": "My Albaz Blog"
+  },
   "posts": [
     {
-      "file": "hello-world.md",
+      "id": "hello-world",
+      "slug": "hello-world",
       "title": "Hello World",
       "summary": "My first post in Albaz",
       "createdAt": "2026-07-22T00:00:00.000Z",
       "updatedAt": "2026-07-22T00:00:00.000Z",
-      "tags": ["albaz"]
+      "tags": ["albaz"],
+      "content": {
+        "path": "hello-world.md",
+        "mediaType": "text/markdown"
+      }
     }
   ]
 }
 ```
 
-正文路径由 `file` 指定，相对于 `dataEndpoint`。当前支持 Markdown（`.md`）和 HTML（`.html`）；日期建议使用 ISO 8601 格式。所有文章元数据字段目前都是必填项。
+`id` 是稳定身份，`slug` 用于路由，`content.path` 是相对于 `dataEndpoint` 的正文路径。`id` 和 `slug` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
 
-当前 manifest 还没有协议版本字段，也没有自动从 frontmatter 生成索引的工具。
+无 `version` 的旧 `{ posts: [{ file, ... }] }` manifest 仍可读取，`.md`/`.html` 的 `file` 会被适配为新模型。显式未知版本会直接报错，不会回退。当前还没有从 frontmatter 自动生成索引的工具。
 
 ## CLI
 
@@ -102,26 +109,26 @@ CLI 会读取工作目录中的 `albaz.config.*`，并使用自身的项目配�
 
 `dev` 和 `preview` 支持三种数据模式：
 
-- `static`：把 `--data-dir` 或 `dev.dataDir` 挂载到 `/data`；
-- `proxy`：把 `/data` 代理到 `blog.dataEndpoint`；
+- `static`：把 `--data-dir` 或 `data.localDir` 挂载到 `/data`；
+- `proxy`：把 `/data` 代理到 `data.endpoint`；
 - `direct`：保留配置端点，由浏览器直接请求，远程服务需要满足 CORS 等访问条件。
 
 `preview --dist-mode` 支持 `vite`、`local`、`prebuilt` 和 `auto`；`auto` 按该顺序查找可用产物。
 
 > [!CAUTION]
-> `albaz export` 会替换 `dist` 中已有的普通文件和目录，但不会复制博客数据。部署时仍需确保 `dataEndpoint` 可访问；`dist` 中已有的顶层隐藏文件不会被当前清理逻辑匹配。
+> `albaz export` 会替换 `dist` 中已有的普通文件和目录，但不会复制博客数据。部署时仍需确保 `data.endpoint` 可访问；`dist` 中已有的顶层隐藏文件不会被当前清理逻辑匹配。
 
 ## Workspace 包
 
 | 包 | 职责 | 状态 |
 | --- | --- | --- |
-| [`@albaz/schema`](packages/schema) | runtime config、manifest 与文章数据的共享 Zod 契约 | 可用 |
-| [`@albaz/cli`](packages/cli) | 开发、构建、预览、导出与数据服务 | 可用，部分命令仍针对当前 frontend 布局 |
+| [`@albaz/schema`](packages/schema) | runtime config、manifest wire schema、normalized model 与旧格式 adapter | 可用 |
+| [`@albaz/cli`](packages/cli) | 项目配置、开发、构建、预览、导出与数据服务 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin`](packages/admin) | 未来的博客管理端 | 尚未实现 |
 
-主要依赖关系是 frontend → schema、CLI → schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin 目前与这条链路无关。
+CLI 与 frontend 都依赖共享协议包 schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin 目前与这条链路无关。
 
 ## 本地开发
 
@@ -135,14 +142,14 @@ pnpm test
 pnpm build
 ```
 
-根构建会按 schema → CLI → frontend → create-albaz → admin 的顺序执行。单包命令可以使用：
+单包命令可以使用：
 
 ```sh
 pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-frontend 的发布构建是独立的标准 Vite build；CLI 只用于本地 dev/preview。根构建仍按 workspace 脚本规定的顺序执行。
+frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
 
 ## 安全边界
 
@@ -151,13 +158,13 @@ frontend 的发布构建是独立的标准 Vite build；CLI 只用于本地 dev/
 ## 当前限制与路线图
 
 - frontend 是客户端渲染的 hash SPA；
-- manifest 没有版本与兼容策略，`file` 同时承担路径、路由标识和内容类型；
-- store 缓存没有刷新、失效、取消或重试机制；
-- 测试目前覆盖 schema、CLI runtime config/build/export/preview 和 frontend 数据请求等行为，尚无组件或完整端到端测试；
-- admin 仍是占位包；
+- legacy manifest adapter 仍需维护，尚未规定弃用期限；
+- PostStore 没有显式刷新、失效或取消接口；
+- 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
+- admin 仍是占位包，数据写入协议、认证和存储适配器尚未设计；
 - 仓库尚无 CI、lint 和正式发布流程。
 
-近期工作顺序是：版本化 manifest，扩展测试体系，然后在稳定的数据协议上开始实现 admin。
+近期工作顺序是：补齐服务与浏览器测试，定义 admin 所需的写入协议和信任边界，再开始管理端实现。
 
 ## License
 

@@ -18,9 +18,19 @@ pnpm dlx create-albaz my-blog --template prebuilt
 
 脚手架会询问博客名称，并可选：
 
-- 创建 `data/@albaz/index.json` 与示例文章；
+- 创建使用 manifest v1 的 `data/@albaz/index.json` 与示例文章；
 - 安装依赖；
 - 立即运行本地数据预览。
+
+生成的数据配置使用新的规范形状：
+
+```yaml
+data:
+  endpoint: /data
+  localDir: ./data
+```
+
+博客标题写入 manifest 的 `blog.title`；示例文章使用稳定的 `id`、`slug` 和显式的 Markdown `content` 描述。
 
 生成项目提供以下脚本：
 
@@ -44,4 +54,4 @@ pnpm --filter create-albaz test
 pnpm --filter create-albaz build
 ```
 
-当前还没有脚手架自动化测试，`test` 会明确允许 0 项用例通过；`dev` 是 Vite library watch build。
+测试会校验 manifest 模板结构与占位替换；`dev` 是 Vite library watch build。

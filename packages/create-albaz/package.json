@@ -21,7 +21,7 @@
     "build": "vite build",
     "dev": "vite build --watch",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --config vitest.config.ts packages/create-albaz/test --passWithNoTests",
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/create-albaz/test",
     "start": "create-albaz"
   },
   "devDependencies": {

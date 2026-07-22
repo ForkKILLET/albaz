@@ -10,6 +10,8 @@ import { Command, Option } from 'commander'
 import { glob } from 'glob'
 import { execa } from 'execa'
 
+import { renderDataManifestTemplate } from './template'
+
 const DEFAULT_PROJECT_NAME = 'albaz-project'
 
 const TEMPLATE_NAMES = ['prebuilt'] as const
@@ -94,12 +96,6 @@ const cli = new Command()
           const filenameMapped = TEMPLATE_FILENAME_MAP[filename] ?? filename
           const destPath = path.resolve(projectDir, filenameMapped)
 
-          if (filename === 'albaz.config.yaml') {
-            const content = await fsp.readFile(srcPath, 'utf8')
-              .then(content => content.replace(/__BLOG_NAME__/g, blogName))
-            await fsp.writeFile(destPath, content, 'utf8')
-            continue
-          }
           await fsp.cp(srcPath, destPath, { recursive: true })
         }
 
@@ -120,6 +116,7 @@ const cli = new Command()
         async () => {
           const dataTemplateDir = path.join(templateDir, 'data')
           const dataDir = path.join(projectDir, 'data')
+          const now = new Date().toISOString()
           await fsp.mkdir(dataDir, { recursive: true })
           for (const file of await glob(`${dataTemplateDir}/*`)) {
             const filename = path.basename(file)
@@ -129,7 +126,7 @@ const cli = new Command()
               await fsp.mkdir(destPath)
               for (const srcPath of await glob(`${dataTemplateDir}/@albaz/*`)) {
                 const content = await fsp.readFile(srcPath, 'utf8')
-                  .then(content => content.replace(/__NOW__/g, new Date().toISOString()))
+                  .then(content => renderDataManifestTemplate(content, { blogName, now }))
                 const filename = path.basename(srcPath)
                 const destPath = path.join(dataDir, '@albaz', filename)
                 await fsp.writeFile(destPath, content, 'utf8')

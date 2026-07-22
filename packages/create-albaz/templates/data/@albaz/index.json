@@ -1,9 +1,18 @@
 {
+  "version": 1,
+  "blog": {
+    "title": "__BLOG_NAME__"
+  },
   "posts": [
     {
-      "file": "hello-world.md",
+      "id": "hello-world",
+      "slug": "hello-world",
       "title": "Hello World",
       "summary": "My first post in Albaz",
+      "content": {
+        "path": "hello-world.md",
+        "mediaType": "text/markdown"
+      },
       "createdAt": "__NOW__",
       "updatedAt": "__NOW__",
       "tags": [
