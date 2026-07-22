@@ -1,0 +1,121 @@
+import fs from 'node:fs/promises'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { randomBytes } from 'node:crypto'
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { startDevServer } from '../src/commands/dev'
+
+const connectToHmr = (port: number): Promise<string> => new Promise((resolve, reject) => {
+  const socket = net.connect(port, '127.0.0.1')
+  let response = ''
+
+  const fail = (error: unknown) => {
+    socket.destroy()
+    reject(error)
+  }
+
+  socket.setTimeout(3_000, () => fail(new Error('Timed out connecting to Vite HMR')))
+  socket.once('error', fail)
+  socket.on('data', chunk => {
+    response += chunk.toString('utf8')
+    if (response.includes('101 Switching Protocols') && response.includes('"type":"connected"')) {
+      socket.destroy()
+      resolve(response)
+    }
+  })
+  socket.once('connect', () => {
+    socket.write([
+      'GET / HTTP/1.1',
+      `Host: 127.0.0.1:${port}`,
+      'Connection: Upgrade',
+      'Upgrade: websocket',
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`,
+      'Sec-WebSocket-Version: 13',
+      'Sec-WebSocket-Protocol: vite-hmr',
+      '',
+      '',
+    ].join('\r\n'))
+  })
+})
+
+describe('dev server', () => {
+  let originalCwd: string
+  let tempDir: string
+
+  beforeEach(async () => {
+    originalCwd = process.cwd()
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-dev-server-'))
+    await fs.writeFile(path.join(tempDir, 'index.html'), '<!doctype html><title>Dev renderer</title>')
+    await fs.writeFile(path.join(tempDir, 'vite.config.mjs'), 'export default {}')
+    await fs.writeFile(
+      path.join(tempDir, 'albaz.config.yaml'),
+      'data:\n  endpoint: https://example.test/data/\n',
+    )
+    process.chdir(tempDir)
+  })
+
+  afterEach(async () => {
+    process.chdir(originalCwd)
+    await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('shares one HTTP server between Connect and Vite HMR', async () => {
+    const service = await startDevServer({
+      host: '127.0.0.1',
+      port: 0,
+      dataMode: 'direct',
+    })
+    const viteClose = vi.spyOn(service.viteServer, 'close')
+
+    try {
+      const address = service.server.address()
+      if (! address || typeof address === 'string') throw new Error('Missing dev server address')
+
+      const response = await fetch(`http://127.0.0.1:${address.port}/@vite/client`)
+      const client = await response.text()
+      const hmrResponse = await connectToHmr(address.port)
+      const hmr = service.viteServer.config.server.hmr
+
+      expect(response.status).toBe(200)
+      expect(client).not.toContain('24678')
+      expect(hmrResponse).toContain('101 Switching Protocols')
+      expect(hmrResponse).toContain('"type":"connected"')
+      expect(hmr && typeof hmr === 'object' && hmr.server).toBe(service.server)
+      expect(service.viteServer.config.server.middlewareMode).toMatchObject({
+        server: service.server,
+      })
+      expect(service.server.listenerCount('request')).toBe(1)
+      expect(service.server.listenerCount('upgrade')).toBeGreaterThan(0)
+    }
+    finally {
+      await Promise.all([service.close(), service.close()])
+    }
+
+    expect(service.server.listening).toBe(false)
+    expect(service.server.listenerCount('request')).toBe(0)
+    expect(service.server.listenerCount('upgrade')).toBe(0)
+    expect(viteClose).toHaveBeenCalledOnce()
+  })
+
+  it('preserves a project that explicitly disables HMR', async () => {
+    await fs.writeFile(
+      path.join(tempDir, 'vite.config.mjs'),
+      'export default { server: { hmr: false } }',
+    )
+    const service = await startDevServer({
+      host: '127.0.0.1',
+      port: 0,
+      dataMode: 'direct',
+    })
+
+    try {
+      expect(service.viteServer.config.server.hmr).toBe(false)
+    }
+    finally {
+      await service.close()
+    }
+  })
+})

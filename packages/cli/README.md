@@ -19,7 +19,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz dev` | 启动 Vite middleware 与数据服务；默认 `localhost:1800`、static 数据模式 |
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
-| `albaz export` | 将 prebuilt frontend 复制到当前目录的 `./dist` |
+| `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
 
 数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。
 
@@ -45,7 +45,11 @@ import { createCli } from '@albaz/cli'
 const cli = createCli()
 ```
 
-默认 package export 没有执行副作用；只有 `albaz` bin 入口会解析 `process.argv`。
+默认 package export 没有执行副作用；只有 `albaz` bin 入口会解析 `process.argv`。`createCli()` 启用了 Commander 的 `exitOverride()`，参数错误与命令失败会抛给调用方，不会在库内部终止宿主进程。
+
+dev/preview 服务返回显式、幂等的异步关闭操作。可执行命令在边界处监听 `SIGINT` 与 `SIGTERM`，等待 HTTP/Vite 资源关闭后自然结束；底层 serve 工具本身不安装进程信号监听。
+
+dev 的 Connect 请求、Vite HMR 和 WebSocket proxy 复用同一个 HTTP server，因此不会额外占用 Vite middleware 的固定 HMR 端口。项目显式设置 `server.hmr: false` 时仍会保持关闭。
 
 ## 当前边界
 

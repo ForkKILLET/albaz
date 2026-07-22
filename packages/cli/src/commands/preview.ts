@@ -8,6 +8,7 @@ import type { DataMode } from '../utils/serve'
 import { getDistDir } from '../utils/distDir'
 import type { DistMode } from '../utils/distDir'
 import { viteLogger } from '../utils/logger'
+import { waitForServerShutdown } from '../utils/shutdown'
 
 export interface Options {
   port: number
@@ -46,5 +47,5 @@ export async function startPreviewServer(options: Options) {
 }
 
 export async function preview(options: Options): Promise<void> {
-  await startPreviewServer(options)
+  await waitForServerShutdown(await startPreviewServer(options))
 }

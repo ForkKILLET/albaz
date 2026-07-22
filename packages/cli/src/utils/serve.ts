@@ -24,13 +24,14 @@ export type ServeType = 'dev' | 'preview'
 
 export type ServeInternalOptions<Type extends ServeType> = ServeOptions & (
   Type extends 'dev'
-    ? { viteServer: Vite.ViteDevServer }
+    ? { httpServer: http.Server, viteServer: Vite.ViteDevServer }
     : { distDir: string }
   ) & { configLoader: ProjectConfigLoader }
 
 export interface ServeResult {
   app: Connect.Server
   server: http.Server
+  close(): Promise<void>
 }
 
 export async function serve<Type extends ServeType>(type: Type, options: ServeInternalOptions<Type>): Promise<ServeResult> {
@@ -95,31 +96,56 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
   }
   app.use(handleError)
 
-  const server = http.createServer(app)
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, host, () => {
-      server.off('error', reject)
-      resolve()
+  const server = 'httpServer' in options
+    ? options.httpServer
+    : http.createServer(app)
+
+  if ('httpServer' in options) server.on('request', app)
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, host, () => {
+        server.off('error', reject)
+        resolve()
+      })
     })
-  })
-
-  const handleSigint = () => {
-    console.log()
-
-    if ('viteServer' in options) {
-      void options.viteServer.close()
-      options.viteServer.config.customLogger!.info('vite server closed')
-    }
-
-    server.close()
-    logger.info('server closed')
-
-    process.exit(0)
+  }
+  catch (error) {
+    if ('httpServer' in options) server.off('request', app)
+    throw error
   }
 
-  process.once('SIGINT', handleSigint)
-  server.once('close', () => process.off('SIGINT', handleSigint))
+  let closePromise: Promise<void> | null = null
+  const close = (): Promise<void> => closePromise ??= (async () => {
+    const tasks: Promise<void>[] = []
 
-  return { app, server }
+    if (server.listening) {
+      tasks.push(
+        new Promise<void>((resolve, reject) => {
+          server.close(error => error ? reject(error) : resolve())
+        })
+          .then(() => logger.info('server closed')),
+      )
+    }
+
+    if ('viteServer' in options) {
+      tasks.push(
+        options.viteServer.close()
+          .then(() => options.viteServer.config.customLogger!.info('vite server closed')),
+      )
+    }
+
+    const results = await Promise.allSettled(tasks)
+    if ('httpServer' in options) server.off('request', app)
+
+    const errors = results
+      .filter(result => result.status === 'rejected')
+      .map(result => result.reason as unknown)
+    if (errors.length) {
+      throw new AggregateError(errors, 'failed to close Albaz server')
+    }
+  })()
+
+  return { app, server, close }
 }

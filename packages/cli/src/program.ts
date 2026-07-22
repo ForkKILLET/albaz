@@ -31,6 +31,7 @@ export const createCli = () => {
     .name('albaz')
     .description('Albaz CLI')
     .version(version)
+    .exitOverride()
 
   cli
     .command('dev')

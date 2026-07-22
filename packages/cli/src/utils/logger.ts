@@ -1,8 +1,8 @@
-import type { Direction } from 'node:tty'
-
 import colors from 'picocolors'
 import getAnsiRegex from 'ansi-regex'
 import * as Vite from 'vite'
+
+import { CliError } from '../errors'
 
 export interface LoggerOptions {
   topic: string
@@ -22,33 +22,6 @@ export interface Logger extends Vite.Logger {
   task: <T>(msg: string, task: () => Promise<T>) => Promise<T>
 }
 
-const createCursorHook = () => {
-  const self = {
-    currentPrefixWidth: 0,
-    cursorTo: process.stdout.cursorTo.bind(process.stdout),
-    clearLine: process.stdout.clearLine.bind(process.stdout),
-  }
-
-  process.stdout.cursorTo = x => self.cursorTo(self.currentPrefixWidth + x)
-
-  process.stdout.clearLine = (dir: Direction) => {
-    if (dir === 0) {
-      self.cursorTo(self.currentPrefixWidth)
-      return self.clearLine(1)
-    }
-    else if (dir === 1) {
-      return self.clearLine(1)
-    }
-    else {
-      return false
-    }
-  }
-
-  return self
-}
-
-const cursorHook = process.stdout.isTTY ? createCursorHook() : null
-
 export const createLogger = ({ topic }: LoggerOptions): Logger => {
   const viteLogger = Vite.createLogger('info', {
     allowClearScreen: false,
@@ -66,13 +39,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
 
   const getOutput = (level: LogType) => {
     const format = getFormat(level)
-    return (msg: string) => {
-      if (cursorHook) {
-        cursorHook.currentPrefixWidth = prefixWidth
-        cursorHook.cursorTo(0)
-      }
-      console[level](format(msg))
-    }
+    return (msg: string) => console[level](format(msg))
   }
 
   const spacedAnsiRegexPattern = `\\s*((${getAnsiRegex().source})*)\\s*`
@@ -94,7 +61,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
 
   const fatal: (msg: string) => never = msg => {
     error(msg)
-    process.exit(1)
+    throw new CliError(msg)
   }
 
   const task = async <T>(msg: string, task: () => Promise<T>): Promise<T> => {
@@ -103,6 +70,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
       return await task()
     }
     catch (err) {
+      if (err instanceof CliError) throw err
       fatal(`error ${msg}:\n${err}`)
     }
   }

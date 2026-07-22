@@ -6,9 +6,6 @@
     ".": {
       "types": "./dist/program.d.ts",
       "import": "./dist/program.js"
-    },
-    "./bin": {
-      "import": "./dist/index.js"
     }
   },
   "bin": {

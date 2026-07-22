@@ -44,15 +44,21 @@ describe('preview server', () => {
   })
 
   it('serves the built frontend without starting Vite preview', async () => {
-    const { server } = await startPreviewServer({
+    const sigintListeners = process.listenerCount('SIGINT')
+    const sigtermListeners = process.listenerCount('SIGTERM')
+    const service = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
       dataMode: 'static',
       dataDir: path.join(tempDir, 'data'),
       distMode: 'local',
     })
+    const { server } = service
 
     try {
+      expect(process.listenerCount('SIGINT')).toBe(sigintListeners)
+      expect(process.listenerCount('SIGTERM')).toBe(sigtermListeners)
+
       const address = server.address()
       if (! address || typeof address === 'string') throw new Error('Missing preview server address')
 
@@ -75,9 +81,7 @@ describe('preview server', () => {
       expect(vitePreview).not.toHaveBeenCalled()
     }
     finally {
-      await new Promise<void>((resolve, reject) => {
-        server.close(error => error ? reject(error) : resolve())
-      })
+      await Promise.all([service.close(), service.close()])
     }
   })
 
@@ -88,12 +92,13 @@ describe('preview server', () => {
       'export default { build: { outDir: "custom-dist" } }',
     )
 
-    const { server } = await startPreviewServer({
+    const service = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
       dataMode: 'direct',
       distMode: 'vite',
     })
+    const { server } = service
 
     try {
       const address = server.address()
@@ -106,9 +111,7 @@ describe('preview server', () => {
       expect(vitePreview).not.toHaveBeenCalled()
     }
     finally {
-      await new Promise<void>((resolve, reject) => {
-        server.close(error => error ? reject(error) : resolve())
-      })
+      await service.close()
     }
   })
 
@@ -119,12 +122,13 @@ describe('preview server', () => {
   dataEndpoint: https://before.example/data
 `)
 
-    const { server } = await startPreviewServer({
+    const service = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
       dataMode: 'direct',
       distMode: 'local',
     })
+    const { server } = service
 
     try {
       const address = server.address()
@@ -147,9 +151,7 @@ describe('preview server', () => {
       })
     }
     finally {
-      await new Promise<void>((resolve, reject) => {
-        server.close(error => error ? reject(error) : resolve())
-      })
+      await service.close()
     }
   })
 })
