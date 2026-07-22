@@ -3,6 +3,12 @@ import { Command, Option } from 'commander'
 import { version } from '../package.json'
 import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
+import type {
+  CreatePostOptions,
+  RemovePostOptions,
+  SetBlogTitleOptions,
+  UpdatePostOptions,
+} from './commands/write'
 
 export interface CreateAdminCliOptions {
   io?: AdminCliIo
@@ -28,6 +34,52 @@ const runPostList = async (command: Command, io: AdminCliIo) =>
 const runPostGet = async (id: string, command: Command, io: AdminCliIo) =>
   (await import('./commands/read')).getPost(contextFor(command, io), id)
 
+const runSetBlogTitle = async (
+  title: string,
+  options: SetBlogTitleOptions,
+  command: Command,
+  io: AdminCliIo,
+) => (await import('./commands/write')).setBlogTitle(
+  contextFor(command, io),
+  title,
+  options,
+)
+
+const runPostCreate = async (
+  options: CreatePostOptions,
+  command: Command,
+  io: AdminCliIo,
+) => (await import('./commands/write')).createPost(contextFor(command, io), options)
+
+const runPostUpdate = async (
+  id: string,
+  options: UpdatePostOptions,
+  command: Command,
+  io: AdminCliIo,
+) => (await import('./commands/write')).updatePost(contextFor(command, io), id, options)
+
+const runPostRemove = async (
+  id: string,
+  options: RemovePostOptions,
+  command: Command,
+  io: AdminCliIo,
+) => (await import('./commands/write')).removePost(contextFor(command, io), id, options)
+
+const manifestRevisionOption = () => new Option(
+  '--manifest-revision <revision>',
+  'expected manifest revision',
+).makeOptionMandatory()
+
+const contentRevisionOption = () => new Option(
+  '--content-revision <revision>',
+  'expected content revision',
+)
+
+const mediaTypeOption = () => new Option(
+  '--media-type <type>',
+  'content media type',
+).choices(['text/markdown', 'text/html'])
+
 export const createAdminCli = ({ io = nodeIo }: CreateAdminCliOptions = {}): Command => {
   const cli = new Command()
     .name('albaz-admin')
@@ -46,6 +98,18 @@ export const createAdminCli = ({ io = nodeIo }: CreateAdminCliOptions = {}): Com
     .description('validate the manifest and referenced content')
     .action((_options, command: Command) => runValidate(command, io))
 
+  const blog = cli
+    .command('blog')
+    .description('mutate blog metadata')
+
+  blog
+    .command('set-title')
+    .description('change the blog title')
+    .argument('<title>', 'new blog title')
+    .addOption(manifestRevisionOption())
+    .action((title: string, options: SetBlogTitleOptions, command: Command) =>
+      runSetBlogTitle(title, options, command, io))
+
   const post = cli
     .command('post')
     .description('inspect and mutate posts')
@@ -60,6 +124,45 @@ export const createAdminCli = ({ io = nodeIo }: CreateAdminCliOptions = {}): Com
     .description('print one post and its content')
     .argument('<id>', 'stable post id')
     .action((id: string, _options, command: Command) => runPostGet(id, command, io))
+
+  post
+    .command('create')
+    .description('create a post and its content file')
+    .addOption(manifestRevisionOption())
+    .requiredOption('--title <title>', 'post title')
+    .option('--summary <summary>', 'post summary', '')
+    .option('--tag <tag...>', 'post tags', [])
+    .requiredOption('--route-path <path>', 'public route path')
+    .requiredOption('--content-path <path>', 'content path under the data directory')
+    .requiredOption('--content-file <file>', 'UTF-8 source file to read')
+    .addOption(mediaTypeOption().makeOptionMandatory())
+    .option('--created-at <datetime>', 'creation time as an ISO datetime')
+    .action((options: CreatePostOptions, command: Command) =>
+      runPostCreate(options, command, io))
+
+  post
+    .command('update')
+    .description('update post metadata or content without moving content.path')
+    .argument('<id>', 'stable post id')
+    .addOption(manifestRevisionOption())
+    .addOption(contentRevisionOption())
+    .option('--title <title>', 'new post title')
+    .option('--summary <summary>', 'new post summary')
+    .addOption(new Option('--tag <tag...>', 'replace all post tags').conflicts('clearTags'))
+    .addOption(new Option('--clear-tags', 'replace post tags with an empty list').conflicts('tag'))
+    .option('--route-path <path>', 'new public route path')
+    .option('--content-file <file>', 'UTF-8 source file to read')
+    .addOption(mediaTypeOption())
+    .action((id: string, options: UpdatePostOptions, command: Command) =>
+      runPostUpdate(id, options, command, io))
+
+  post
+    .command('remove')
+    .description('remove a post from the manifest and retain its content file')
+    .argument('<id>', 'stable post id')
+    .addOption(manifestRevisionOption())
+    .action((id: string, options: RemovePostOptions, command: Command) =>
+      runPostRemove(id, options, command, io))
 
   return cli
 }

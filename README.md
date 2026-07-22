@@ -5,7 +5,7 @@ Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它�
 这种取舍也很明确：当前展示端是客户端渲染的 hash SPA，正文需要额外请求，因此首屏速度和 SEO 并不是它的优势。
 
 > [!WARNING]
-> Albaz 仍处于早期开发阶段。manifest v1、CLI、默认 frontend、脚手架和本地 `@albaz/admin-core` 已形成基础能力；测试仍未覆盖完整浏览器流程，admin CLI、HTTP 服务和 frontend 尚未实现。
+> Albaz 仍处于早期开发阶段。manifest v1、展示 CLI/frontend、脚手架以及本地 admin core/CLI 已形成基础能力；测试仍未覆盖完整浏览器流程，admin HTTP 服务和 frontend 尚未实现。
 
 ## 快速开始
 
@@ -131,10 +131,13 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
+| [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地 JSON 命令行 | 第一版读写命令可用 |
 
-CLI、frontend 与 admin-core 都依赖共享协议包 schema。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明 CLI 和默认 frontend。admin-core 是纯 Node 领域与存储层，不依赖现有站点 CLI 或 Vue；后续 admin CLI/frontend 应通过它接入。
+展示 CLI、frontend 与 admin-core 都依赖共享协议包 schema，admin CLI 则只依赖 admin-core。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明展示 CLI 和默认 frontend。admin-core 是纯 Node 领域与存储层，不依赖现有站点 CLI 或 Vue；未来 admin HTTP/frontend 也应通过它接入。
 
 admin-core 当前支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新和移除。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；第一版不允许移动 `content.path`。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
+
+`albaz-admin` 以 JSON 暴露这些本地能力：`snapshot`、`validate`、`post list/get/create/update/remove` 和 `blog set-title`。写命令要求显式 revision，正文通过 UTF-8 文件输入；CLI 暂不执行 Git 操作。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
 
 ## 本地开发
 
@@ -164,7 +167,7 @@ ln -s /path/to/blog-data .work/real-data
 pnpm test:real-data
 ```
 
-也可以通过 `ALBAZ_REAL_DATA_DIR` 指定其他目录。frontend 与 admin-core 会分别读取同一数据：检查 manifest v1、所有 `content.path` 与正文，并确认 admin 的普通只读打开没有改动 manifest 或产生锁/事务文件。常规 `pnpm test` 在未配置真实数据时会跳过这两项检查。
+也可以通过 `ALBAZ_REAL_DATA_DIR` 指定其他目录。frontend、admin-core 和 admin CLI 会分别读取同一数据：检查 manifest v1、所有 `content.path` 与正文，并确认 admin 的普通只读打开没有改动 manifest 或产生锁/事务文件。常规 `pnpm test` 在未配置真实数据时会跳过这些检查。
 
 ## 安全边界
 
@@ -176,10 +179,10 @@ pnpm test:real-data
 - legacy manifest adapter 仍需维护，尚未规定弃用期限；
 - PostStore 没有显式刷新、失效或取消接口；
 - 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
-- admin-core 第一版本地读写能力已建立，但远程 repository、Git adapter、admin HTTP/CLI 与 frontend 尚未实现；
+- admin-core 与本地 JSON CLI 已建立，但远程 repository、Git adapter、admin HTTP 服务与 frontend 尚未实现；
 - 仓库尚无 CI、lint 和正式发布流程。
 
-近期工作顺序是：在现有 admin-core 读写协议上实现 admin CLI/HTTP 边界，再搭建复用共享 UI 的 admin frontend；Git 提交策略和认证留在这些上层适配器中。
+近期工作顺序是：为 admin CLI 增加 Git adapter，再实现 admin HTTP 边界和复用共享 UI 的 admin frontend；认证和多用户信任模型留在 HTTP 层。
 
 ## License
 
