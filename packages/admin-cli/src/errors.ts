@@ -1,0 +1,60 @@
+import { AdminCoreError } from '@albaz/admin-core'
+import type { CommanderError } from 'commander'
+
+export class AdminCliError extends Error {
+  override name = 'AdminCliError'
+  readonly code: string
+  readonly exitCode: number
+
+  constructor(code: string, message: string, exitCode = 1) {
+    super(message)
+    this.code = code
+    this.exitCode = exitCode
+  }
+}
+
+export interface ErrorDocument {
+  error: {
+    name: string
+    code: string
+    message: string
+    details?: Record<string, unknown>
+  }
+}
+
+const detailsOf = (error: Error): Record<string, unknown> | undefined => {
+  const details = Object.fromEntries(
+    Object.entries(error).filter(([key]) => ! ['name', 'code'].includes(key)),
+  )
+  return Object.keys(details).length ? details : undefined
+}
+
+export const errorDocument = (error: unknown): ErrorDocument => {
+  if (error instanceof AdminCoreError || error instanceof AdminCliError) {
+    return {
+      error: {
+        name: error.name,
+        code: error.code,
+        message: error.message,
+        details: detailsOf(error),
+      },
+    }
+  }
+  return {
+    error: {
+      name: error instanceof Error ? error.name : 'Error',
+      code: 'unexpected_error',
+      message: error instanceof Error ? error.message : String(error),
+    },
+  }
+}
+
+export const exitCodeFor = (error: unknown): number => {
+  if (error instanceof AdminCliError) return error.exitCode
+  if (
+    error instanceof Error
+    && 'exitCode' in error
+    && typeof (error as CommanderError).exitCode === 'number'
+  ) return (error as CommanderError).exitCode
+  return 1
+}

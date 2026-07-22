@@ -18,6 +18,28 @@ importers:
         specifier: ^4.0.17
         version: 4.1.10(@types/node@20.19.43)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
 
+  packages/admin-cli:
+    dependencies:
+      '@albaz/admin-core':
+        specifier: workspace:^
+        version: link:../admin-core
+      commander:
+        specifier: ^14.0.2
+        version: 14.0.2
+    devDependencies:
+      '@types/node':
+        specifier: ^20.19.0
+        version: 20.19.43
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      unplugin-dts:
+        specifier: ^1.0.3
+        version: 1.0.3(@microsoft/api-extractor@7.55.0(@types/node@20.19.43))(@vue/language-core@3.3.7)(esbuild@0.25.12)(rollup@4.53.1)(typescript@6.0.3)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
+      vite:
+        specifier: ^7.2.2
+        version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
+
   packages/admin-core:
     dependencies:
       '@albaz/schema':

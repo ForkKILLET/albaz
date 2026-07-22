@@ -1,0 +1,119 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import type { AdminCliIo } from '../src/context'
+import { AdminCliError } from '../src/errors'
+import { createAdminCli } from '../src/program'
+
+const NOW = '2026-07-23T00:00:00.000Z'
+
+describe('admin CLI read commands', () => {
+  let tempDir: string
+  let output: string[]
+  let errorOutput: string[]
+  let io: AdminCliIo
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-admin-cli-'))
+    output = []
+    errorOutput = []
+    io = {
+      writeOutput: text => output.push(text),
+      writeError: text => errorOutput.push(text),
+    }
+    await fs.mkdir(path.join(tempDir, '@albaz'), { recursive: true })
+    await fs.mkdir(path.join(tempDir, 'content'), { recursive: true })
+    await fs.writeFile(path.join(tempDir, '@albaz/index.json'), `${JSON.stringify({
+      version: 1,
+      blog: { title: 'CLI Test' },
+      posts: [{
+        id: 'notes/hello.md',
+        route: { path: 'hello' },
+        title: 'Hello',
+        summary: '',
+        createdAt: NOW,
+        updatedAt: NOW,
+        tags: ['test'],
+        content: {
+          path: 'content/hello.md',
+          mediaType: 'text/markdown',
+        },
+      }],
+    }, null, 2)}\n`)
+    await fs.writeFile(path.join(tempDir, 'content/hello.md'), '# Hello\n')
+  })
+
+  afterEach(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  const run = async (...args: string[]): Promise<unknown> => {
+    await createAdminCli({ io }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir',
+      tempDir,
+      ...args,
+    ])
+    expect(errorOutput).toEqual([])
+    return JSON.parse(output.join('')) as unknown
+  }
+
+  it('prints a manifest snapshot with its revision', async () => {
+    await expect(run('snapshot')).resolves.toMatchObject({
+      revision: expect.stringMatching(/^sha256:/),
+      manifest: {
+        blog: { title: 'CLI Test' },
+        posts: [{ id: 'notes/hello.md' }],
+      },
+    })
+  })
+
+  it('lists post metadata without reading content', async () => {
+    await fs.rm(path.join(tempDir, 'content/hello.md'))
+
+    await expect(run('post', 'list')).resolves.toMatchObject({
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      posts: [{
+        id: 'notes/hello.md',
+        route: { path: 'hello' },
+        content: { path: 'content/hello.md' },
+      }],
+    })
+  })
+
+  it('gets a post by its complete stable id', async () => {
+    await expect(run('post', 'get', 'notes/hello.md')).resolves.toMatchObject({
+      post: { id: 'notes/hello.md' },
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      content: {
+        text: '# Hello\n',
+        revision: expect.stringMatching(/^sha256:/),
+      },
+    })
+  })
+
+  it('uses exit code 2 after printing an invalid validation report', async () => {
+    await fs.rm(path.join(tempDir, 'content/hello.md'))
+    const promise = createAdminCli({ io }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir',
+      tempDir,
+      'validate',
+    ])
+
+    await expect(promise).rejects.toMatchObject({
+      name: AdminCliError.name,
+      code: 'validation_failed',
+      exitCode: 2,
+    })
+    expect(JSON.parse(output.join(''))).toMatchObject({
+      valid: false,
+      issues: [{ code: 'content_missing', postId: 'notes/hello.md' }],
+    })
+  })
+})
