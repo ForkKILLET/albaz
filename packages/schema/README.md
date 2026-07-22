@@ -41,7 +41,7 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 `ManifestV1` 的 `createdAt` 和 `updatedAt` 必须是包含时区的 ISO 日期时间。`parseManifest` 会将它们转换成 `Date`，并返回来源版本。
 
-每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id` 和 `route.path` 在整个 manifest 内必须唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
+每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 在整个 manifest 内必须各自唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
 manifest v1 的根对象、`blog`、文章、`route` 与 `content` 都允许扩展字段；`ManifestV1.parse()` 和 `parseManifest()` 会保留这些未知字段，同时继续校验所有已知字段。normalized manifest 仍会移除协议字段 `version`。
 

@@ -56,24 +56,30 @@ const ManifestPostV1 = z.object({
 }).passthrough()
 
 interface DuplicatePostField {
-  field: 'id' | 'route.path'
+  field: 'id' | 'route.path' | 'content.path'
   index: number
-  path: ['id'] | ['route', 'path']
+  path: ['id'] | ['route', 'path'] | ['content', 'path']
   value: string
 }
 
 const findDuplicatePostFields = (
-  posts: readonly Pick<z.infer<typeof ManifestPostV1>, 'id' | 'route'>[],
+  posts: readonly Pick<z.infer<typeof ManifestPostV1>, 'id' | 'route' | 'content'>[],
 ): DuplicatePostField[] => {
   const duplicates: DuplicatePostField[] = []
 
-  for (const field of ['id', 'route.path'] as const) {
+  for (const field of ['id', 'route.path', 'content.path'] as const) {
     const seen = new Set<string>()
     posts.forEach((post, index) => {
-      const value = field === 'id' ? post.id : post.route.path
+      const value = field === 'id'
+        ? post.id
+        : field === 'route.path'
+          ? post.route.path
+          : post.content.path
       const path: DuplicatePostField['path'] = field === 'id'
         ? ['id']
-        : ['route', 'path']
+        : field === 'route.path'
+          ? ['route', 'path']
+          : ['content', 'path']
       if (seen.has(value)) {
         duplicates.push({ field, index, path, value })
       }

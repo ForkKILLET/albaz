@@ -28,6 +28,18 @@ const createPostV1 = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
+const createAnotherPostV1 = (overrides: Record<string, unknown> = {}) => createPostV1({
+  id: 'another-id',
+  route: {
+    path: 'posts/another-post',
+  },
+  content: {
+    path: 'posts/another-post.md',
+    mediaType: 'text/markdown',
+  },
+  ...overrides,
+})
+
 const createManifestV1 = (
   posts: readonly ReturnType<typeof createPostV1>[] = [createPostV1()],
 ) => ({
@@ -112,13 +124,25 @@ describe('ManifestV1', () => {
   it.each([
     [
       'id',
-      [createPostV1(), createPostV1({ route: { path: 'another-post' } })],
+      [createPostV1(), createAnotherPostV1({ id: 'hello-world' })],
       ['posts', 1, 'id'],
     ],
     [
       'route.path',
-      [createPostV1(), createPostV1({ id: 'another-id' })],
+      [createPostV1(), createAnotherPostV1({
+        route: { path: 'posts/hello-world' },
+      })],
       ['posts', 1, 'route', 'path'],
+    ],
+    [
+      'content.path',
+      [createPostV1(), createAnotherPostV1({
+        content: {
+          path: 'posts/hello-world.md',
+          mediaType: 'text/markdown',
+        },
+      })],
+      ['posts', 1, 'content', 'path'],
     ],
   ] as const)('rejects duplicate post %s values', (field, posts, path) => {
     const result = ManifestV1.safeParse(createManifestV1(posts))

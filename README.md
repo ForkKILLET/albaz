@@ -96,7 +96,7 @@ data:
 }
 ```
 
-`id` 是文章的稳定身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id` 和 `route.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
+`id` 是文章的稳定身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
 
 manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同时会保留这些未知字段，避免管理工具读写 manifest 时静默丢失扩展数据。
 
