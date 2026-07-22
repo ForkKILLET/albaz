@@ -7,6 +7,11 @@ export type AdminCoreErrorCode =
   | 'post_not_found'
   | 'content_unreadable'
   | 'path_outside_data_root'
+  | 'revision_conflict'
+  | 'content_already_exists'
+  | 'invalid_command'
+  | 'mutation_failed'
+  | 'write_locked'
 
 export class AdminCoreError extends Error {
   override name = 'AdminCoreError'
@@ -95,5 +100,67 @@ export class PathOutsideDataRootError extends AdminCoreError {
     )
     this.relativePath = relativePath
     this.resolvedPath = resolvedPath
+  }
+}
+
+export type RevisionResource = 'manifest' | 'content'
+
+export class RevisionConflictError extends AdminCoreError {
+  override name = 'RevisionConflictError'
+  readonly resource: RevisionResource
+  readonly path: string
+  readonly expectedRevision: string | null
+  readonly actualRevision: string | null
+
+  constructor(
+    resource: RevisionResource,
+    path: string,
+    expectedRevision: string | null,
+    actualRevision: string | null,
+  ) {
+    super(
+      'revision_conflict',
+      `${resource === 'manifest' ? 'Manifest' : 'Content'} revision conflict: ${path}`,
+    )
+    this.resource = resource
+    this.path = path
+    this.expectedRevision = expectedRevision
+    this.actualRevision = actualRevision
+  }
+}
+
+export class ContentAlreadyExistsError extends AdminCoreError {
+  override name = 'ContentAlreadyExistsError'
+  readonly contentPath: string
+
+  constructor(contentPath: string) {
+    super('content_already_exists', `Post content already exists: ${contentPath}`)
+    this.contentPath = contentPath
+  }
+}
+
+export class InvalidCommandError extends AdminCoreError {
+  override name = 'InvalidCommandError'
+
+  constructor(message: string) {
+    super('invalid_command', message)
+  }
+}
+
+export class MutationFailedError extends AdminCoreError {
+  override name = 'MutationFailedError'
+
+  constructor(message: string, options?: ErrorOptions) {
+    super('mutation_failed', message, options)
+  }
+}
+
+export class WriteLockedError extends AdminCoreError {
+  override name = 'WriteLockedError'
+  readonly lockPath: string
+
+  constructor(lockPath: string, options?: ErrorOptions) {
+    super('write_locked', `Another admin operation holds the write lock: ${lockPath}`, options)
+    this.lockPath = lockPath
   }
 }

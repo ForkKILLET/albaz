@@ -1,0 +1,45 @@
+import type { ManifestMediaType } from '@albaz/schema'
+
+import type { Revision } from './models'
+
+export interface UpdateBlogCommand {
+  expectedManifestRevision: Revision
+  title: string
+}
+
+export interface CreatePostCommand {
+  expectedManifestRevision: Revision
+  title: string
+  summary: string
+  tags: string[]
+  routePath: string
+  content: {
+    path: string
+    mediaType: ManifestMediaType
+    text: string
+  }
+  createdAt?: string
+}
+
+export interface UpdatePostCommand {
+  id: string
+  expected: {
+    manifestRevision: Revision
+    contentRevision?: Revision
+  }
+  patch: {
+    title?: string
+    summary?: string
+    tags?: string[]
+    routePath?: string
+    content?: {
+      text: string
+      mediaType?: ManifestMediaType
+    }
+  }
+}
+
+export interface RemovePostCommand {
+  id: string
+  expectedManifestRevision: Revision
+}

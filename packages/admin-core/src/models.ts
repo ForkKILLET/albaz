@@ -18,6 +18,35 @@ export interface PostSnapshot {
   content: ContentSnapshot
 }
 
+export type FileChangeKind = 'created' | 'modified'
+
+export interface FileChange {
+  path: string
+  kind: FileChangeKind
+}
+
+export interface MutationResult {
+  manifestRevision: Revision
+  contentRevision?: Revision
+  changes: FileChange[]
+}
+
+export interface RemovePostResult extends MutationResult {
+  retainedContentPath: string
+}
+
+export interface ContentWrite {
+  path: string
+  text: string
+  expectedRevision: Revision | null
+}
+
+export interface RepositoryMutation {
+  expectedManifestRevision: Revision
+  manifest: ManifestV1
+  content?: ContentWrite
+}
+
 export type ValidationSeverity = 'error' | 'warning'
 
 export type ValidationIssueCode =

@@ -1,16 +1,85 @@
-import { PostNotFoundError } from './errors'
-import type { BlogSnapshot, PostSnapshot, ValidationReport } from './models'
+import { randomUUID } from 'node:crypto'
+
+import { MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
+import type { ManifestPostV1 } from '@albaz/schema'
+
+import type {
+  CreatePostCommand,
+  RemovePostCommand,
+  UpdateBlogCommand,
+  UpdatePostCommand,
+} from './commands'
+import {
+  InvalidCommandError,
+  ManifestValidationError,
+  PostNotFoundError,
+  RevisionConflictError,
+} from './errors'
+import type {
+  BlogSnapshot,
+  MutationResult,
+  PostSnapshot,
+  RemovePostResult,
+  ValidationIssue,
+  ValidationReport,
+} from './models'
 import type { BlogRepository } from './repository'
 
 export interface AdminServiceOptions {
   repository: BlogRepository
+  now?: () => Date
+  generateId?: () => string
+}
+
+const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[]): ValidationIssue[] =>
+  issues.map(issue => ({
+    severity: 'error',
+    code: 'manifest_invalid',
+    message: issue.message,
+    path: issue.path.map(String).join('.'),
+  }))
+
+const assertManifestRevision = (
+  expected: string,
+  snapshot: BlogSnapshot,
+): void => {
+  if (expected !== snapshot.revision) {
+    throw new RevisionConflictError(
+      'manifest',
+      MANIFEST_PATH,
+      expected,
+      snapshot.revision,
+    )
+  }
+}
+
+const validateManifest = (input: ManifestV1): ManifestV1 => {
+  const parsed = ManifestV1.safeParse(input)
+  if (! parsed.success) {
+    throw new ManifestValidationError(schemaIssues(parsed.error.issues))
+  }
+  return parsed.data
+}
+
+const findPost = (manifest: ManifestV1, id: string): ManifestPostV1 => {
+  const post = manifest.posts.find(candidate => candidate.id === id)
+  if (! post) throw new PostNotFoundError(id)
+  return post
 }
 
 export class AdminService {
   readonly repository: BlogRepository
+  readonly now: () => Date
+  readonly generateId: () => string
 
-  constructor({ repository }: AdminServiceOptions) {
+  constructor({
+    repository,
+    now = () => new Date(),
+    generateId = randomUUID,
+  }: AdminServiceOptions) {
     this.repository = repository
+    this.now = now
+    this.generateId = generateId
   }
 
   getSnapshot(): Promise<BlogSnapshot> {
@@ -19,8 +88,7 @@ export class AdminService {
 
   async getPost(id: string): Promise<PostSnapshot> {
     const snapshot = await this.getSnapshot()
-    const post = snapshot.manifest.posts.find(candidate => candidate.id === id)
-    if (! post) throw new PostNotFoundError(id)
+    const post = findPost(snapshot.manifest, id)
 
     return {
       post,
@@ -31,6 +99,149 @@ export class AdminService {
 
   validate(): Promise<ValidationReport> {
     return this.repository.validate()
+  }
+
+  async updateBlog(command: UpdateBlogCommand): Promise<MutationResult> {
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expectedManifestRevision, snapshot)
+
+    if (snapshot.manifest.blog.title === command.title) {
+      return { manifestRevision: snapshot.revision, changes: [] }
+    }
+
+    const manifest = validateManifest({
+      ...snapshot.manifest,
+      blog: {
+        ...snapshot.manifest.blog,
+        title: command.title,
+      },
+    })
+    return this.repository.apply({
+      expectedManifestRevision: snapshot.revision,
+      manifest,
+    })
+  }
+
+  async createPost(command: CreatePostCommand): Promise<MutationResult & { id: string }> {
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expectedManifestRevision, snapshot)
+
+    const id = this.generateId()
+    const now = this.now().toISOString()
+    const post: ManifestPostV1 = {
+      id,
+      route: { path: command.routePath },
+      title: command.title,
+      summary: command.summary,
+      createdAt: command.createdAt ?? now,
+      updatedAt: now,
+      tags: [...command.tags],
+      content: {
+        path: command.content.path,
+        mediaType: command.content.mediaType,
+      },
+    }
+    const manifest = validateManifest({
+      ...snapshot.manifest,
+      posts: [...snapshot.manifest.posts, post],
+    })
+    const result = await this.repository.apply({
+      expectedManifestRevision: snapshot.revision,
+      manifest,
+      content: {
+        path: command.content.path,
+        text: command.content.text,
+        expectedRevision: null,
+      },
+    })
+    return { ...result, id }
+  }
+
+  async updatePost(command: UpdatePostCommand): Promise<MutationResult> {
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expected.manifestRevision, snapshot)
+    const current = findPost(snapshot.manifest, command.id)
+
+    let contentWrite: {
+      path: string
+      text: string
+      expectedRevision: string
+    } | undefined
+    let contentChanged = false
+    if (command.patch.content) {
+      if (! command.expected.contentRevision) {
+        throw new InvalidCommandError(
+          'expected.contentRevision is required when updating post content',
+        )
+      }
+      const content = await this.repository.readContent(current.content.path)
+      if (content.revision !== command.expected.contentRevision) {
+        throw new RevisionConflictError(
+          'content',
+          current.content.path,
+          command.expected.contentRevision,
+          content.revision,
+        )
+      }
+      contentChanged = content.text !== command.patch.content.text
+      if (contentChanged) {
+        contentWrite = {
+          path: current.content.path,
+          text: command.patch.content.text,
+          expectedRevision: content.revision,
+        }
+      }
+    }
+
+    const nextPost: ManifestPostV1 = {
+      ...current,
+      route: command.patch.routePath === undefined
+        ? current.route
+        : { ...current.route, path: command.patch.routePath },
+      title: command.patch.title ?? current.title,
+      summary: command.patch.summary ?? current.summary,
+      tags: command.patch.tags === undefined ? current.tags : [...command.patch.tags],
+      content: command.patch.content?.mediaType === undefined
+        ? current.content
+        : { ...current.content, mediaType: command.patch.content.mediaType },
+    }
+    const postChanged = JSON.stringify(nextPost) !== JSON.stringify(current)
+    if (! postChanged && ! contentChanged) {
+      return {
+        manifestRevision: snapshot.revision,
+        contentRevision: command.expected.contentRevision,
+        changes: [],
+      }
+    }
+    nextPost.updatedAt = this.now().toISOString()
+
+    const manifest = validateManifest({
+      ...snapshot.manifest,
+      posts: snapshot.manifest.posts.map(post => post.id === command.id ? nextPost : post),
+    })
+    return this.repository.apply({
+      expectedManifestRevision: snapshot.revision,
+      manifest,
+      content: contentWrite,
+    })
+  }
+
+  async removePost(command: RemovePostCommand): Promise<RemovePostResult> {
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expectedManifestRevision, snapshot)
+    const current = findPost(snapshot.manifest, command.id)
+    const manifest = validateManifest({
+      ...snapshot.manifest,
+      posts: snapshot.manifest.posts.filter(post => post.id !== command.id),
+    })
+    const result = await this.repository.apply({
+      expectedManifestRevision: snapshot.revision,
+      manifest,
+    })
+    return {
+      ...result,
+      retainedContentPath: current.content.path,
+    }
   }
 }
 
