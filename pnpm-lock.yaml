@@ -61,6 +61,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@albaz/admin-cli':
+        specifier: workspace:^
+        version: link:../admin-cli
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema
@@ -101,9 +104,6 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12
     devDependencies:
-      '@commander-js/extra-typings':
-        specifier: ^14.0.0
-        version: 14.0.0(commander@14.0.2)
       '@types/connect':
         specifier: ^3.4.38
         version: 3.4.38

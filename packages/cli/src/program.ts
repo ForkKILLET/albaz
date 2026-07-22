@@ -1,13 +1,27 @@
 import { Command, Option } from 'commander'
+import { registerAdminCommands } from '@albaz/admin-cli'
+import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
 import type { Options as PreviewOptions } from './commands/preview'
 import type { ServeOptions } from './utils/serve'
 
 const runBuild = async () => (await import('./commands/build')).build()
-const runDev = async (options: ServeOptions) => (await import('./commands/dev')).dev(options)
+const runDev = async (
+  options: ServeOptions,
+  command: Command,
+) => (await import('./commands/dev')).dev({
+  ...options,
+  dataDir: (command.optsWithGlobals() as { dataDir?: string }).dataDir,
+})
 const runExport = async () => (await import('./commands/export')).exportSite()
-const runPreview = async (options: PreviewOptions) => (await import('./commands/preview')).preview(options)
+const runPreview = async (
+  options: PreviewOptions,
+  command: Command,
+) => (await import('./commands/preview')).preview({
+  ...options,
+  dataDir: (command.optsWithGlobals() as { dataDir?: string }).dataDir,
+})
 
 const hostOption = () => new Option('--host <host>', 'hostname')
   .default('localhost')
@@ -26,11 +40,16 @@ const distModeOption = () => new Option('--dist-mode <mode>', 'dist mode')
   .choices(['prebuilt', 'local', 'vite', 'auto'])
   .default('auto')
 
-export const createCli = () => {
+export interface CreateCliOptions {
+  admin?: RegisterAdminCommandsOptions
+}
+
+export const createCli = ({ admin }: CreateCliOptions = {}) => {
   const cli = new Command()
     .name('albaz')
     .description('Albaz CLI')
     .version(version)
+    .addOption(dataDirOption())
     .exitOverride()
 
   cli
@@ -39,7 +58,6 @@ export const createCli = () => {
     .addOption(hostOption())
     .addOption(portOption(1800))
     .addOption(dataModeOption('static'))
-    .addOption(dataDirOption())
     .action(runDev)
 
   cli
@@ -53,7 +71,6 @@ export const createCli = () => {
     .addOption(hostOption())
     .addOption(portOption(1801))
     .addOption(dataModeOption('direct'))
-    .addOption(dataDirOption())
     .addOption(distModeOption())
     .action(runPreview)
 
@@ -62,5 +79,5 @@ export const createCli = () => {
     .description('export static site from prebuilt dist')
     .action(runExport)
 
-  return cli
+  return registerAdminCommands(cli, admin)
 }

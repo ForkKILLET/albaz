@@ -1,6 +1,6 @@
 # @albaz/cli
 
-Albaz 的命令行工具与可编程 Commander 入口，负责配置加载、数据接入、Vite 编排、预览和静态 frontend 导出。
+Albaz 的统一命令行与可编程 Commander 入口，负责配置加载、数据接入、Vite 编排、预览、静态 frontend 导出和本地博客管理。
 
 [返回项目首页](../../README.md)
 
@@ -20,6 +20,10 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
+| `albaz snapshot` / `validate` | 读取或校验本地 manifest 与正文，输出 JSON |
+| `albaz blog set-title` | 使用 manifest revision 修改博客标题 |
+| `albaz post list` / `get` | 按稳定 ID 检查本地文章 |
+| `albaz post create` / `update` / `remove` | 使用 revision 修改本地文章；remove 保留正文 |
 
 数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。
 
@@ -31,7 +35,9 @@ data:
   localDir: ./data
 ```
 
-static 模式需要有效的 `--data-dir` 或 `data.localDir`。direct 模式由浏览器访问 `data.endpoint`，远程数据源需要自行满足 CORS 等条件。博客标题属于 manifest 的 `blog.title`，不再属于 CLI 项目配置。
+`--data-dir` 是根级共享选项，仍可写在已有子命令之后，例如 `albaz dev --data-dir ./data`。dev static 模式未指定时可回退到 `data.localDir`；管理命令未指定时使用当前目录。direct 模式由浏览器访问 `data.endpoint`，远程数据源需要自行满足 CORS 等条件。博客标题属于 manifest 的 `blog.title`，不再属于 CLI 项目配置。
+
+管理命令来自独立的 `@albaz/admin-cli` 包，但直接平铺到 `albaz`：使用 `albaz post …`，而不是 `albaz admin post …`。详细写入参数与边界见 [`@albaz/admin-cli`](../admin-cli)。
 
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 

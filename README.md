@@ -127,17 +127,17 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 | 包 | 职责 | 状态 |
 | --- | --- | --- |
 | [`@albaz/schema`](packages/schema) | runtime config、manifest wire schema、normalized model 与旧格式 adapter | 可用 |
-| [`@albaz/cli`](packages/cli) | 项目配置、开发、构建、预览、导出与数据服务 | 可用 |
+| [`@albaz/cli`](packages/cli) | 统一的展示工具链与本地管理命令 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
 | [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地 JSON 命令行 | 第一版读写命令可用 |
 
-展示 CLI、frontend 与 admin-core 都依赖共享协议包 schema，admin CLI 则只依赖 admin-core。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。create-albaz 生成的项目已经同时声明展示 CLI 和默认 frontend。admin-core 是纯 Node 领域与存储层，不依赖现有站点 CLI 或 Vue；未来 admin HTTP/frontend 也应通过它接入。
+包依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-core → @albaz/schema`；展示 CLI 和 frontend 也直接使用 schema。分包隔离了领域、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
 
 admin-core 当前支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新和移除。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；第一版不允许移动 `content.path`。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
 
-`albaz-admin` 以 JSON 暴露这些本地能力：`snapshot`、`validate`、`post list/get/create/update/remove` 和 `blog set-title`。写命令要求显式 revision，正文通过 UTF-8 文件输入；CLI 暂不执行 Git 操作。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
+`albaz` 在顶层平铺这些 JSON 管理能力：`snapshot`、`validate`、`post list/get/create/update/remove` 和 `blog set-title`，没有额外的 `admin` 命名空间。写命令要求显式 revision，正文通过 UTF-8 文件输入；CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
 
 ## 本地开发
 

@@ -22,6 +22,7 @@ export default defineConfig({
     sourcemap: true,
     lib: {
       entry: {
+        errors: path.resolve(root, 'src/errors.ts'),
         index: path.resolve(root, 'src/index.ts'),
         program: path.resolve(root, 'src/program.ts'),
       },

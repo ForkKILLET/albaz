@@ -14,10 +14,12 @@ export interface CreateAdminCliOptions {
   io?: AdminCliIo
 }
 
+export type RegisterAdminCommandsOptions = CreateAdminCliOptions
+
 const contextFor = (command: Command, io: AdminCliIo): CommandContext => {
-  const { dataDir } = command.optsWithGlobals() as { dataDir: string }
+  const { dataDir } = command.optsWithGlobals() as { dataDir?: string }
   return {
-    dataDir,
+    dataDir: dataDir ?? '.',
     writeJson: value => io.writeOutput(`${JSON.stringify(value, null, 2)}\n`),
   }
 }
@@ -80,14 +82,10 @@ const mediaTypeOption = () => new Option(
   'content media type',
 ).choices(['text/markdown', 'text/html'])
 
-export const createAdminCli = ({ io = nodeIo }: CreateAdminCliOptions = {}): Command => {
-  const cli = new Command()
-    .name('albaz-admin')
-    .description('Manage Albaz blog data')
-    .version(version)
-    .addOption(new Option('-d, --data-dir <path>', 'blog data directory').default('.'))
-    .exitOverride()
-
+export const registerAdminCommands = <T extends Command>(
+  cli: T,
+  { io = nodeIo }: RegisterAdminCommandsOptions = {},
+): T => {
   cli
     .command('snapshot')
     .description('print the blog manifest and its revision as JSON')
@@ -165,4 +163,15 @@ export const createAdminCli = ({ io = nodeIo }: CreateAdminCliOptions = {}): Com
       runPostRemove(id, options, command, io))
 
   return cli
+}
+
+export const createAdminCli = (options: CreateAdminCliOptions = {}): Command => {
+  const cli = new Command()
+    .name('albaz-admin')
+    .description('Manage Albaz blog data')
+    .version(version)
+    .addOption(new Option('-d, --data-dir <path>', 'blog data directory').default('.'))
+    .exitOverride()
+
+  return registerAdminCommands(cli, options)
 }

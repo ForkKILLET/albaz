@@ -54,6 +54,9 @@ export const errorDocument = (error: unknown): ErrorDocument => {
   }
 }
 
+export const isAdminError = (error: unknown): boolean =>
+  error instanceof AdminCoreError || error instanceof AdminCliError
+
 export const exitCodeFor = (error: unknown): number => {
   if (error instanceof AdminCliError) return error.exitCode
   if (

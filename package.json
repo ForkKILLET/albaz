@@ -8,7 +8,7 @@
     "build": "pnpm --filter @albaz/schema build && pnpm --filter @albaz/admin-core build && pnpm --filter @albaz/admin-cli build && pnpm --filter @albaz/cli build && pnpm --filter @albaz/frontend build && pnpm --filter create-albaz build",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
-    "test:real-data": "vitest run packages/frontend/test/real-data.test.ts packages/admin-core/test/real-data.test.ts packages/admin-cli/test/real-data.test.ts",
+    "test:real-data": "vitest run packages/frontend/test/real-data.test.ts packages/admin-core/test/real-data.test.ts packages/admin-cli/test/real-data.test.ts packages/cli/test/real-data.test.ts",
     "test:watch": "vitest"
   },
   "devDependencies": {

@@ -25,7 +25,6 @@
     "test": "vitest run --root ../.. --config vitest.config.ts packages/cli/test"
   },
   "devDependencies": {
-    "@commander-js/extra-typings": "^14.0.0",
     "@types/connect": "^3.4.38",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^20.19.0",
@@ -35,6 +34,7 @@
     "unplugin-dts": "^1.0.3"
   },
   "dependencies": {
+    "@albaz/admin-cli": "workspace:^",
     "@albaz/schema": "workspace:^",
     "ansi-regex": "^6.2.2",
     "commander": "^14.0.2",

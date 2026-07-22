@@ -1,0 +1,100 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { createCli } from '../src/program'
+
+const NOW = '2026-07-23T00:00:00.000Z'
+
+describe('flat admin commands', () => {
+  let tempDir: string
+  let output: string
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-cli-admin-'))
+    output = ''
+    await fs.mkdir(path.join(tempDir, '@albaz'), { recursive: true })
+    await fs.mkdir(path.join(tempDir, 'content'), { recursive: true })
+    await fs.writeFile(path.join(tempDir, '@albaz/index.json'), `${JSON.stringify({
+      version: 1,
+      blog: { title: 'Unified CLI' },
+      posts: [{
+        id: 'post-id',
+        route: { path: 'post' },
+        title: 'Post',
+        summary: '',
+        createdAt: NOW,
+        updatedAt: NOW,
+        tags: [],
+        content: {
+          path: 'content/post.md',
+          mediaType: 'text/markdown',
+        },
+      }],
+    }, null, 2)}\n`)
+    await fs.writeFile(path.join(tempDir, 'content/post.md'), '# Post\n')
+  })
+
+  afterEach(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  const run = async (...args: string[]): Promise<Record<string, unknown>> => {
+    output = ''
+    await createCli({
+      admin: {
+        io: {
+          writeOutput: text => { output += text },
+          writeError: () => {},
+        },
+      },
+    }).parseAsync(['node', 'albaz', '--data-dir', tempDir, ...args])
+    return JSON.parse(output) as Record<string, unknown>
+  }
+
+  it('registers admin resources directly without an admin namespace', () => {
+    const names = createCli().commands.map(command => command.name())
+
+    expect(names).toEqual(expect.arrayContaining([
+      'dev',
+      'build',
+      'preview',
+      'export',
+      'snapshot',
+      'validate',
+      'blog',
+      'post',
+    ]))
+    expect(names).not.toContain('admin')
+  })
+
+  it('executes the shared post commands through albaz', async () => {
+    await expect(run('post', 'list')).resolves.toMatchObject({
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      posts: [{ id: 'post-id' }],
+    })
+    await expect(run('post', 'get', 'post-id')).resolves.toMatchObject({
+      post: { id: 'post-id' },
+      content: { text: '# Post\n' },
+    })
+  })
+
+  it('executes a shared mutation through albaz', async () => {
+    const snapshot = await run('snapshot')
+    const result = await run(
+      'blog',
+      'set-title',
+      'Renamed',
+      '--manifest-revision', String(snapshot.revision),
+    )
+
+    expect(result.changes).toEqual([
+      { path: '@albaz/index.json', kind: 'modified' },
+    ])
+    await expect(run('snapshot')).resolves.toMatchObject({
+      manifest: { blog: { title: 'Renamed' } },
+    })
+  })
+})

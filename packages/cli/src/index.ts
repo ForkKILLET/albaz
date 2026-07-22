@@ -13,7 +13,14 @@ catch (error) {
     process.exitCode = error.exitCode
   }
   else {
-    console.error(error)
-    process.exitCode = 1
+    const { errorDocument, exitCodeFor, isAdminError } = await import('@albaz/admin-cli/errors')
+    if (isAdminError(error)) {
+      console.error(JSON.stringify(errorDocument(error), null, 2))
+      process.exitCode = exitCodeFor(error)
+    }
+    else {
+      console.error(error)
+      process.exitCode = 1
+    }
   }
 }

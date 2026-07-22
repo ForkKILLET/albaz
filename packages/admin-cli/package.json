@@ -4,8 +4,20 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/program.d.ts",
+      "types": {
+        "@albaz/source": "./src/program.ts",
+        "default": "./dist/program.d.ts"
+      },
+      "@albaz/source": "./src/program.ts",
       "import": "./dist/program.js"
+    },
+    "./errors": {
+      "types": {
+        "@albaz/source": "./src/errors.ts",
+        "default": "./dist/errors.d.ts"
+      },
+      "@albaz/source": "./src/errors.ts",
+      "import": "./dist/errors.js"
     }
   },
   "bin": {
@@ -13,7 +25,8 @@
   },
   "types": "./dist/program.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
