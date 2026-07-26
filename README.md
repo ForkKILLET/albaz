@@ -64,6 +64,8 @@ data:
 
 项目配置只服务于 CLI，由 CLI 自己的 schema 校验；博客标题属于 manifest。static 和 proxy 模式会把 runtime config 中的数据地址设为同源 `/data/`，不会改写项目配置文件。
 
+`albaz` 默认只在当前工作目录查找 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不会沿父目录继续查找。可以使用 `-c, --config <file>` 手动指定配置文件；相对路径以及配置中的相对路径均以当前工作目录为基准。管理命令未显式传入 `--data-dir` 时使用 `data.localDir`，仍未配置时才回退到当前目录。
+
 旧的 `blog.blogTitle`、`blog.dataEndpoint` 和 `dev.dataDir` 暂时仍可读取，CLI 会输出迁移警告。旧标题只用于兼容无版本 manifest。
 
 ## 数据格式

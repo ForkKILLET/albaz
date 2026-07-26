@@ -35,7 +35,9 @@ data:
   localDir: ./data
 ```
 
-`--data-dir` 是根级共享选项，仍可写在已有子命令之后，例如 `albaz dev --data-dir ./data`。dev static 模式未指定时可回退到 `data.localDir`；管理命令未指定时使用当前目录。direct 模式由浏览器访问 `data.endpoint`，远程数据源需要自行满足 CORS 等条件。博客标题属于 manifest 的 `blog.title`，不再属于 CLI 项目配置。
+`--data-dir` 和 `-c, --config <file>` 是根级共享选项，仍可写在已有子命令之后，例如 `albaz dev --config ./config/custom.yaml`。CLI 默认只在当前工作目录发现 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不向父目录查找；显式配置文件路径及配置中的相对路径同样以当前工作目录为基准。dev static 模式和管理命令未显式指定数据目录时会使用 `data.localDir`，管理命令仍未取得该字段时回退到当前目录。direct 模式由浏览器访问 `data.endpoint`，远程数据源需要自行满足 CORS 等条件。博客标题属于 manifest 的 `blog.title`，不再属于 CLI 项目配置。
+
+配置加载、迁移提示和其他 CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以直接交给其他程序解析。
 
 管理命令来自独立的 `@albaz/admin-cli` 包，但直接平铺到 `albaz`：使用 `albaz post …`，而不是 `albaz admin post …`。详细写入参数与边界见 [`@albaz/admin-cli`](../admin-cli)。
 

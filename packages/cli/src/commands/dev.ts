@@ -9,6 +9,10 @@ import { resolveViteConfigPath } from '../utils/utils'
 import { logger, viteLogger } from '../utils/logger'
 import { waitForServerShutdown } from '../utils/shutdown'
 
+export interface DevOptions extends ServeOptions {
+  configFile?: string
+}
+
 const albazDevServerPlugin = (httpServer: http.Server): Vite.Plugin => ({
   name: 'albaz:dev-server',
   enforce: 'post',
@@ -27,8 +31,10 @@ const albazDevServerPlugin = (httpServer: http.Server): Vite.Plugin => ({
   },
 })
 
-export async function startDevServer(options: ServeOptions) {
-  const configLoader = createProjectConfigLoader()
+export async function startDevServer(options: DevOptions) {
+  const configLoader = createProjectConfigLoader({
+    configFile: options.configFile,
+  })
   const httpServer = http.createServer()
 
   if (! await resolveViteConfigPath()) {
@@ -65,6 +71,6 @@ export async function startDevServer(options: ServeOptions) {
   }
 }
 
-export async function dev(options: ServeOptions): Promise<void> {
+export async function dev(options: DevOptions): Promise<void> {
   await waitForServerShutdown(await startDevServer(options))
 }

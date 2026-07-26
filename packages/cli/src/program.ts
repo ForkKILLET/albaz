@@ -3,25 +3,53 @@ import { registerAdminCommands } from '@albaz/admin-cli'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
+import type { DevOptions } from './commands/dev'
 import type { Options as PreviewOptions } from './commands/preview'
-import type { ServeOptions } from './utils/serve'
 
-const runBuild = async () => (await import('./commands/build')).build()
+interface GlobalOptions {
+  config?: string
+  dataDir?: string
+}
+
+const globalOptionsFor = (command: Command): GlobalOptions =>
+  command.optsWithGlobals() as GlobalOptions
+
+const projectOptionsFor = (command: Command) => {
+  const { config } = globalOptionsFor(command)
+  return { configFile: config }
+}
+
+const runBuild = async (command: Command) =>
+  (await import('./commands/build')).build(projectOptionsFor(command))
+
 const runDev = async (
-  options: ServeOptions,
+  options: DevOptions,
   command: Command,
 ) => (await import('./commands/dev')).dev({
   ...options,
-  dataDir: (command.optsWithGlobals() as { dataDir?: string }).dataDir,
+  ...projectOptionsFor(command),
+  dataDir: globalOptionsFor(command).dataDir,
 })
-const runExport = async () => (await import('./commands/export')).exportSite()
+
+const runExport = async (command: Command) =>
+  (await import('./commands/export')).exportSite(projectOptionsFor(command))
+
 const runPreview = async (
   options: PreviewOptions,
   command: Command,
 ) => (await import('./commands/preview')).preview({
   ...options,
-  dataDir: (command.optsWithGlobals() as { dataDir?: string }).dataDir,
+  ...projectOptionsFor(command),
+  dataDir: globalOptionsFor(command).dataDir,
 })
+
+const resolveProjectDataDir = async (command: Command) => {
+  const { createProjectConfigLoader } = await import('./config/loader')
+  const config = await createProjectConfigLoader(
+    projectOptionsFor(command),
+  ).load()
+  return config.data.localDir
+}
 
 const hostOption = () => new Option('--host <host>', 'hostname')
   .default('localhost')
@@ -35,6 +63,11 @@ const dataModeOption = (defaultMode: 'static' | 'direct') => new Option('--data-
   .default(defaultMode)
 
 const dataDirOption = () => new Option('-d, --data-dir <path>', 'data directory')
+
+const configOption = () => new Option(
+  '-c, --config <file>',
+  'Albaz project config file',
+)
 
 const distModeOption = () => new Option('--dist-mode <mode>', 'dist mode')
   .choices(['prebuilt', 'local', 'vite', 'auto'])
@@ -50,6 +83,7 @@ export const createCli = ({ admin }: CreateCliOptions = {}) => {
     .description('Albaz CLI')
     .version(version)
     .addOption(dataDirOption())
+    .addOption(configOption())
     .exitOverride()
 
   cli
@@ -63,7 +97,7 @@ export const createCli = ({ admin }: CreateCliOptions = {}) => {
   cli
     .command('build')
     .description('build production assets')
-    .action(runBuild)
+    .action((_options, command: Command) => runBuild(command))
 
   cli
     .command('preview')
@@ -77,7 +111,10 @@ export const createCli = ({ admin }: CreateCliOptions = {}) => {
   cli
     .command('export')
     .description('export static site from prebuilt dist')
-    .action(runExport)
+    .action((_options, command: Command) => runExport(command))
 
-  return registerAdminCommands(cli, admin)
+  return registerAdminCommands(cli, {
+    ...admin,
+    resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
+  })
 }

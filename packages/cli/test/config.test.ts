@@ -83,6 +83,52 @@ describe('project config loader', () => {
     })
   })
 
+  it('discovers config only in the selected working directory', async () => {
+    const parentRoot = await createProject('https://parent.example/data')
+    const projectRoot = path.join(parentRoot, 'nested-project')
+    await fs.mkdir(projectRoot)
+
+    const configLoader = createProjectConfigLoader({ cwd: projectRoot })
+
+    await expect(configLoader.load()).resolves.toEqual({
+      data: { endpoint: './data' },
+    })
+  })
+
+  it('loads an explicitly selected config file relative to the working directory', async () => {
+    const projectRoot = await createProject('https://default.example/data')
+    const configDir = path.join(projectRoot, 'config')
+    await fs.mkdir(configDir)
+    await fs.writeFile(
+      path.join(configDir, 'custom.yaml'),
+      configYaml('https://custom.example/data', './custom-data'),
+    )
+
+    const configLoader = createProjectConfigLoader({
+      cwd: projectRoot,
+      configFile: 'config/custom.yaml',
+    })
+
+    await expect(configLoader.load()).resolves.toEqual({
+      data: {
+        endpoint: 'https://custom.example/data',
+        localDir: './custom-data',
+      },
+    })
+  })
+
+  it('rejects a missing explicitly selected config file', async () => {
+    const projectRoot = await createProject('https://default.example/data')
+    const configLoader = createProjectConfigLoader({
+      cwd: projectRoot,
+      configFile: 'missing.yaml',
+    })
+
+    await expect(configLoader.load()).rejects.toThrow(
+      /config file does not exist or is not a file/,
+    )
+  })
+
   it('reloads a changed config only when refresh is requested', async () => {
     const projectRoot = await createProject('https://before.example/data')
     const configPath = path.join(projectRoot, 'albaz.config.yaml')

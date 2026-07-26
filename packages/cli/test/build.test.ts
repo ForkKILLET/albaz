@@ -46,4 +46,24 @@ describe('build runtime config', () => {
       dataEndpoint: 'https://example.test/built-data/',
     })
   })
+
+  it('uses an explicitly selected Albaz config file', async () => {
+    await fs.writeFile(
+      path.join(tempDir, 'custom.config.yaml'),
+      [
+        'data:',
+        '  endpoint: https://custom.example/data/',
+      ].join('\n'),
+    )
+
+    await build({ configFile: 'custom.config.yaml' })
+
+    const runtimeConfig = JSON.parse(
+      await fs.readFile(path.join(tempDir, 'output', RUNTIME_CONFIG_PATH), 'utf8'),
+    )
+    expect(runtimeConfig).toEqual({
+      version: 1,
+      dataEndpoint: 'https://custom.example/data/',
+    })
+  })
 })

@@ -4,6 +4,8 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 
 推荐安装 `@albaz/cli` 并使用统一的 `albaz` binary；管理命令直接平铺，不增加 `admin` 命名空间：
 
+统一 binary 会读取当前目录的 Albaz 项目配置，也可通过 `--config <file>` 指定配置，并在没有 `--data-dir` 时使用 `data.localDir`。独立的 `albaz-admin` 不读取项目配置，未指定数据目录时仍使用当前目录。
+
 命令默认输出便于在终端阅读的文本：
 
 ```sh

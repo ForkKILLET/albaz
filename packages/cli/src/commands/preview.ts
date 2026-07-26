@@ -14,12 +14,15 @@ export interface Options {
   port: number
   host: string
   dataDir?: string
+  configFile?: string
   distMode: DistMode | 'auto'
   dataMode: DataMode
 }
 
 export async function startPreviewServer(options: Options) {
-  const configLoader = createProjectConfigLoader()
+  const configLoader = createProjectConfigLoader({
+    configFile: options.configFile,
+  })
   const outDir = await getDistDir({
     distMode: options.distMode,
   })

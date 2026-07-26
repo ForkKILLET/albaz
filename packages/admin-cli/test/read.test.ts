@@ -123,6 +123,23 @@ describe('admin CLI read commands', () => {
     )
   })
 
+  it('can resolve a default data directory supplied by its host CLI', async () => {
+    output = []
+    await createAdminCli({
+      io,
+      resolveDataDir: () => tempDir,
+    }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--json',
+      'snapshot',
+    ])
+
+    expect(JSON.parse(output.join(''))).toMatchObject({
+      manifest: { blog: { title: 'CLI Test' } },
+    })
+  })
+
   it('colors only human-readable output when the output supports it', async () => {
     io.color = true
 

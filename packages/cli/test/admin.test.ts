@@ -108,6 +108,69 @@ describe('flat admin commands', () => {
     expect(output).not.toMatch(/^\s*\{/)
   })
 
+  it('uses data.localDir from an explicitly selected project config', async () => {
+    const configPath = path.join(tempDir, 'custom.config.yaml')
+    await fs.writeFile(configPath, [
+      'data:',
+      '  endpoint: /data',
+      `  localDir: ${JSON.stringify(tempDir)}`,
+    ].join('\n'))
+    output = ''
+
+    await createCli({
+      admin: {
+        io: {
+          writeOutput: text => { output += text },
+          writeError: () => {},
+        },
+      },
+    }).parseAsync([
+      'node',
+      'albaz',
+      '--config', configPath,
+      '--json',
+      'snapshot',
+    ])
+
+    expect(JSON.parse(output)).toMatchObject({
+      manifest: { blog: { title: 'Unified CLI' } },
+    })
+  })
+
+  it('discovers project config in the current working directory', async () => {
+    await fs.writeFile(path.join(tempDir, 'albaz.config.yaml'), [
+      'data:',
+      '  endpoint: /data',
+      `  localDir: ${JSON.stringify(tempDir)}`,
+    ].join('\n'))
+    const originalCwd = process.cwd()
+    output = ''
+
+    try {
+      process.chdir(tempDir)
+      await createCli({
+        admin: {
+          io: {
+            writeOutput: text => { output += text },
+            writeError: () => {},
+          },
+        },
+      }).parseAsync([
+        'node',
+        'albaz',
+        '--json',
+        'snapshot',
+      ])
+    }
+    finally {
+      process.chdir(originalCwd)
+    }
+
+    expect(JSON.parse(output)).toMatchObject({
+      manifest: { blog: { title: 'Unified CLI' } },
+    })
+  })
+
   it('executes a shared mutation through albaz', async () => {
     const snapshot = await run('snapshot')
     const result = await run(

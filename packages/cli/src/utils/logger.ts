@@ -39,7 +39,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
 
   const getOutput = (level: LogType) => {
     const format = getFormat(level)
-    return (msg: string) => console[level](format(msg))
+    return (msg: string) => console.error(format(msg))
   }
 
   const spacedAnsiRegexPattern = `\\s*((${getAnsiRegex().source})*)\\s*`
