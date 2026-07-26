@@ -1,14 +1,20 @@
+import pc from 'picocolors'
+
 export interface AdminCliIo {
   writeOutput(text: string): void
   writeError(text: string): void
+  color?: boolean
 }
 
 export interface CommandContext {
   dataDir: string
-  writeJson(value: unknown): void
+  json: boolean
+  color: boolean
+  write(value: unknown, humanReadable: string): void
 }
 
 export const nodeIo: AdminCliIo = {
   writeOutput: text => process.stdout.write(text),
   writeError: text => process.stderr.write(text),
+  color: pc.isColorSupported,
 }

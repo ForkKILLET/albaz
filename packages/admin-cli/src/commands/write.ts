@@ -6,6 +6,11 @@ import type { UpdatePostCommand } from '@albaz/admin-core'
 
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
+import {
+  formatCreatedPost,
+  formatMutation,
+  formatRemovedPost,
+} from '../format'
 
 type MediaType = 'text/markdown' | 'text/html'
 
@@ -62,10 +67,16 @@ export const setBlogTitle = async (
   options: SetBlogTitleOptions,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  context.writeJson(await admin.updateBlog({
+  const result = await admin.updateBlog({
     expectedManifestRevision: options.manifestRevision,
     title,
-  }))
+  })
+  context.write(
+    result,
+    formatMutation(`Blog title updated: ${title}`, result, {
+      color: context.color,
+    }),
+  )
 }
 
 export const createPost = async (
@@ -74,7 +85,7 @@ export const createPost = async (
 ): Promise<void> => {
   const text = await readContentFile(options.contentFile)
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  context.writeJson(await admin.createPost({
+  const result = await admin.createPost({
     expectedManifestRevision: options.manifestRevision,
     title: options.title,
     summary: options.summary,
@@ -86,7 +97,8 @@ export const createPost = async (
       text,
     },
     createdAt: options.createdAt,
-  }))
+  })
+  context.write(result, formatCreatedPost(result, { color: context.color }))
 }
 
 export const updatePost = async (
@@ -124,14 +136,18 @@ export const updatePost = async (
     throw new AdminCliError('empty_patch', 'At least one post update option is required')
   }
 
-  context.writeJson(await admin.updatePost({
+  const result = await admin.updatePost({
     id,
     expected: {
       manifestRevision: options.manifestRevision,
       contentRevision: options.contentRevision,
     },
     patch,
-  }))
+  })
+  context.write(
+    result,
+    formatMutation(`Post updated: ${id}`, result, { color: context.color }),
+  )
 }
 
 export const removePost = async (
@@ -140,8 +156,9 @@ export const removePost = async (
   options: RemovePostOptions,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  context.writeJson(await admin.removePost({
+  const result = await admin.removePost({
     id,
     expectedManifestRevision: options.manifestRevision,
-  }))
+  })
+  context.write(result, formatRemovedPost(id, result, { color: context.color }))
 }

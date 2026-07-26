@@ -17,10 +17,19 @@ export interface CreateAdminCliOptions {
 export type RegisterAdminCommandsOptions = CreateAdminCliOptions
 
 const contextFor = (command: Command, io: AdminCliIo): CommandContext => {
-  const { dataDir } = command.optsWithGlobals() as { dataDir?: string }
+  const { dataDir, json } = command.optsWithGlobals() as {
+    dataDir?: string
+    json?: boolean
+  }
   return {
     dataDir: dataDir ?? '.',
-    writeJson: value => io.writeOutput(`${JSON.stringify(value, null, 2)}\n`),
+    json: json ?? false,
+    color: io.color ?? false,
+    write: (value, humanReadable) => io.writeOutput(
+      json
+        ? `${JSON.stringify(value, null, 2)}\n`
+        : `${humanReadable.replace(/\n*$/, '')}\n`,
+    ),
   }
 }
 
@@ -86,9 +95,11 @@ export const registerAdminCommands = <T extends Command>(
   cli: T,
   { io = nodeIo }: RegisterAdminCommandsOptions = {},
 ): T => {
+  cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
+
   cli
     .command('snapshot')
-    .description('print the blog manifest and its revision as JSON')
+    .description('print the blog manifest and its revision')
     .action((_options, command: Command) => runSnapshot(command, io))
 
   cli

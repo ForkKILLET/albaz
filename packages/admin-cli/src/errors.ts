@@ -1,5 +1,6 @@
 import { AdminCoreError } from '@albaz/admin-core'
 import type { CommanderError } from 'commander'
+import pc from 'picocolors'
 
 export class AdminCliError extends Error {
   override name = 'AdminCliError'
@@ -29,7 +30,8 @@ export interface ErrorDocument {
 
 const detailsOf = (error: Error): Record<string, unknown> | undefined => {
   const details = Object.fromEntries(
-    Object.entries(error).filter(([key]) => ! ['name', 'code'].includes(key)),
+    Object.entries(error).filter(([key]) =>
+      ! ['name', 'code', 'exitCode'].includes(key)),
   )
   return Object.keys(details).length ? details : undefined
 }
@@ -56,6 +58,19 @@ export const errorDocument = (error: unknown): ErrorDocument => {
 
 export const isAdminError = (error: unknown): boolean =>
   error instanceof AdminCoreError || error instanceof AdminCliError
+
+export const formatAdminError = (
+  error: unknown,
+  { color }: { color?: boolean } = {},
+): string => {
+  const { error: document } = errorDocument(error)
+  const colors = color === undefined ? pc : pc.createColors(color)
+  return [
+    `${colors.red(colors.bold('Error'))} ${colors.dim(`[${document.code}]`)}: ${document.message}`,
+    ...Object.entries(document.details ?? {}).map(([key, value]) =>
+      `  ${colors.dim(`${key}:`)} ${typeof value === 'string' ? value : JSON.stringify(value)}`),
+  ].join('\n')
+}
 
 export const exitCodeFor = (error: unknown): number => {
   if (error instanceof AdminCliError) return error.exitCode

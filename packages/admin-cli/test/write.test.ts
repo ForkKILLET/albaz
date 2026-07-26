@@ -56,6 +56,7 @@ describe('admin CLI write commands', () => {
       'albaz-admin',
       '--data-dir',
       tempDir,
+      '--json',
       ...args,
     ])
     return JSON.parse(output.join('')) as Record<string, unknown>
@@ -82,6 +83,23 @@ describe('admin CLI write commands', () => {
         extension: true,
       },
     })
+  })
+
+  it('describes mutations in human-readable output by default', async () => {
+    const before = await snapshot()
+    output = []
+
+    await createAdminCli({ io }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'blog', 'set-title', 'Readable',
+      '--manifest-revision', String(before.revision),
+    ])
+
+    expect(output.join('')).toMatch(
+      /^Blog title updated: Readable\nManifest revision: sha256:[^\n]+\nChanges:\n  - modified: @albaz\/index\.json\n$/,
+    )
   })
 
   it('creates, updates, and removes a post while retaining its content', async () => {

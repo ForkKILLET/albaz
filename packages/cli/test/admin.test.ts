@@ -50,7 +50,13 @@ describe('flat admin commands', () => {
           writeError: () => {},
         },
       },
-    }).parseAsync(['node', 'albaz', '--data-dir', tempDir, ...args])
+    }).parseAsync([
+      'node',
+      'albaz',
+      '--data-dir', tempDir,
+      '--json',
+      ...args,
+    ])
     return JSON.parse(output) as Record<string, unknown>
   }
 
@@ -79,6 +85,27 @@ describe('flat admin commands', () => {
       post: { id: 'post-id' },
       content: { text: '# Post\n' },
     })
+  })
+
+  it('uses the shared human-readable output by default', async () => {
+    output = ''
+    await createCli({
+      admin: {
+        io: {
+          writeOutput: text => { output += text },
+          writeError: () => {},
+        },
+      },
+    }).parseAsync([
+      'node',
+      'albaz',
+      '--data-dir', tempDir,
+      'post', 'list',
+    ])
+
+    expect(output).toMatch(/^Posts: 1\nManifest revision: sha256:/)
+    expect(output).toContain('ID: post-id\n  Route: post')
+    expect(output).not.toMatch(/^\s*\{/)
   })
 
   it('executes a shared mutation through albaz', async () => {

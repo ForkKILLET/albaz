@@ -50,7 +50,22 @@ describe('admin CLI read commands', () => {
     await fs.rm(tempDir, { recursive: true, force: true })
   })
 
-  const run = async (...args: string[]): Promise<unknown> => {
+  const runJson = async (...args: string[]): Promise<unknown> => {
+    output = []
+    await createAdminCli({ io }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir',
+      tempDir,
+      '--json',
+      ...args,
+    ])
+    expect(errorOutput).toEqual([])
+    return JSON.parse(output.join('')) as unknown
+  }
+
+  const runHuman = async (...args: string[]): Promise<string> => {
+    output = []
     await createAdminCli({ io }).parseAsync([
       'node',
       'albaz-admin',
@@ -59,11 +74,11 @@ describe('admin CLI read commands', () => {
       ...args,
     ])
     expect(errorOutput).toEqual([])
-    return JSON.parse(output.join('')) as unknown
+    return output.join('')
   }
 
   it('prints a manifest snapshot with its revision', async () => {
-    await expect(run('snapshot')).resolves.toMatchObject({
+    await expect(runJson('snapshot')).resolves.toMatchObject({
       revision: expect.stringMatching(/^sha256:/),
       manifest: {
         blog: { title: 'CLI Test' },
@@ -75,7 +90,7 @@ describe('admin CLI read commands', () => {
   it('lists post metadata without reading content', async () => {
     await fs.rm(path.join(tempDir, 'content/hello.md'))
 
-    await expect(run('post', 'list')).resolves.toMatchObject({
+    await expect(runJson('post', 'list')).resolves.toMatchObject({
       manifestRevision: expect.stringMatching(/^sha256:/),
       posts: [{
         id: 'notes/hello.md',
@@ -86,13 +101,34 @@ describe('admin CLI read commands', () => {
   })
 
   it('gets a post by its complete stable id', async () => {
-    await expect(run('post', 'get', 'notes/hello.md')).resolves.toMatchObject({
+    await expect(runJson('post', 'get', 'notes/hello.md')).resolves.toMatchObject({
       post: { id: 'notes/hello.md' },
       manifestRevision: expect.stringMatching(/^sha256:/),
       content: {
         text: '# Hello\n',
         revision: expect.stringMatching(/^sha256:/),
       },
+    })
+  })
+
+  it('uses human-readable output by default', async () => {
+    await expect(runHuman('snapshot')).resolves.toMatch(
+      /^Blog: CLI Test\nPosts: 1\nManifest revision: sha256:/,
+    )
+    await expect(runHuman('post', 'list')).resolves.toContain(
+      'ID: notes/hello.md\n  Route: hello',
+    )
+    await expect(runHuman('post', 'get', 'notes/hello.md')).resolves.toMatch(
+      /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
+    )
+  })
+
+  it('colors only human-readable output when the output supports it', async () => {
+    io.color = true
+
+    await expect(runHuman('snapshot')).resolves.toContain('\u001B[')
+    await expect(runJson('snapshot')).resolves.toMatchObject({
+      manifest: { blog: { title: 'CLI Test' } },
     })
   })
 
@@ -103,6 +139,7 @@ describe('admin CLI read commands', () => {
       'albaz-admin',
       '--data-dir',
       tempDir,
+      '--json',
       'validate',
     ])
 
@@ -115,5 +152,24 @@ describe('admin CLI read commands', () => {
       valid: false,
       issues: [{ code: 'content_missing', postId: 'notes/hello.md' }],
     })
+  })
+
+  it('formats validation issues for people by default', async () => {
+    await fs.rm(path.join(tempDir, 'content/hello.md'))
+    const promise = createAdminCli({ io }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir',
+      tempDir,
+      'validate',
+    ])
+
+    await expect(promise).rejects.toMatchObject({
+      code: 'validation_failed',
+      exitCode: 2,
+    })
+    expect(output.join('')).toMatch(
+      /^Valid: no\nIssues: 1\n\nERROR \[content_missing\] \(post notes\/hello\.md, content\/hello\.md\)/,
+    )
   })
 })

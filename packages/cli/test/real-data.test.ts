@@ -40,6 +40,7 @@ describe.skipIf(realDataDir === null)('unified CLI with external blog data', () 
         'node',
         'albaz',
         '--data-dir', realDataDir,
+        '--json',
         ...args,
       ])
       return JSON.parse(output) as Record<string, unknown>

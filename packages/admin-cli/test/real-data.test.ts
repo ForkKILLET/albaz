@@ -39,6 +39,7 @@ describe.skipIf(realDataDir === null)('admin CLI with external blog data', () =>
         'node',
         'albaz-admin',
         '--data-dir', realDataDir,
+        '--json',
         ...args,
       ])
       return JSON.parse(output) as Record<string, unknown>
