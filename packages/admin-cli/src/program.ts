@@ -11,6 +11,8 @@ import type { EditPostOptions, EditorRunner } from './commands/edit'
 import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
 
+export { listPostSelectorCompletions } from './completion'
+
 export type DataDirResolver = (
   command: Command,
 ) => string | undefined | Promise<string | undefined>

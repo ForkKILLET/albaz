@@ -1,3 +1,7 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -26,30 +30,30 @@ describe('CLI shell completion', () => {
     },
   )
 
-  it('completes visible root and nested commands from the Commander tree', () => {
+  it('completes visible root and nested commands from the Commander tree', async () => {
     const cli = createCli()
 
-    expect(completionCandidates(cli, 1, ['albaz', 'po'])).toEqual([{
+    expect(await completionCandidates(cli, 1, ['albaz', 'po'])).toEqual([{
       group: 'command',
       value: 'post',
       description: 'inspect and mutate posts',
     }])
-    expect(completionCandidates(cli, 2, ['albaz', 'post', 'e']))
+    expect(await completionCandidates(cli, 2, ['albaz', 'post', 'e']))
       .toEqual([{
         group: 'command',
         value: 'edit',
         description: 'edit post content with a text editor',
       }])
-    expect(completionCandidates(cli, 1, ['albaz', '']).map(({ value }) => value))
+    expect((await completionCandidates(cli, 1, ['albaz', ''])).map(({ value }) => value))
       .toContain('completion')
-    expect(completionCandidates(cli, 1, ['albaz', '']).map(({ value }) => value))
+    expect((await completionCandidates(cli, 1, ['albaz', ''])).map(({ value }) => value))
       .not.toContain('__complete')
   })
 
-  it('completes declared option choices', () => {
+  it('completes declared option choices', async () => {
     const cli = createCli()
 
-    expect(completionCandidates(
+    expect(await completionCandidates(
       cli,
       2,
       ['albaz', 'completion', ''],
@@ -57,7 +61,7 @@ describe('CLI shell completion', () => {
       { group: 'value', value: 'bash' },
       { group: 'value', value: 'zsh' },
     ])
-    expect(completionCandidates(
+    expect(await completionCandidates(
       cli,
       3,
       ['albaz', 'dev', '--data-mode', ''],
@@ -66,7 +70,7 @@ describe('CLI shell completion', () => {
       { group: 'value', value: 'direct' },
       { group: 'value', value: 'proxy' },
     ])
-    expect(completionCandidates(
+    expect(await completionCandidates(
       cli,
       3,
       ['albaz', 'post', 'edit', '--m'],
@@ -78,9 +82,9 @@ describe('CLI shell completion', () => {
     }])
   })
 
-  it('places merged options after commands for an empty word', () => {
+  it('places merged options after commands for an empty word', async () => {
     const cli = createCli()
-    const candidates = completionCandidates(cli, 1, ['albaz', ''])
+    const candidates = await completionCandidates(cli, 1, ['albaz', ''])
     const firstOption = candidates.findIndex(({ group }) => group === 'option')
 
     expect(firstOption).toBeGreaterThan(0)
@@ -95,7 +99,7 @@ describe('CLI shell completion', () => {
       description: 'data directory',
     })
 
-    expect(completionCandidates(
+    expect(await completionCandidates(
       cli,
       2,
       ['albaz', 'preview', ''],
@@ -127,6 +131,59 @@ describe('CLI shell completion', () => {
     expect(output).toBe(
       'edit\tcommand\tedit -- edit post content with a text editor\n',
     )
+  })
+
+  it('completes post selectors by route path with titles', async () => {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-completion-'))
+    let output = ''
+
+    try {
+      await fs.mkdir(path.join(dataDir, '@albaz'))
+      await fs.writeFile(
+        path.join(dataDir, '@albaz/index.json'),
+        `${JSON.stringify({
+          version: 1,
+          blog: { title: 'Completion Test' },
+          posts: [{
+            id: 'post-id',
+            route: { path: 'life/hello-world.md' },
+            title: 'Hello World',
+            summary: '',
+            createdAt: '2026-07-28T00:00:00.000Z',
+            updatedAt: '2026-07-28T00:00:00.000Z',
+            tags: [],
+            content: {
+              path: 'content/hello-world.md',
+              mediaType: 'text/markdown',
+            },
+          }],
+        })}\n`,
+      )
+      const cli = createCli({
+        writeOutput: text => { output += text },
+      })
+
+      await cli.parseAsync([
+        'node',
+        'albaz',
+        '__complete',
+        '--',
+        '5',
+        'albaz',
+        '--data-dir',
+        dataDir,
+        'post',
+        'edit',
+        'li',
+      ])
+
+      expect(output).toBe(
+        'life/hello-world.md\tvalue\tlife/hello-world.md -- Hello World\n',
+      )
+    }
+    finally {
+      await fs.rm(dataDir, { recursive: true, force: true })
+    }
   })
 
   it('sanitizes descriptions in the candidate protocol', () => {

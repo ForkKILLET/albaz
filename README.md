@@ -143,7 +143,7 @@ eval "$(albaz completion zsh)"
 eval "$(albaz completion bash)"
 ```
 
-该命令只生成脚本，不会修改 profile。补全候选和描述来自当前 Commander 命令树，可覆盖嵌套子命令、选项和枚举值；Zsh 按“命令、选项”分组，以对齐的 `候选 -- 描述` 展示，并将短长选项合并为一行。Bash 因 `COMPREPLY` 限制只显示并插入候选值。
+该命令只生成脚本，不会修改 profile。补全候选和描述来自当前 Commander 命令树，可覆盖嵌套子命令、选项和枚举值；post 参数会从当前项目读取文章 `route.path`，并显示文章标题。Zsh 按“命令、参数值、选项”分组，以对齐的 `候选 -- 描述` 逐行展示，并将短长选项合并为一行。Bash 因 `COMPREPLY` 限制只显示并插入候选值。
 
 > [!CAUTION]
 > `albaz export` 会替换 `dist` 中已有的普通文件和目录，但不会复制博客数据。部署时仍需确保 `data.endpoint` 可访问；`dist` 中已有的顶层隐藏文件不会被当前清理逻辑匹配。

@@ -1,4 +1,4 @@
-import type { Command, Option } from 'commander'
+import type { Argument, Command, Option } from 'commander'
 
 export type CompletionShell = 'bash' | 'zsh'
 
@@ -156,6 +156,22 @@ export interface CompletionCandidate {
   description?: string
 }
 
+export interface ArgumentCompletionContext {
+  argument: Argument
+  command: Command
+  current: string
+}
+
+export type ArgumentCompletionProvider = (
+  context: ArgumentCompletionContext,
+) =>
+  | readonly CompletionCandidate[]
+  | Promise<readonly CompletionCandidate[]>
+
+export interface CompletionCandidateOptions {
+  completeArgument?: ArgumentCompletionProvider
+}
+
 const unique = (
   candidates: readonly CompletionCandidate[],
 ): CompletionCandidate[] => [
@@ -170,11 +186,12 @@ const visibleOptions = (command: Command): Option[] => {
   ]
 }
 
-export const completionCandidates = (
+export const completionCandidates = async (
   program: Command,
   cursorIndex: number,
   words: readonly string[],
-): CompletionCandidate[] => {
+  { completeArgument }: CompletionCandidateOptions = {},
+): Promise<CompletionCandidate[]> => {
   const current = words[cursorIndex] ?? ''
   const completed = words.slice(1, Math.max(1, cursorIndex))
   const state = completionState(program, completed)
@@ -203,6 +220,19 @@ export const completionCandidates = (
       .filter(candidate => candidate.startsWith(current))
       .map(value => ({ value, group: 'value' }))
   }
+
+  const argumentValues = argument
+    && ! current.startsWith('-')
+    && (
+      state.positionalCount < state.command.registeredArguments.length
+      || argument.variadic
+    )
+    ? await completeArgument?.({
+      argument,
+      command: state.command,
+      current,
+    }) ?? []
+    : []
 
   const help = state.command.createHelp()
   const commands = help.visibleCommands(state.command)
@@ -238,6 +268,9 @@ export const completionCandidates = (
     .filter(candidate => candidate.value.startsWith(current))
     .sort((left, right) => left.value.localeCompare(right.value))
     .concat(
+      unique(argumentValues)
+        .filter(candidate => candidate.value.startsWith(current))
+        .sort((left, right) => left.value.localeCompare(right.value)),
       unique(options)
         .sort((left, right) =>
           (left.label ?? left.value).localeCompare(right.label ?? right.value)),

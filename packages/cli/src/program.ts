@@ -1,5 +1,8 @@
 import { Argument, Command, Option } from 'commander'
-import { registerAdminCommands } from '@albaz/admin-cli'
+import {
+  listPostSelectorCompletions,
+  registerAdminCommands,
+} from '@albaz/admin-cli'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
@@ -10,7 +13,10 @@ import {
   formatCompletionCandidates,
   generateCompletionScript,
 } from './completion'
-import type { CompletionShell } from './completion'
+import type {
+  ArgumentCompletionProvider,
+  CompletionShell,
+} from './completion'
 
 interface GlobalOptions {
   config?: string
@@ -55,6 +61,61 @@ const resolveProjectDataDir = async (command: Command) => {
     projectOptionsFor(command),
   ).load()
   return config.data.localDir
+}
+
+const completionOptionValue = (
+  words: readonly string[],
+  cursorIndex: number,
+  short: string,
+  long: string,
+): string | undefined => {
+  const completed = words.slice(1, cursorIndex)
+  let value: string | undefined
+
+  for (let index = 0; index < completed.length; index += 1) {
+    const word = completed[index]
+    if (word === short || word === long) {
+      value = completed[index + 1]
+      index += 1
+    }
+    else if (word?.startsWith(`${long}=`)) {
+      value = word.slice(long.length + 1)
+    }
+  }
+
+  return value
+}
+
+const completePostArgument = (
+  words: readonly string[],
+  cursorIndex: number,
+): ArgumentCompletionProvider => async ({ argument }) => {
+  if (argument.name() !== 'post') return []
+
+  try {
+    const { createProjectConfigLoader } = await import('./config/loader')
+    const dataDir = completionOptionValue(
+      words,
+      cursorIndex,
+      '-d',
+      '--data-dir',
+    ) ?? (await createProjectConfigLoader({
+      configFile: completionOptionValue(
+        words,
+        cursorIndex,
+        '-c',
+        '--config',
+      ),
+    }).load()).data.localDir ?? '.'
+    return (await listPostSelectorCompletions(dataDir)).map(post => ({
+      group: 'value',
+      value: post.routePath,
+      description: post.title,
+    }))
+  }
+  catch {
+    return []
+  }
 }
 
 const hostOption = () => new Option('--host <host>', 'hostname')
@@ -142,10 +203,12 @@ export const createCli = ({
     .command('__complete', { hidden: true })
     .argument('<cursor-index>')
     .argument('[words...]')
-    .action((cursorIndex: string, words: string[] = []) => {
+    .action(async (cursorIndex: string, words: string[] = []) => {
       const index = Number.parseInt(cursorIndex, 10)
       if (! Number.isSafeInteger(index) || index < 0) return
-      const candidates = completionCandidates(cli, index, words)
+      const candidates = await completionCandidates(cli, index, words, {
+        completeArgument: completePostArgument(words, index),
+      })
       if (candidates.length) {
         writeOutput(formatCompletionCandidates(candidates))
       }

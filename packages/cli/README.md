@@ -41,7 +41,7 @@ eval "$(albaz completion zsh)"
 eval "$(albaz completion bash)"
 ```
 
-`completion` 只向 stdout 生成脚本，不会修改 profile。注册后的函数在按 Tab 时调用 Albaz 的隐藏候选接口，直接读取当前 Commander 命令树，因此子命令、选项和声明了 choices 的参数不需要在 shell 模板中重复维护。命令和选项描述同样来自 Commander；Zsh 以对齐的 `候选 -- 描述` 显示，命令在前、选项在后，同一选项的短长形式合并成 `-p, --port` 一行。Bash 的 `COMPREPLY` 没有独立的 display description 字段，因此只插入干净的候选值。没有 Albaz 候选时会回退到 shell 的文件补全。
+`completion` 只向 stdout 生成脚本，不会修改 profile。注册后的函数在按 Tab 时调用 Albaz 的隐藏候选接口，直接读取当前 Commander 命令树，因此子命令、选项和声明了 choices 的参数不需要在 shell 模板中重复维护。`post get/edit/update/remove` 的 post 参数还会从当前项目的 manifest 中读取 `route.path`，并以文章标题作为描述。命令和选项描述同样来自 Commander；Zsh 以对齐的 `候选 -- 描述` 逐行显示，命令和参数值在前、选项在后，同一选项的短长形式合并成 `-p, --port` 一行。Bash 的 `COMPREPLY` 没有独立的 display description 字段，因此只插入干净的候选值。没有 Albaz 候选时会回退到 shell 的文件补全。
 
 升级 Albaz 后，已经运行的 shell 仍保留旧函数；重新执行上述 `eval` 或重启 shell 才会启用新版展示。隐藏候选协议采用版本化命令，旧函数在这段过渡期只会退化为无描述候选，不会把协议字段误当成补全文本。
 
