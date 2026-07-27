@@ -79,6 +79,7 @@ describe('flat admin commands', () => {
     expect(names).not.toContain('admin')
     expect(blog?.commands.map(command => command.name())).not.toContain('show')
     expect(post?.commands.map(command => command.name())).not.toContain('list')
+    expect(post?.commands.map(command => command.name())).toContain('edit')
   })
 
   it('executes the shared post commands through albaz', async () => {

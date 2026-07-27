@@ -19,6 +19,21 @@ export class AdminCliError extends Error {
   }
 }
 
+export class PostEditError extends AdminCliError {
+  override name = 'PostEditError'
+  readonly editedFile: string
+
+  constructor(
+    code: string,
+    message: string,
+    editedFile: string,
+    options?: ErrorOptions,
+  ) {
+    super(code, message, 1, options)
+    this.editedFile = editedFile
+  }
+}
+
 export interface ErrorDocument {
   error: {
     name: string

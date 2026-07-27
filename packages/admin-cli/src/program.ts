@@ -7,6 +7,7 @@ import type {
   CreatePostOptions,
   UpdatePostOptions,
 } from './commands/write'
+import type { EditPostOptions, EditorRunner } from './commands/edit'
 
 export type DataDirResolver = (
   command: Command,
@@ -15,6 +16,7 @@ export type DataDirResolver = (
 export interface CreateAdminCliOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
+  editorRunner?: EditorRunner
 }
 
 export type RegisterAdminCommandsOptions = CreateAdminCliOptions
@@ -82,6 +84,20 @@ const runPostGet = async (
   id,
 )
 
+const runPostEdit = async (
+  id: string,
+  options: EditPostOptions,
+  command: Command,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+  editorRunner?: EditorRunner,
+) => (await import('./commands/edit')).editPost(
+  await contextFor(command, io, resolveDataDir),
+  id,
+  options,
+  editorRunner,
+)
+
 const runSetBlogTitle = async (
   title: string,
   command: Command,
@@ -134,6 +150,7 @@ export const registerAdminCommands = <T extends Command>(
   {
     io = nodeIo,
     resolveDataDir,
+    editorRunner,
   }: RegisterAdminCommandsOptions = {},
 ): T => {
   cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
@@ -179,6 +196,15 @@ export const registerAdminCommands = <T extends Command>(
     .argument('<id>', 'stable post id')
     .action((id: string, _options, command: Command) =>
       runPostGet(id, command, io, resolveDataDir))
+
+  post
+    .command('edit')
+    .description('edit post content with a text editor')
+    .argument('<id>', 'stable post id')
+    .option('--editor <command>', 'editor command')
+    .addOption(mediaTypeOption())
+    .action((id: string, options: EditPostOptions, command: Command) =>
+      runPostEdit(id, options, command, io, resolveDataDir, editorRunner))
 
   post
     .command('create')

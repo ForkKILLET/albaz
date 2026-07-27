@@ -14,6 +14,7 @@ albaz --data-dir ./data validate
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
 albaz --data-dir ./data post get <id>
+albaz --data-dir ./data post edit <id>
 ```
 
 不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
@@ -42,13 +43,21 @@ albaz -d ./data post create \
   --media-type text/markdown \
   --tag albaz notes
 
+# 交互编辑；可用 --editor 覆盖 $VISUAL / $EDITOR
+albaz -d ./data post edit <id>
+
+# 非交互式完整替换
 albaz -d ./data post update <id> \
   --content-file ./revised.md
 
 albaz -d ./data post remove <id>
 ```
 
-workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision；如果读取后文件又被其他进程修改，本次命令会以 revision conflict 失败，不会静默覆盖。可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
+`post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器选择顺序是 `--editor`、`$VISUAL`、`$EDITOR`，最后在 Windows 使用 `notepad`、其他平台使用 `vi`。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交并自动更新 `updatedAt`。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
+
+如果编辑期间数据发生变化、编辑器失败或保存失败，真实正文不会被静默覆盖，CLI 会保留临时副本并在错误的 `editedFile` 字段中给出恢复路径。成功或无变化时会自动清理临时目录。
+
+workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

@@ -1,0 +1,182 @@
+import { spawn } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+import {
+  openFileSystemAdmin,
+  RevisionConflictError,
+} from '@albaz/admin-core'
+
+import type { CommandContext } from '../context'
+import { PostEditError } from '../errors'
+import { formatMutation } from '../format'
+import { createAdminCliWorkflow } from '../workflow'
+
+type MediaType = 'text/markdown' | 'text/html'
+
+export interface EditPostOptions {
+  editor?: string
+  mediaType?: MediaType
+}
+
+export type EditorRunner = (
+  editor: string,
+  filename: string,
+) => Promise<void>
+
+const defaultEditor = (): string =>
+  process.platform === 'win32' ? 'notepad' : 'vi'
+
+export const resolveEditor = (explicit?: string): string =>
+  explicit?.trim()
+  || process.env.VISUAL?.trim()
+  || process.env.EDITOR?.trim()
+  || defaultEditor()
+
+export const runEditor: EditorRunner = async (editor, filename) => {
+  const child = process.platform === 'win32'
+    ? spawn(editor, [filename], {
+        shell: true,
+        stdio: 'inherit',
+      })
+    : spawn(process.env.SHELL || '/bin/sh', [
+        '-c',
+        `${editor} "$1"`,
+        'albaz-editor',
+        filename,
+      ], {
+        stdio: 'inherit',
+      })
+
+  await new Promise<void>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', (code, signal) => {
+      if (code === 0) {
+        resolve()
+        return
+      }
+      reject(new Error(
+        signal
+          ? `Editor terminated by signal ${signal}`
+          : `Editor exited with code ${String(code)}`,
+      ))
+    })
+  })
+}
+
+const extensionFor = (
+  contentPath: string,
+  mediaType: MediaType,
+): string => {
+  const extension = path.extname(contentPath)
+  if (/^\.[a-zA-Z0-9]+$/.test(extension)) return extension
+  return mediaType === 'text/html' ? '.html' : '.md'
+}
+
+const messageOf = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause)
+
+export const editPost = async (
+  context: CommandContext,
+  id: string,
+  options: EditPostOptions,
+  editorRunner: EditorRunner = runEditor,
+): Promise<void> => {
+  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const workflow = createAdminCliWorkflow(admin)
+  const session = await workflow.beginPostEdit(id)
+  const editor = resolveEditor(options.editor)
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-edit-'))
+  const editedFile = path.join(
+    tempDir,
+    `post${extensionFor(session.contentPath, session.mediaType)}`,
+  )
+  let preserveEditedFile = false
+
+  try {
+    await fs.writeFile(editedFile, session.text, {
+      encoding: 'utf8',
+      mode: 0o600,
+    })
+
+    try {
+      await editorRunner(editor, editedFile)
+    }
+    catch (cause) {
+      preserveEditedFile = true
+      throw new PostEditError(
+        'editor_failed',
+        `Editor did not complete: ${messageOf(cause)}`,
+        editedFile,
+        { cause },
+      )
+    }
+
+    let text: string
+    try {
+      text = await fs.readFile(editedFile, 'utf8')
+    }
+    catch (cause) {
+      preserveEditedFile = true
+      throw new PostEditError(
+        'edited_file_unreadable',
+        `Cannot read the edited copy: ${messageOf(cause)}`,
+        editedFile,
+        { cause },
+      )
+    }
+
+    const mediaType = options.mediaType ?? session.mediaType
+    if (text === session.text && mediaType === session.mediaType) {
+      const result = {
+        manifestRevision: session.manifestRevision,
+        contentRevision: session.contentRevision,
+        changes: [],
+      }
+      context.write(
+        result,
+        formatMutation(`Post unchanged: ${id}`, result, {
+          color: context.color,
+        }),
+      )
+      return
+    }
+
+    let result
+    try {
+      result = await workflow.commitPostEdit(session, {
+        text,
+        mediaType,
+      })
+    }
+    catch (cause) {
+      preserveEditedFile = true
+      if (cause instanceof RevisionConflictError) {
+        throw new PostEditError(
+          'edit_conflict',
+          'Post changed while the editor was open; current content was not overwritten',
+          editedFile,
+          { cause },
+        )
+      }
+      throw new PostEditError(
+        'edit_save_failed',
+        `Cannot save the edited post: ${messageOf(cause)}`,
+        editedFile,
+        { cause },
+      )
+    }
+    context.write(
+      result,
+      formatMutation(`Post updated: ${id}`, result, {
+        color: context.color,
+      }),
+    )
+  }
+  finally {
+    if (! preserveEditedFile) {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+}
