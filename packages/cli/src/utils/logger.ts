@@ -7,22 +7,25 @@ import { CliError } from '../errors'
 export interface LoggerOptions {
   topic: string
   timeStamp?: boolean
+  debug?: boolean
 }
 
-export type LogType = Vite.LogType
+export type LogType = Vite.LogType | 'debug'
 
 const LEVEL_COLOR_MAP = {
+  debug: 'magenta',
   info: 'blue',
   warn: 'yellow',
   error: 'red',
 } as const satisfies Record<LogType, string>
 
 export interface Logger extends Vite.Logger {
+  debug: (msg: string) => void
   fatal: (msg: string) => never
   task: <T>(msg: string, task: () => Promise<T>) => Promise<T>
 }
 
-export const createLogger = ({ topic }: LoggerOptions): Logger => {
+export const createLogger = ({ topic, debug: debugEnabled = false }: LoggerOptions): Logger => {
   const viteLogger = Vite.createLogger('info', {
     allowClearScreen: false,
   })
@@ -55,6 +58,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
     )
   }
 
+  const debug = debugEnabled ? getOutputM('debug') : () => {}
   const info = getOutputM('info')
   const warn = getOutputM('warn')
   const error = getOutputM('error')
@@ -77,6 +81,7 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
 
   const logger: Logger = {
     ...viteLogger,
+    debug,
     info,
     warn,
     error,
@@ -87,6 +92,14 @@ export const createLogger = ({ topic }: LoggerOptions): Logger => {
   return logger
 }
 
-export const logger: Logger = createLogger({ topic: colors.whiteBright('albaz') })
+const debugEnabled = /^(1|true)$/i.test(process.env.ALBAZ_DEBUG ?? '')
 
-export const viteLogger: Logger = createLogger({ topic: colors.cyan('vite ') })
+export const logger: Logger = createLogger({
+  topic: colors.whiteBright('albaz'),
+  debug: debugEnabled,
+})
+
+export const viteLogger: Logger = createLogger({
+  topic: colors.cyan('vite '),
+  debug: debugEnabled,
+})

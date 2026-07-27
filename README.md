@@ -68,6 +68,8 @@ data:
 
 项目配置使用严格 schema，只接受 `data` 及其当前字段。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
 
+配置加载详情默认不输出。排查配置时可设置 `ALBAZ_DEBUG=1`；debug 日志写入 stderr，其中配置文件来源使用相对于当前项目根目录的路径。
+
 ## 数据格式
 
 数据端点下必须存在 `@albaz/index.json`。manifest v1 示例：

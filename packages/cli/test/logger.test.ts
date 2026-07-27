@@ -18,4 +18,24 @@ describe('CLI logger', () => {
     expect(writeError.mock.calls[0]?.[0]).toContain('loaded config')
     expect(writeInfo).not.toHaveBeenCalled()
   })
+
+  it('keeps debug diagnostics silent by default', () => {
+    const writeError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const logger = createLogger({ topic: 'test' })
+
+    logger.debug('loaded config')
+
+    expect(writeError).not.toHaveBeenCalled()
+  })
+
+  it('writes debug diagnostics to stderr when enabled', () => {
+    const writeError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const logger = createLogger({ topic: 'test', debug: true })
+
+    logger.debug('loaded config')
+
+    expect(writeError).toHaveBeenCalledOnce()
+    expect(writeError.mock.calls[0]?.[0]).toContain('[D]')
+    expect(writeError.mock.calls[0]?.[0]).toContain('loaded config')
+  })
 })

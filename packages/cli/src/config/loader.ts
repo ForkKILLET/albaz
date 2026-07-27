@@ -102,8 +102,11 @@ export const createProjectConfigLoader = ({
 
     if (! configCache || ! equal(config, configCache)) {
       const verb = configCache ? 'updated' : 'loaded'
-      logger.info(
-        `config ${verb} from ${sources.length ? colors.dim(sources[0]) : 'default'}:\n` +
+      const configSource = sources.length
+        ? path.relative(projectRoot, sources[0]) || path.basename(sources[0])
+        : 'default'
+      logger.debug(
+        `config ${verb} from ${colors.dim(configSource)}:\n` +
         inspect(config, { colors: colors.isColorSupported }),
       )
     }

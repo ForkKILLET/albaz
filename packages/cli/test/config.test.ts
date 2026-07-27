@@ -2,10 +2,11 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createProjectConfigLoader } from '../src/config/loader'
 import { ProjectConfig } from '../src/config/schema'
+import { logger } from '../src/utils/logger'
 
 const configYaml = (endpoint: string, localDir = './data') => `data:
   endpoint: ${endpoint}
@@ -46,6 +47,7 @@ describe('project config loader', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await Promise.all(tempDirs.map(tempDir => fs.rm(tempDir, { recursive: true, force: true })))
   })
 
@@ -69,6 +71,19 @@ describe('project config loader', () => {
     await expect(secondLoader.load()).resolves.toMatchObject({
       data: { endpoint: 'https://second.example/data' },
     })
+  })
+
+  it('reports a loaded config at debug level with a project-relative path', async () => {
+    const projectRoot = await createProject('https://debug.example/data')
+    const debug = vi.spyOn(logger, 'debug')
+
+    await createProjectConfigLoader({ cwd: projectRoot }).load()
+
+    expect(debug).toHaveBeenCalledOnce()
+    const message = String(debug.mock.calls[0]?.[0])
+    expect(message).toContain('config loaded from')
+    expect(message).toContain('albaz.config.yaml')
+    expect(message).not.toContain(projectRoot)
   })
 
   it('discovers config only in the selected working directory', async () => {
