@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createProjectConfigLoader } from '../src/config/loader'
-import { ProjectConfig, ProjectConfigFile } from '../src/config/schema'
+import { ProjectConfig } from '../src/config/schema'
 
 const configYaml = (endpoint: string, localDir = './data') => `data:
   endpoint: ${endpoint}
@@ -21,8 +21,8 @@ describe('ProjectConfig', () => {
     })
   })
 
-  it('adapts the deprecated blog/dev shape for old projects', () => {
-    expect(ProjectConfigFile.parse({
+  it('rejects removed blog/dev config keys', () => {
+    expect(() => ProjectConfig.parse({
       blog: {
         blogTitle: 'Legacy blog',
         dataEndpoint: 'https://legacy.example/data',
@@ -30,22 +30,11 @@ describe('ProjectConfig', () => {
       dev: {
         dataDir: './legacy-data',
       },
-    })).toEqual({
-      sourceFormat: 'legacy',
-      config: {
-        data: {
-          endpoint: 'https://legacy.example/data',
-          localDir: './legacy-data',
-        },
-      },
-    })
-  })
-
-  it('rejects mixed current and deprecated fields', () => {
-    expect(() => ProjectConfigFile.parse({
+    })).toThrow()
+    expect(() => ProjectConfig.parse({
       data: { endpoint: './data' },
       blog: { dataEndpoint: './other-data' },
-    })).toThrow(/cannot mix data with deprecated blog\/dev/)
+    })).toThrow()
   })
 })
 

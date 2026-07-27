@@ -9,15 +9,15 @@ import { loadConfig } from 'unconfig'
 import type { LoadConfigSource } from 'unconfig'
 
 import { logger } from '../utils/logger'
-import { ProjectConfigFile } from './schema'
-import type { ResolvedProjectConfig } from './schema'
+import { ProjectConfig } from './schema'
+import type { ProjectConfig as ProjectConfigType } from './schema'
 
 export interface ProjectConfigLoadOptions {
   refresh?: boolean
 }
 
 export interface ProjectConfigLoader {
-  load(options?: ProjectConfigLoadOptions): Promise<ResolvedProjectConfig>
+  load(options?: ProjectConfigLoadOptions): Promise<ProjectConfigType>
 }
 
 export interface CreateProjectConfigLoaderOptions {
@@ -33,8 +33,7 @@ export const createProjectConfigLoader = ({
   const explicitConfigPath = configFile
     ? path.resolve(projectRoot, configFile)
     : null
-  let configCache: ResolvedProjectConfig | null = null
-  let sourceFormatCache: 'current' | 'legacy' | null = null
+  let configCache: ProjectConfigType | null = null
 
   const yamlParser = async (filePath: string) =>
     parseYaml(await fs.readFile(filePath, 'utf8'))
@@ -96,19 +95,12 @@ export const createProjectConfigLoader = ({
       sources: explicitSources(),
     })
 
-    const { data: parsed, error } = ProjectConfigFile.safeParse(configRaw)
+    const { data: config, error } = ProjectConfig.safeParse(configRaw)
     if (error) {
       logger.fatal(colors.red(`config is invalid: ${error.message}`))
     }
-    const { config, sourceFormat } = parsed
 
-    if (! configCache || sourceFormat !== sourceFormatCache || ! equal(config, configCache)) {
-      if (sourceFormat === 'legacy') {
-        logger.warn(
-          'blog/dev project config fields are deprecated; migrate to data.endpoint and data.localDir',
-        )
-      }
-
+    if (! configCache || ! equal(config, configCache)) {
       const verb = configCache ? 'updated' : 'loaded'
       logger.info(
         `config ${verb} from ${sources.length ? colors.dim(sources[0]) : 'default'}:\n` +
@@ -117,7 +109,6 @@ export const createProjectConfigLoader = ({
     }
 
     configCache = config
-    sourceFormatCache = sourceFormat
     return config
   }
 

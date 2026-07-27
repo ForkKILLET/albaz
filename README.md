@@ -66,7 +66,7 @@ data:
 
 `albaz` 默认只在当前工作目录查找 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不会沿父目录继续查找。可以使用 `-c, --config <file>` 手动指定配置文件；相对路径以及配置中的相对路径均以当前工作目录为基准。管理命令未显式传入 `--data-dir` 时使用 `data.localDir`，仍未配置时才回退到当前目录。
 
-旧的 `blog.dataEndpoint` 和 `dev.dataDir` 暂时仍会映射到新数据配置，CLI 会输出迁移警告。`blog.blogTitle` 仅为接受旧项目配置而保留，实际标题始终来自 manifest v1 的 `blog.title`。
+项目配置使用严格 schema，只接受 `data` 及其当前字段。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
 
 ## 数据格式
 

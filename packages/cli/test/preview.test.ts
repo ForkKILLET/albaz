@@ -117,9 +117,8 @@ describe('preview server', () => {
 
   it('reloads project config for runtime requests within one server lifecycle', async () => {
     const configPath = path.join(tempDir, 'albaz.config.yaml')
-    await fs.writeFile(configPath, `blog:
-  blogTitle: Before update
-  dataEndpoint: https://before.example/data
+    await fs.writeFile(configPath, `data:
+  endpoint: https://before.example/data
 `)
 
     const service = await startPreviewServer({
@@ -139,9 +138,8 @@ describe('preview server', () => {
         dataEndpoint: 'https://before.example/data',
       })
 
-      await fs.writeFile(configPath, `blog:
-  blogTitle: After update
-  dataEndpoint: https://after.example/data
+      await fs.writeFile(configPath, `data:
+  endpoint: https://after.example/data
 `)
 
       await expect(fetch(runtimeUrl).then(response => response.json())).resolves.toMatchObject({
