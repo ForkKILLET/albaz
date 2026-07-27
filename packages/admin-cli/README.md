@@ -19,7 +19,7 @@ albaz --data-dir ./data post edit <id>
 
 不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
 
-终端支持颜色时，标题、状态、路径和变更类型会自动高亮；日期按当前 locale 与时区显示。可通过 `NO_COLOR` 或 `FORCE_COLOR` 环境变量覆盖颜色检测。
+终端支持颜色时，标题、状态、路径和变更类型会自动高亮；交互创建的标题与字段提示沿用同一套强调层级，校验错误以红色显示。metadata 输入完成后还会在 stderr 显示一份 `post get` 风格的预览，其中最终采用的标题、route 和 tags 使用相同的值高亮；stdout 即使在 `--json` 下仍保持纯净。日期按当前 locale 与时区显示。可通过 `NO_COLOR` 或 `FORCE_COLOR` 环境变量覆盖颜色检测。
 
 自动化脚本可增加根级 `--json`，获得与早期版本相同的结构化 JSON：
 
@@ -43,6 +43,12 @@ albaz -d ./data post create \
   --media-type text/markdown \
   --tag albaz notes
 
+# 不带 create 选项时默认交互创建
+albaz -d ./data post create
+
+# 也可显式进入交互模式并预先提供部分字段
+albaz -d ./data post create -i --title Draft --route-path notes/draft
+
 # 交互编辑；可用 --editor 覆盖 $VISUAL / $EDITOR
 albaz -d ./data post edit <id>
 
@@ -52,6 +58,12 @@ albaz -d ./data post update <id> \
 
 albaz -d ./data post remove <id>
 ```
+
+不带任何 create 选项的 `post create` 默认进入交互模式。显式增加 `--interactive` 后也只询问命令行中缺少的字段；如果仍未提供 `--content-file`，CLI 会打开一份空白临时正文。已有的命令行选项会直接作为答案，因此可以组合使用，例如 `post create -i --title Draft --route-path notes/draft`。
+
+一旦提供任一 create 选项但没有 `--interactive`，命令就按非交互模式处理，并要求显式提供 title、route path、content path、content file 和 media type。这能避免自动化脚本因为漏写参数而挂起等待输入。
+
+交互模式会即时校验 route/content path，非法路径会说明原因并重新询问。两者必须是不带开头 `/` 的安全相对 POSIX 路径，例如 route 使用 `dev/5dcol`，content 使用 `dev/5dcol.md`。合法 content 的父目录会在保存时自动创建。如果保存阶段仍出现 manifest 校验错误，错误输出会列出具体 issue，并保留已经编辑的临时正文。
 
 `post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器选择顺序是 `--editor`、`$VISUAL`、`$EDITOR`，最后在 Windows 使用 `notepad`、其他平台使用 `vi`。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交并自动更新 `updatedAt`。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
 

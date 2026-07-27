@@ -3,7 +3,7 @@ import z from 'zod'
 export const MANIFEST_PATH = '@albaz/index.json'
 export const MANIFEST_VERSION = 1
 
-const RelativePosixPath = z.string().superRefine((value, ctx) => {
+export const ManifestRelativePath = z.string().superRefine((value, ctx) => {
   const segments = value.split('/')
   const hasUnsafeSegment = segments.some(segment => (
     ! segment || segment === '.' || segment === '..'
@@ -30,13 +30,13 @@ export const ManifestMediaType = z.enum(['text/markdown', 'text/html'])
 export type ManifestMediaType = z.infer<typeof ManifestMediaType>
 
 export const PostContentReference = z.object({
-  path: RelativePosixPath,
+  path: ManifestRelativePath,
   mediaType: ManifestMediaType,
 }).passthrough()
 export type PostContentReference = z.infer<typeof PostContentReference>
 
 export const PostRoute = z.object({
-  path: RelativePosixPath,
+  path: ManifestRelativePath,
 }).passthrough()
 export type PostRoute = z.infer<typeof PostRoute>
 

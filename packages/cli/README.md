@@ -44,6 +44,8 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 管理命令默认输出适合终端阅读的文本：支持时自动使用 ANSI 颜色，日期按当前 locale 与时区显示。自动化调用时使用根级 `--json`，例如 `albaz --json snapshot`；成功结果和 admin 错误都会切换为无颜色、保留 ISO 日期的结构化 JSON。
 
+不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。
+
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 
 项目配置使用严格 schema，只接受 `data` 及其当前字段。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题只来自 manifest v1。

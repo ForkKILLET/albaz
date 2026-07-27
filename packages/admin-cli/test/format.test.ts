@@ -2,6 +2,7 @@ import type { BlogSnapshot } from '@albaz/admin-core'
 import { describe, expect, it } from 'vitest'
 
 import {
+  formatPostCreatePreview,
   formatPostList,
   formatValidation,
 } from '../src/format'
@@ -23,6 +24,23 @@ const post: BlogSnapshot['manifest']['posts'][number] = {
 }
 
 describe('human-readable admin output', () => {
+  it('highlights accepted create values like post metadata', () => {
+    const output = formatPostCreatePreview({
+      title: 'Preview post',
+      summary: 'Ready to edit',
+      tags: ['dev', 'notes'],
+      routePath: 'dev/preview.md',
+      contentPath: 'content/preview.md',
+      mediaType: 'text/markdown',
+    }, {
+      color: true,
+    })
+
+    expect(output).toContain('\u001B[1mPreview post\u001B[22m')
+    expect(output).toContain('\u001B[34mdev/preview.md\u001B[39m')
+    expect(output).toContain('\u001B[35mdev, notes\u001B[39m')
+  })
+
   it('formats dates in the selected locale and time zone', () => {
     const output = formatPostList([post], 'sha256:manifest', {
       color: false,

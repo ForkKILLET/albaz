@@ -4,10 +4,11 @@ import { version } from '../package.json'
 import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
 import type {
-  CreatePostOptions,
   UpdatePostOptions,
 } from './commands/write'
+import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
+import type { PromptRunner } from './prompt'
 
 export type DataDirResolver = (
   command: Command,
@@ -17,6 +18,7 @@ export interface CreateAdminCliOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
   editorRunner?: EditorRunner
+  promptRunner?: PromptRunner
 }
 
 export type RegisterAdminCommandsOptions = CreateAdminCliOptions
@@ -34,6 +36,7 @@ const contextFor = async (
     dataDir: dataDir ?? await resolveDataDir?.(command) ?? '.',
     json: json ?? false,
     color: io.color ?? false,
+    writeError: text => io.writeError(text),
     write: (value, humanReadable) => io.writeOutput(
       json
         ? `${JSON.stringify(value, null, 2)}\n`
@@ -113,9 +116,13 @@ const runPostCreate = async (
   command: Command,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
-) => (await import('./commands/write')).createPost(
+  promptRunner?: PromptRunner,
+  editorRunner?: EditorRunner,
+) => (await import('./commands/create')).createPost(
   await contextFor(command, io, resolveDataDir),
   options,
+  promptRunner,
+  editorRunner,
 )
 
 const runPostUpdate = async (
@@ -151,6 +158,7 @@ export const registerAdminCommands = <T extends Command>(
     io = nodeIo,
     resolveDataDir,
     editorRunner,
+    promptRunner,
   }: RegisterAdminCommandsOptions = {},
 ): T => {
   cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
@@ -209,16 +217,25 @@ export const registerAdminCommands = <T extends Command>(
   post
     .command('create')
     .description('create a post and its content file')
-    .requiredOption('--title <title>', 'post title')
-    .option('--summary <summary>', 'post summary', '')
-    .option('--tag <tag...>', 'post tags', [])
-    .requiredOption('--route-path <path>', 'public route path')
-    .requiredOption('--content-path <path>', 'content path under the data directory')
-    .requiredOption('--content-file <file>', 'UTF-8 source file to read')
-    .addOption(mediaTypeOption().makeOptionMandatory())
+    .option('-i, --interactive', 'prompt for missing fields and edit new content')
+    .option('--title <title>', 'post title')
+    .option('--summary <summary>', 'post summary')
+    .option('--tag <tag...>', 'post tags')
+    .option('--route-path <path>', 'public route path')
+    .option('--content-path <path>', 'content path under the data directory')
+    .option('--content-file <file>', 'UTF-8 source file to read')
+    .addOption(mediaTypeOption())
     .option('--created-at <datetime>', 'creation time as an ISO datetime')
+    .option('--editor <command>', 'editor command for interactive content')
     .action((options: CreatePostOptions, command: Command) =>
-      runPostCreate(options, command, io, resolveDataDir))
+      runPostCreate(
+        options,
+        command,
+        io,
+        resolveDataDir,
+        promptRunner,
+        editorRunner,
+      ))
 
   post
     .command('update')

@@ -5,6 +5,7 @@ import {
   AdminCliError,
   errorDocument,
   formatAdminError,
+  PostEditError,
 } from '../src/errors'
 
 describe('admin CLI errors', () => {
@@ -37,5 +38,28 @@ describe('admin CLI errors', () => {
         message: 'Invalid blog',
       },
     })
+  })
+
+  it('formats preserved-file validation issues on separate lines', () => {
+    const error = new PostEditError(
+      'create_save_failed',
+      'Cannot create the post: Manifest validation failed',
+      '/tmp/albaz-create/post.md',
+      {
+        issues: [{
+          severity: 'error',
+          code: 'manifest_invalid',
+          path: 'posts.3.route.path',
+          message: 'must be a safe relative POSIX path',
+        }],
+      },
+    )
+
+    expect(formatAdminError(error, { color: false })).toBe([
+      'Error [create_save_failed]: Cannot create the post: Manifest validation failed',
+      '  editedFile: /tmp/albaz-create/post.md',
+      '  issues:',
+      '    posts.3.route.path: must be a safe relative POSIX path',
+    ].join('\n'))
   })
 })

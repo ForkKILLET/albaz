@@ -6,7 +6,6 @@ import { openFileSystemAdmin } from '@albaz/admin-core'
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
 import {
-  formatCreatedPost,
   formatMutation,
   formatRemovedPost,
 } from '../format'
@@ -14,17 +13,6 @@ import { createAdminCliWorkflow } from '../workflow'
 import type { UpdatePostIntent } from '../workflow'
 
 type MediaType = 'text/markdown' | 'text/html'
-
-export interface CreatePostOptions {
-  title: string
-  summary: string
-  tag: string[]
-  routePath: string
-  contentPath: string
-  contentFile: string
-  mediaType: MediaType
-  createdAt?: string
-}
 
 export interface UpdatePostOptions {
   title?: string
@@ -63,27 +51,6 @@ export const setBlogTitle = async (
       color: context.color,
     }),
   )
-}
-
-export const createPost = async (
-  context: CommandContext,
-  options: CreatePostOptions,
-): Promise<void> => {
-  const text = await readContentFile(options.contentFile)
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const result = await createAdminCliWorkflow(admin).createPost({
-    title: options.title,
-    summary: options.summary,
-    tags: options.tag,
-    routePath: options.routePath,
-    content: {
-      path: options.contentPath,
-      mediaType: options.mediaType,
-      text,
-    },
-    createdAt: options.createdAt,
-  })
-  context.write(result, formatCreatedPost(result, { color: context.color }))
 }
 
 export const updatePost = async (

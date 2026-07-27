@@ -10,6 +10,7 @@ export interface CommandContext {
   dataDir: string
   json: boolean
   color: boolean
+  writeError(text: string): void
   write(value: unknown, humanReadable: string): void
 }
 

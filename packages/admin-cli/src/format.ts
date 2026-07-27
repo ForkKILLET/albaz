@@ -24,6 +24,15 @@ export interface HumanFormatOptions {
   timeZone?: string
 }
 
+export interface PostCreatePreview {
+  title: string
+  summary: string
+  tags: readonly string[]
+  routePath: string
+  contentPath: string
+  mediaType: string
+}
+
 type Colors = ReturnType<typeof pc.createColors>
 
 const colorsFor = (options?: HumanFormatOptions): Colors =>
@@ -155,6 +164,30 @@ export const formatPost = (
     '',
     colors.bold('Content:'),
     content.text,
+  ].join('\n')
+}
+
+export const formatPostCreatePreview = (
+  post: PostCreatePreview,
+  options?: HumanFormatOptions,
+): string => {
+  const colors = colorsFor(options)
+  return [
+    colors.bold('Post preview:'),
+    colors.bold(oneLine(post.title) || '(untitled)'),
+    field(
+      colors,
+      'Summary',
+      oneLine(post.summary) || colors.dim('none'),
+    ),
+    field(colors, 'Route', colors.blue(post.routePath)),
+    field(colors, 'Content path', post.contentPath),
+    field(colors, 'Media type', post.mediaType),
+    field(
+      colors,
+      'Tags',
+      post.tags.length ? colors.magenta(post.tags.join(', ')) : 'none',
+    ),
   ].join('\n')
 }
 

@@ -1,4 +1,5 @@
 import { AdminCoreError } from '@albaz/admin-core'
+import type { ValidationIssue } from '@albaz/admin-core'
 import type { CommanderError } from 'commander'
 import pc from 'picocolors'
 
@@ -22,15 +23,19 @@ export class AdminCliError extends Error {
 export class PostEditError extends AdminCliError {
   override name = 'PostEditError'
   readonly editedFile: string
+  readonly issues?: readonly ValidationIssue[]
 
   constructor(
     code: string,
     message: string,
     editedFile: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & {
+      issues?: readonly ValidationIssue[]
+    },
   ) {
     super(code, message, 1, options)
     this.editedFile = editedFile
+    if (options?.issues) this.issues = options.issues
   }
 }
 
@@ -82,8 +87,27 @@ export const formatAdminError = (
   const colors = color === undefined ? pc : pc.createColors(color)
   return [
     `${colors.red(colors.bold('Error'))} ${colors.dim(`[${document.code}]`)}: ${document.message}`,
-    ...Object.entries(document.details ?? {}).map(([key, value]) =>
-      `  ${colors.dim(`${key}:`)} ${typeof value === 'string' ? value : JSON.stringify(value)}`),
+    ...Object.entries(document.details ?? {}).flatMap(([key, value]) => {
+      if (key === 'issues' && Array.isArray(value)) {
+        return [
+          `  ${colors.dim('issues:')}`,
+          ...value.map((issue: unknown) => {
+            if (
+              typeof issue === 'object'
+              && issue !== null
+              && 'message' in issue
+            ) {
+              const path = 'path' in issue && typeof issue.path === 'string'
+                ? `${issue.path}: `
+                : ''
+              return `    ${path}${String(issue.message)}`
+            }
+            return `    ${JSON.stringify(issue)}`
+          }),
+        ]
+      }
+      return `  ${colors.dim(`${key}:`)} ${typeof value === 'string' ? value : JSON.stringify(value)}`
+    }),
   ].join('\n')
 }
 
