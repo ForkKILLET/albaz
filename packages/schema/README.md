@@ -26,7 +26,7 @@ pnpm add @albaz/schema
 | `PostMeta` | normalized 文章元数据、路由与正文引用 |
 | `PostRoute` | 相对于 frontend `/post` 路由的文章路径 |
 | `PostContentReference` | 正文相对路径和 MIME 类型 |
-| `parseManifest` | 解析 v1，或将无版本旧 manifest 迁移到 normalized model |
+| `parseManifest` | 校验 manifest v1 并转换为 normalized model |
 
 每个 schema 都有同名 TypeScript 类型：
 
@@ -34,9 +34,7 @@ pnpm add @albaz/schema
 import { RuntimeConfigV1, parseManifest, type PostMeta } from '@albaz/schema'
 
 const runtimeConfig = RuntimeConfigV1.parse(runtimeInput)
-const { sourceVersion, manifest } = parseManifest(manifestInput, {
-  legacyBlogTitle: runtimeConfig.legacyBlogTitle,
-})
+const { sourceVersion, manifest } = parseManifest(manifestInput)
 const firstPost: PostMeta | undefined = manifest.posts[0]
 ```
 
@@ -46,7 +44,7 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 manifest v1 的根对象、`blog`、文章、`route` 与 `content` 都允许扩展字段；`ManifestV1.parse()` 和 `parseManifest()` 会保留这些未知字段，同时继续校验所有已知字段。normalized manifest 仍会移除协议字段 `version`。
 
-无 `version` 的旧 `{ posts: [{ file, ... }] }` 数据仍可解析：`file` 会同时映射到 `id`、`route.path` 和 `content.path`，扩展名推导正文类型。因此 legacy URL 仍包含文件扩展名，例如 `file: "hello.md"` 对应 `#/post/hello.md`。旧格式只接受 `.md` 与 `.html`；显式出现未知 `version` 时会直接抛出 `UnsupportedManifestVersionError`，不会回退为旧格式。
+`parseManifest()` 只接受显式 `version: 1`；缺少版本或使用未知版本都会抛出 `UnsupportedManifestVersionError`。旧 `{ posts: [{ file, ... }] }` 结构不再提供运行时适配。
 
 ## 仓库开发
 

@@ -22,7 +22,6 @@ export const build = async ({ configFile }: BuildOptions = {}) => {
     plugins: [
       runtimeConfigBuildAsset(createRuntimeConfig({
         dataEndpoint: config.data.endpoint,
-        legacyBlogTitle: config.legacyBlogTitle,
       })),
     ],
     clearScreen: false,

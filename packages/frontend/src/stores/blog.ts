@@ -9,23 +9,19 @@ export class PostStore {
   static { Bound(PostStore) }
 
   readonly fetcher: Fetcher
-  readonly legacyBlogTitle: string | undefined
   manifest: BlogManifest | null = null
   manifestPromise: Promise<BlogManifest> | null = null
   readonly postMetasByRoutePath = new Map<string, PostMeta>()
   readonly postContentsById = new Map<string, PostContent>()
   readonly postContentPromisesById = new Map<string, Promise<PostContent>>()
 
-  constructor(fetcher: Fetcher, legacyBlogTitle?: string) {
+  constructor(fetcher: Fetcher) {
     this.fetcher = fetcher
-    this.legacyBlogTitle = legacyBlogTitle
   }
 
   async fetchManifest(): Promise<BlogManifest> {
     const raw = await this.fetcher.fetchJson<unknown>(`/${MANIFEST_PATH}`)
-    const { manifest } = parseManifest(raw, {
-      legacyBlogTitle: this.legacyBlogTitle,
-    })
+    const { manifest } = parseManifest(raw)
     manifest.posts.forEach(post => {
       this.postMetasByRoutePath.set(post.route.path, post)
     })

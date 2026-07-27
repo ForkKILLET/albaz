@@ -27,7 +27,7 @@ frontend 会：
 3. 把 `post.route.path` 接在 `/post` 后生成文章路由，再按相对于 `dataEndpoint` 的 `post.content.path` 请求正文；
 4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML。
 
-manifest v1 包含博客标题，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 也会把旧版 `{ posts: [{ file, ... }] }` manifest 适配成相同的内部模型：`file` 同时成为 `id`、`route.path` 和 `content.path`；兼容期间，旧版博客标题来自 runtime config 的 `legacyBlogTitle`。
+manifest v1 包含博客标题，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 只接受显式 `version: 1`，不再适配无版本 `{ posts: [{ file, ... }] }` 数据。
 
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 与转换结果当前直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿。
 

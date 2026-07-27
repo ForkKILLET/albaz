@@ -37,7 +37,6 @@ describe('ProjectConfig', () => {
           endpoint: 'https://legacy.example/data',
           localDir: './legacy-data',
         },
-        legacyBlogTitle: 'Legacy blog',
       },
     })
   })

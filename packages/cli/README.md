@@ -45,7 +45,7 @@ data:
 
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 
-旧的 `blog.blogTitle`、`blog.dataEndpoint` 和 `dev.dataDir` 暂时仍可读取，并会映射到新结构；CLI 会输出迁移警告。旧标题只用于兼容无版本 manifest。
+旧的 `blog.dataEndpoint` 和 `dev.dataDir` 暂时仍会映射到新结构；`blog.blogTitle` 仅为兼容旧配置文件的形状而接受，不再进入 runtime config。博客标题只来自 manifest v1。
 
 ## 可编程入口
 

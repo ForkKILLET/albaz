@@ -202,9 +202,12 @@ describe('ManifestV1', () => {
     ]))).toThrow(/safe relative POSIX path/)
   })
 
-  it('rejects an explicit unsupported version without legacy fallback', () => {
+  it('rejects unsupported and unversioned manifests', () => {
     expect(() => parseManifest({
       version: 2,
+      posts: [],
+    })).toThrow(UnsupportedManifestVersionError)
+    expect(() => parseManifest({
       posts: [],
     })).toThrow(UnsupportedManifestVersionError)
   })
@@ -243,57 +246,5 @@ describe('ManifestV1', () => {
         mediaType: 'text/markdown',
       },
     })
-  })
-})
-
-describe('legacy manifest adapter', () => {
-
-  it.each([
-    ['post.md', 'text/markdown'],
-    ['archive/POST.HTML', 'text/html'],
-  ] as const)('maps %s to %s', (file, mediaType) => {
-    const parsed = parseManifest(
-      {
-        posts: [{
-          file,
-          title: 'Archived post',
-          summary: '',
-          createdAt: NOW,
-          updatedAt: NOW,
-          tags: [],
-        }],
-      },
-      { legacyBlogTitle: 'Legacy Blog' },
-    )
-
-    expect(parsed.sourceVersion).toBe('legacy')
-    expect(parsed.manifest.blog.title).toBe('Legacy Blog')
-    expect(parsed.manifest.posts[0]).toMatchObject({
-      id: file,
-      route: {
-        path: file,
-      },
-      content: {
-        path: file,
-        mediaType,
-      },
-    })
-  })
-
-  it('rejects unsupported legacy file types', () => {
-    expect(() => parseManifest({
-      posts: [{
-        file: 'post.txt',
-        title: 'Text post',
-        summary: '',
-        createdAt: NOW,
-        updatedAt: NOW,
-        tags: [],
-      }],
-    })).toThrow(/Unsupported legacy post media type/)
-  })
-
-  it('rejects incomplete legacy metadata', () => {
-    expect(() => parseManifest({ posts: [{ file: 'missing-fields.md' }] })).toThrow()
   })
 })

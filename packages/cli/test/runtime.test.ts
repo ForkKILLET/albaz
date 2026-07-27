@@ -16,7 +16,6 @@ import {
 
 const runtimeConfig = createRuntimeConfig({
   dataEndpoint: 'https://example.test/data/',
-  legacyBlogTitle: 'Runtime test blog',
 })
 
 describe('runtime config', () => {
@@ -38,13 +37,11 @@ describe('runtime config', () => {
   it('derives the versioned browser config without mutating project config', () => {
     const options = {
       dataEndpoint: 'https://source.example/data/',
-      legacyBlogTitle: 'A blog',
     }
 
     expect(createRuntimeConfig({ ...options, dataEndpoint: '/data/' })).toEqual({
       version: 1,
       dataEndpoint: '/data/',
-      legacyBlogTitle: 'A blog',
     })
     expect(options.dataEndpoint).toBe('https://source.example/data/')
   })

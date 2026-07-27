@@ -10,11 +10,9 @@ describe('RuntimeConfigV1', () => {
     expect(RuntimeConfigV1.parse({
       version: 1,
       dataEndpoint: '/data/',
-      legacyBlogTitle: 'My Albaz Blog',
     })).toEqual({
       version: 1,
       dataEndpoint: '/data/',
-      legacyBlogTitle: 'My Albaz Blog',
     })
     expect(RUNTIME_CONFIG_PATH).toBe('@albaz/runtime.json')
   })

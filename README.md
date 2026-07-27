@@ -66,7 +66,7 @@ data:
 
 `albaz` 默认只在当前工作目录查找 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不会沿父目录继续查找。可以使用 `-c, --config <file>` 手动指定配置文件；相对路径以及配置中的相对路径均以当前工作目录为基准。管理命令未显式传入 `--data-dir` 时使用 `data.localDir`，仍未配置时才回退到当前目录。
 
-旧的 `blog.blogTitle`、`blog.dataEndpoint` 和 `dev.dataDir` 暂时仍可读取，CLI 会输出迁移警告。旧标题只用于兼容无版本 manifest。
+旧的 `blog.dataEndpoint` 和 `dev.dataDir` 暂时仍会映射到新数据配置，CLI 会输出迁移警告。`blog.blogTitle` 仅为接受旧项目配置而保留，实际标题始终来自 manifest v1 的 `blog.title`。
 
 ## 数据格式
 
@@ -102,7 +102,7 @@ data:
 
 manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同时会保留这些未知字段，避免管理工具读写 manifest 时静默丢失扩展数据。
 
-无 `version` 的旧 `{ posts: [{ file, ... }] }` manifest 仍可读取：`file` 会同时映射为 `id`、`route.path` 和 `content.path`，`.md`/`.html` 扩展名用于推导正文类型。显式未知版本会直接报错，不会回退。当前还没有从 frontmatter 自动生成索引的工具。
+frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知版本都会报错。当前还没有从 frontmatter 自动生成索引或迁移旧 manifest 的命令。
 
 ## CLI
 
@@ -128,7 +128,7 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 
 | 包 | 职责 | 状态 |
 | --- | --- | --- |
-| [`@albaz/schema`](packages/schema) | runtime config、manifest wire schema、normalized model 与旧格式 adapter | 可用 |
+| [`@albaz/schema`](packages/schema) | runtime config、manifest v1 wire schema 与 normalized model | 可用 |
 | [`@albaz/cli`](packages/cli) | 统一的展示工具链与本地管理命令 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
@@ -178,7 +178,7 @@ pnpm test:real-data
 ## 当前限制与路线图
 
 - frontend 是客户端渲染的 hash SPA；
-- legacy manifest adapter 仍需维护，尚未规定弃用期限；
+- 只支持 manifest v1，旧数据必须在接入前完成迁移；
 - PostStore 没有显式刷新、失效或取消接口；
 - 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
 - admin-core 与本地 JSON CLI 已建立，但远程 repository、Git adapter、admin HTTP 服务与 frontend 尚未实现；

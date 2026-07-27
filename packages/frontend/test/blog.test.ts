@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { UnsupportedManifestVersionError } from '@albaz/schema'
 import { PostStore } from '../src/stores/blog'
 import { Fetcher } from '../src/stores/fetcher'
 
@@ -68,7 +69,7 @@ describe('PostStore', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('uses the runtime legacy title while adapting an unversioned manifest', async () => {
+  it('rejects an unversioned manifest instead of adapting it', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
       posts: [{
         file: 'hello-world.md',
@@ -79,31 +80,9 @@ describe('PostStore', () => {
       }],
     })))
 
-    const store = new PostStore(
-      new Fetcher('/data'),
-      'Legacy blog title',
-    )
-
-    await expect(store.getManifest()).resolves.toMatchObject({
-      blog: { title: 'Legacy blog title' },
-      posts: [{
-        id: 'hello-world.md',
-        route: { path: 'hello-world.md' },
-        content: {
-          path: 'hello-world.md',
-          mediaType: 'text/markdown',
-        },
-      }],
-    })
-  })
-
-  it('keeps the default title when legacy runtime config has no title', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ posts: [] })))
-
     const store = new PostStore(new Fetcher('/data'))
 
-    await expect(store.getManifest()).resolves.toMatchObject({
-      blog: { title: 'My Albaz Blog' },
-    })
+    await expect(store.getManifest())
+      .rejects.toBeInstanceOf(UnsupportedManifestVersionError)
   })
 })

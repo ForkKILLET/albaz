@@ -137,7 +137,6 @@ describe('preview server', () => {
       const runtimeUrl = `http://127.0.0.1:${address.port}/${RUNTIME_CONFIG_PATH}`
       await expect(fetch(runtimeUrl).then(response => response.json())).resolves.toMatchObject({
         dataEndpoint: 'https://before.example/data',
-        legacyBlogTitle: 'Before update',
       })
 
       await fs.writeFile(configPath, `blog:
@@ -147,7 +146,6 @@ describe('preview server', () => {
 
       await expect(fetch(runtimeUrl).then(response => response.json())).resolves.toMatchObject({
         dataEndpoint: 'https://after.example/data',
-        legacyBlogTitle: 'After update',
       })
     }
     finally {

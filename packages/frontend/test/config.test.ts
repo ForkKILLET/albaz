@@ -12,7 +12,6 @@ describe('loadRuntimeConfig', () => {
     const config = {
       version: 1,
       dataEndpoint: '/data',
-      legacyBlogTitle: 'Test blog',
     }
     const fetchMock = vi.fn().mockResolvedValue(Response.json(config))
     vi.stubGlobal('fetch', fetchMock)

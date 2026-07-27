@@ -46,7 +46,6 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     const currentConfig = await configLoader.load({ refresh: true })
     return createRuntimeConfig({
       dataEndpoint: dataMode === 'direct' ? currentConfig.data.endpoint : servedDataEndpoint,
-      legacyBlogTitle: currentConfig.legacyBlogTitle,
     })
   }))
 

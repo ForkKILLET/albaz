@@ -138,25 +138,8 @@ export const BlogManifest = z
   })
 export type BlogManifest = z.infer<typeof BlogManifest>
 
-const LegacyPostMeta = z.object({
-  file: RelativePosixPath,
-  title: z.string(),
-  summary: z.string(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-  tags: z.array(z.string()),
-})
-
-const LegacyManifest = z.object({
-  posts: z.array(LegacyPostMeta),
-})
-
-export interface ParseManifestOptions {
-  legacyBlogTitle?: string
-}
-
 export interface ParsedManifest {
-  sourceVersion: 'legacy' | 1
+  sourceVersion: 1
   manifest: BlogManifest
 }
 
@@ -170,63 +153,24 @@ export class UnsupportedManifestVersionError extends Error {
   }
 }
 
-const getLegacyMediaType = (file: string): ManifestMediaType => {
-  const fileLower = file.toLowerCase()
-  if (fileLower.endsWith('.md')) return 'text/markdown'
-  if (fileLower.endsWith('.html')) return 'text/html'
-  throw new Error(`Unsupported legacy post media type: ${file}`)
-}
-
-export const parseManifest = (
-  input: unknown,
-  { legacyBlogTitle = 'My Albaz Blog' }: ParseManifestOptions = {},
-): ParsedManifest => {
-  if (
-    typeof input === 'object'
-    && input !== null
-    && Object.hasOwn(input, 'version')
-  ) {
-    const inputVersion = Reflect.get(input, 'version') as unknown
-    if (inputVersion !== MANIFEST_VERSION) {
-      throw new UnsupportedManifestVersionError(inputVersion)
-    }
-
-    const manifest = ManifestV1.parse(input)
-    const { version: _version, ...normalizedManifest } = manifest
-    return {
-      sourceVersion: MANIFEST_VERSION,
-      manifest: BlogManifest.parse({
-        ...normalizedManifest,
-        posts: manifest.posts.map(post => ({
-          ...post,
-          createdAt: new Date(post.createdAt),
-          updatedAt: new Date(post.updatedAt),
-        })),
-      }),
-    }
+export const parseManifest = (input: unknown): ParsedManifest => {
+  const inputVersion = typeof input === 'object' && input !== null
+    ? Reflect.get(input, 'version') as unknown
+    : undefined
+  if (inputVersion !== MANIFEST_VERSION) {
+    throw new UnsupportedManifestVersionError(inputVersion)
   }
 
-  const legacyManifest = LegacyManifest.parse(input)
+  const manifest = ManifestV1.parse(input)
+  const { version: _version, ...normalizedManifest } = manifest
   return {
-    sourceVersion: 'legacy',
+    sourceVersion: MANIFEST_VERSION,
     manifest: BlogManifest.parse({
-      blog: {
-        title: legacyBlogTitle,
-      },
-      posts: legacyManifest.posts.map(post => ({
-        id: post.file,
-        route: {
-          path: post.file,
-        },
-        title: post.title,
-        summary: post.summary,
-        createdAt: post.createdAt,
-        updatedAt: post.updatedAt,
-        tags: post.tags,
-        content: {
-          path: post.file,
-          mediaType: getLegacyMediaType(post.file),
-        },
+      ...normalizedManifest,
+      posts: manifest.posts.map(post => ({
+        ...post,
+        createdAt: new Date(post.createdAt),
+        updatedAt: new Date(post.updatedAt),
       })),
     }),
   }

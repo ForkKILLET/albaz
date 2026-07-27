@@ -40,10 +40,7 @@ const LegacyProjectConfig = z
   .strict()
   .prefault({})
 
-export interface ResolvedProjectConfig extends ProjectConfig {
-  /** Used only while reading an unversioned manifest with the deprecated config shape. */
-  legacyBlogTitle?: string
-}
+export type ResolvedProjectConfig = ProjectConfig
 
 export interface ParsedProjectConfig {
   config: ResolvedProjectConfig
@@ -88,7 +85,6 @@ export const ProjectConfigFile = z.unknown().transform((input, context): ParsedP
           endpoint: result.data.blog.dataEndpoint,
           ...(result.data.dev.dataDir ? { localDir: result.data.dev.dataDir } : {}),
         },
-        legacyBlogTitle: result.data.blog.blogTitle,
       },
     }
   }

@@ -48,7 +48,6 @@ export const exportSite = async ({ configFile }: ExportOptions = {}) => {
     const config = await configLoader.load()
     await writeRuntimeConfig('./dist', createRuntimeConfig({
       dataEndpoint: config.data.endpoint,
-      legacyBlogTitle: config.legacyBlogTitle,
     }))
   })
 
