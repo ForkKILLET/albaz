@@ -8,6 +8,8 @@ import type { EditorRunner } from '../src/commands/edit'
 import { resolveEditor } from '../src/commands/edit'
 import type { AdminCliIo } from '../src/context'
 import { PostEditError } from '../src/errors'
+import type { PagerRunner } from '../src/pager'
+import { resolvePager } from '../src/pager'
 import { createAdminCli } from '../src/program'
 
 const NOW = '2026-07-23T00:00:00.000Z'
@@ -60,10 +62,11 @@ describe('admin CLI post edit', () => {
 
   const run = async (
     editorRunner: EditorRunner,
+    pagerRunner: PagerRunner | undefined,
     ...args: string[]
   ): Promise<Record<string, unknown>> => {
     output = []
-    await createAdminCli({ io, editorRunner }).parseAsync([
+    await createAdminCli({ io, editorRunner, pagerRunner }).parseAsync([
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
@@ -84,13 +87,26 @@ describe('admin CLI post edit', () => {
     expect(resolveEditor(undefined, 'configured-editor')).toBe('configured-editor')
   })
 
+  it('resolves pager preferences in CLI, environment, and user-config order', () => {
+    vi.stubEnv('ALBAZ_PAGER', 'albaz-pager')
+    vi.stubEnv('PAGER', 'generic-pager')
+
+    expect(resolvePager('explicit-pager', 'configured-pager'))
+      .toBe('explicit-pager')
+    expect(resolvePager(false, 'configured-pager')).toBe(false)
+    expect(resolvePager(undefined, 'configured-pager')).toBe('albaz-pager')
+    vi.stubEnv('ALBAZ_PAGER', '')
+    expect(resolvePager(undefined, 'configured-pager')).toBe('configured-pager')
+    expect(resolvePager(undefined, false)).toBe(false)
+  })
+
   it('edits a temporary copy and commits it with the captured revisions', async () => {
     let editedFile = ''
     const result = await run(async (editor, filename) => {
       expect(editor).toBe('fake-editor --wait')
       editedFile = filename
       await fs.writeFile(filename, '# Edited\n')
-    }, 'post', 'edit', 'existing-id',
+    }, undefined, 'post', 'edit', 'existing-id',
     '--editor', 'fake-editor --wait',
     '--media-type', 'text/html')
 
@@ -98,6 +114,8 @@ describe('admin CLI post edit', () => {
       { path: '@albaz/index.json', kind: 'modified' },
       { path: 'content/existing.md', kind: 'modified' },
     ])
+    expect(result.diff).toContain('-# Existing')
+    expect(result.diff).toContain('+# Edited')
     await expect(fs.readFile(path.join(tempDir, 'content/existing.md'), 'utf8'))
       .resolves.toBe('# Edited\n')
     const manifest = JSON.parse(
@@ -113,9 +131,10 @@ describe('admin CLI post edit', () => {
 
     const result = await run(async (_editor, filename) => {
       editedFile = filename
-    }, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
 
     expect(result.changes).toEqual([])
+    expect(result.diff).toBe('')
     await expect(fs.readFile(path.join(tempDir, '@albaz/index.json')))
       .resolves.toEqual(manifestBefore)
     await expect(fs.access(editedFile)).rejects.toThrow()
@@ -131,7 +150,7 @@ describe('admin CLI post edit', () => {
         path.join(tempDir, 'content/existing.md'),
         '# External change\n',
       )
-    }, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
 
     await expect(promise).rejects.toMatchObject({
       name: PostEditError.name,
@@ -152,7 +171,7 @@ describe('admin CLI post edit', () => {
       preservedEditDirs.push(path.dirname(filename))
       await fs.writeFile(filename, '# Recoverable edit\n')
       throw new Error('editor crashed')
-    }, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
 
     await expect(promise).rejects.toMatchObject({
       name: PostEditError.name,
@@ -162,5 +181,87 @@ describe('admin CLI post edit', () => {
     expect(editedFile).not.toBe('')
     await expect(fs.readFile(editedFile, 'utf8'))
       .resolves.toBe('# Recoverable edit\n')
+  })
+
+  it('shows a human-readable diff with the configured pager on a TTY', async () => {
+    io.isTTY = true
+    const userConfig = process.env.ALBAZ_USER_CONFIG!
+    await fs.writeFile(userConfig, [
+      'editor: configured-editor',
+      'pager: configured-pager',
+      '',
+    ].join('\n'))
+    let paged: { pager: string, text: string } | undefined
+
+    await createAdminCli({
+      io,
+      editorRunner: async (editor, filename) => {
+        expect(editor).toBe('configured-editor')
+        await fs.writeFile(filename, '# Paged edit\n')
+      },
+      pagerRunner: async (pager, text) => {
+        paged = { pager, text }
+      },
+    }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'edit', 'existing-id',
+    ])
+
+    expect(output.join('')).toContain('Post updated: existing-id')
+    expect(output.join('')).not.toContain('+# Paged edit')
+    expect(paged).toEqual({
+      pager: 'configured-pager',
+      text: expect.stringContaining('+# Paged edit'),
+    })
+  })
+
+  it('forces an explicit pager even when stdout is not a TTY', async () => {
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({
+      io,
+      editorRunner: async (_editor, filename) => {
+        await fs.writeFile(filename, '# Forced pager edit\n')
+      },
+      pagerRunner,
+    }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'edit', 'existing-id',
+      '--editor', 'fake-editor',
+      '--pager', 'custom-pager --flag',
+    ])
+
+    expect(pagerRunner).toHaveBeenCalledWith(
+      'custom-pager --flag',
+      expect.stringContaining('+# Forced pager edit'),
+    )
+    expect(output.join('')).not.toContain('+# Forced pager edit')
+  })
+
+  it('prints the diff directly when --no-pager is set', async () => {
+    io.isTTY = true
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({
+      io,
+      editorRunner: async (_editor, filename) => {
+        await fs.writeFile(filename, '# Direct edit\n')
+      },
+      pagerRunner,
+    }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'edit', 'existing-id',
+      '--editor', 'fake-editor',
+      '--no-pager',
+    ])
+
+    expect(pagerRunner).not.toHaveBeenCalled()
+    expect(output.join('')).toContain('+# Direct edit')
   })
 })

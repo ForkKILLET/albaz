@@ -7,11 +7,14 @@ import {
   openFileSystemAdmin,
   RevisionConflictError,
 } from '@albaz/admin-core'
+import { createTwoFilesPatch } from 'diff'
 
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
 import { PostEditError } from '../errors'
 import { formatMutation } from '../format'
+import type { PagerRunner } from '../pager'
+import { resolvePager, runPager } from '../pager'
 import { createAdminCliWorkflow } from '../workflow'
 
 type MediaType = 'text/markdown' | 'text/html'
@@ -19,6 +22,7 @@ type MediaType = 'text/markdown' | 'text/html'
 export interface EditPostOptions {
   editor?: string
   mediaType?: MediaType
+  pager?: string | boolean
 }
 
 export type EditorRunner = (
@@ -89,6 +93,7 @@ export const editPost = async (
   id: string,
   options: EditPostOptions,
   editorRunner: EditorRunner = runEditor,
+  pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const workflow = createAdminCliWorkflow(admin)
@@ -141,6 +146,7 @@ export const editPost = async (
         manifestRevision: session.manifestRevision,
         contentRevision: session.contentRevision,
         changes: [],
+        diff: '',
       }
       context.write(
         result,
@@ -151,6 +157,16 @@ export const editPost = async (
       return
     }
 
+    const diff = text === session.text
+      ? ''
+      : createTwoFilesPatch(
+          session.contentPath,
+          session.contentPath,
+          session.text,
+          text,
+          'before',
+          'after',
+        )
     let result
     try {
       result = await workflow.commitPostEdit(session, {
@@ -175,12 +191,27 @@ export const editPost = async (
         { cause },
       )
     }
+    const output = { ...result, diff }
     context.write(
-      result,
+      output,
       formatMutation(`Post updated: ${id}`, result, {
         color: context.color,
       }),
     )
+    if (! context.json && diff) {
+      const pager = resolvePager(options.pager, userConfig.pager)
+      const forcePager = typeof options.pager === 'string'
+      if (pager && (context.isTTY || forcePager)) {
+        try {
+          await pagerRunner(pager, diff)
+          return
+        }
+        catch {
+          // The mutation already succeeded, so fall back to direct output.
+        }
+      }
+      context.writeText(diff.endsWith('\n') ? diff : `${diff}\n`)
+    }
   }
   finally {
     if (! preserveEditedFile) {

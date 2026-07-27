@@ -8,6 +8,7 @@ import type {
 } from './commands/write'
 import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
+import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
 
 export type DataDirResolver = (
@@ -18,6 +19,7 @@ export interface CreateAdminCliOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
   editorRunner?: EditorRunner
+  pagerRunner?: PagerRunner
   promptRunner?: PromptRunner
 }
 
@@ -36,6 +38,8 @@ const contextFor = async (
     dataDir: dataDir ?? await resolveDataDir?.(command) ?? '.',
     json: json ?? false,
     color: io.color ?? false,
+    isTTY: io.isTTY ?? false,
+    writeText: text => io.writeOutput(text),
     writeError: text => io.writeError(text),
     write: (value, humanReadable) => io.writeOutput(
       json
@@ -94,11 +98,13 @@ const runPostEdit = async (
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
   editorRunner?: EditorRunner,
+  pagerRunner?: PagerRunner,
 ) => (await import('./commands/edit')).editPost(
   await contextFor(command, io, resolveDataDir),
   id,
   options,
   editorRunner,
+  pagerRunner,
 )
 
 const runSetBlogTitle = async (
@@ -158,6 +164,7 @@ export const registerAdminCommands = <T extends Command>(
     io = nodeIo,
     resolveDataDir,
     editorRunner,
+    pagerRunner,
     promptRunner,
   }: RegisterAdminCommandsOptions = {},
 ): T => {
@@ -210,9 +217,19 @@ export const registerAdminCommands = <T extends Command>(
     .description('edit post content with a text editor')
     .argument('<id>', 'stable post id')
     .option('--editor <command>', 'editor command')
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print the diff without a pager')
     .addOption(mediaTypeOption())
     .action((id: string, options: EditPostOptions, command: Command) =>
-      runPostEdit(id, options, command, io, resolveDataDir, editorRunner))
+      runPostEdit(
+        id,
+        options,
+        command,
+        io,
+        resolveDataDir,
+        editorRunner,
+        pagerRunner,
+      ))
 
   post
     .command('create')

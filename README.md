@@ -70,6 +70,15 @@ data:
 
 配置加载详情默认不输出。排查配置时可设置 `ALBAZ_DEBUG=1`；debug 日志写入 stderr，其中配置文件来源使用相对于当前项目根目录的路径。
 
+编辑器和 pager 是本机用户偏好，与博客数据和项目部署方式无关，因此使用另一份配置 `$XDG_CONFIG_HOME/albaz/config.yaml`（未设置时为 `~/.config/albaz/config.yaml`）：
+
+```yaml
+editor: nvim
+pager: less -FRX # 也可以设为 false
+```
+
+可用 `ALBAZ_USER_CONFIG` 指向其他用户配置。项目配置、用户偏好配置和 manifest 分开维护：`albaz.config.*` 描述当前项目如何接入数据，用户配置描述本机命令行工具，manifest 的 `blog` 才是随博客发布的 metadata。
+
 ## 数据格式
 
 数据端点下必须存在 `@albaz/index.json`。manifest v1 示例：
@@ -141,7 +150,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 
 admin-core 当前支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新和移除。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；第一版不允许移动 `content.path`。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
 
-`albaz` 在顶层平铺这些管理能力：`snapshot`、`validate`、`blog`、`post`，没有额外的 `admin` 命名空间。bare `blog` 显示博客 metadata 与文章统计，bare `post` 列出文章 metadata。博客标题通过可扩展的 `blog set title` 命令修改；不带 create 选项的 `post create` 默认询问字段并打开编辑器创建正文，`--interactive` 可用于混合命令行字段和交互输入；`post edit` 在临时副本中打开编辑器，并用打开前捕获的 revision 安全提交正文。默认输出供人阅读，在支持颜色的终端中高亮关键信息，并按当前 locale 与时区显示日期；脚本和其他程序可使用根级 `--json` 获得无颜色、保留 ISO 日期的稳定结构化输出。CLI workflow 会自动读取并传递 revision，用户不需要复制 hash；admin-core 仍在写入前执行冲突检查。非交互式正文替换继续使用 UTF-8 `--content-file`，CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
+`albaz` 在顶层平铺这些管理能力：`snapshot`、`validate`、`blog`、`post`，没有额外的 `admin` 命名空间。bare `blog` 显示博客 metadata 与文章统计，bare `post` 列出文章 metadata。博客标题通过可扩展的 `blog set title` 命令修改；不带 create 选项的 `post create` 默认询问字段并打开编辑器创建正文，`--interactive` 可用于混合命令行字段和交互输入；`post edit` 在临时副本中打开编辑器，用打开前捕获的 revision 安全提交正文，随后显示 unified diff。TTY 默认通过可配置 pager 展示 diff，重定向和 `--no-pager` 会直接打印；JSON 结果则包含 `diff` 字段。默认输出供人阅读，在支持颜色的终端中高亮关键信息，并按当前 locale 与时区显示日期；脚本和其他程序可使用根级 `--json` 获得无颜色、保留 ISO 日期的稳定结构化输出。CLI workflow 会自动读取并传递 revision，用户不需要复制 hash；admin-core 仍在写入前执行冲突检查。非交互式正文替换继续使用 UTF-8 `--content-file`，CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
 
 ## 本地开发
 

@@ -49,7 +49,7 @@ albaz -d ./data post create
 # 也可显式进入交互模式并预先提供部分字段
 albaz -d ./data post create -i --title Draft --route-path notes/draft
 
-# 交互编辑；可用 --editor 覆盖 $VISUAL / $EDITOR
+# 交互编辑
 albaz -d ./data post edit <id>
 
 # 非交互式完整替换
@@ -65,9 +65,24 @@ albaz -d ./data post remove <id>
 
 交互模式会即时校验 route/content path，非法路径会说明原因并重新询问。两者必须是不带开头 `/` 的安全相对 POSIX 路径，例如 route 使用 `dev/5dcol`，content 使用 `dev/5dcol.md`。合法 content 的父目录会在保存时自动创建。如果保存阶段仍出现 manifest 校验错误，错误输出会列出具体 issue，并保留已经编辑的临时正文。
 
-`post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器选择顺序是 `--editor`、`$VISUAL`、`$EDITOR`，最后在 Windows 使用 `notepad`、其他平台使用 `vi`。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交并自动更新 `updatedAt`。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
+`post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交、自动更新 `updatedAt`，并显示 unified diff。TTY 默认使用 pager；输出被重定向时直接打印。`--pager <command>` 指定并强制使用 pager，`--no-pager` 禁用 pager。`--json` 不启动 pager，diff 位于结果的 `diff` 字段。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
 
 如果编辑期间数据发生变化、编辑器失败或保存失败，真实正文不会被静默覆盖，CLI 会保留临时副本并在错误的 `editedFile` 字段中给出恢复路径。成功或无变化时会自动清理临时目录。
+
+## 用户偏好配置
+
+编辑器和 pager 是当前用户的工具偏好，不是博客的可发布 metadata，也不影响 renderer。因此它们不写入项目的 `albaz.config.*`，更不会写入数据目录中的 manifest，而是使用独立的用户级 YAML：
+
+```yaml
+# $XDG_CONFIG_HOME/albaz/config.yaml
+# 未设置 XDG_CONFIG_HOME 时为 ~/.config/albaz/config.yaml
+editor: nvim
+pager: less -FRX
+```
+
+`pager: false` 可全局禁用 pager。测试或特殊环境可以用 `ALBAZ_USER_CONFIG` 指向另一份文件。
+
+编辑器优先级为 `--editor`、`ALBAZ_EDITOR`、用户配置、`VISUAL`、`EDITOR`、平台默认值。pager 优先级为 `--pager` / `--no-pager`、`ALBAZ_PAGER`、用户配置、`PAGER`、平台默认值（Windows 为 `more`，其他平台为 `less -FRX`）。
 
 workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
