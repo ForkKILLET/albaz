@@ -46,6 +46,7 @@ describe('admin CLI post edit', () => {
       }],
     }, null, 2)}\n`)
     await fs.writeFile(path.join(tempDir, 'content/existing.md'), '# Existing\n')
+    vi.stubEnv('ALBAZ_USER_CONFIG', path.join(tempDir, 'missing-user-config.yaml'))
   })
 
   afterEach(async () => {
@@ -73,11 +74,14 @@ describe('admin CLI post edit', () => {
   }
 
   it('uses the explicit editor before environment defaults', () => {
+    vi.stubEnv('ALBAZ_EDITOR', 'albaz-editor')
     vi.stubEnv('VISUAL', 'visual --wait')
     vi.stubEnv('EDITOR', 'editor')
 
     expect(resolveEditor('custom --wait')).toBe('custom --wait')
-    expect(resolveEditor()).toBe('visual --wait')
+    expect(resolveEditor()).toBe('albaz-editor')
+    vi.stubEnv('ALBAZ_EDITOR', '')
+    expect(resolveEditor(undefined, 'configured-editor')).toBe('configured-editor')
   })
 
   it('edits a temporary copy and commits it with the captured revisions', async () => {

@@ -8,6 +8,7 @@ import {
   RevisionConflictError,
 } from '@albaz/admin-core'
 
+import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
 import { PostEditError } from '../errors'
 import { formatMutation } from '../format'
@@ -28,10 +29,16 @@ export type EditorRunner = (
 const defaultEditor = (): string =>
   process.platform === 'win32' ? 'notepad' : 'vi'
 
-export const resolveEditor = (explicit?: string): string =>
+export const resolveEditor = (
+  explicit?: string,
+  configured?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string =>
   explicit?.trim()
-  || process.env.VISUAL?.trim()
-  || process.env.EDITOR?.trim()
+  || env.ALBAZ_EDITOR?.trim()
+  || configured?.trim()
+  || env.VISUAL?.trim()
+  || env.EDITOR?.trim()
   || defaultEditor()
 
 export const runEditor: EditorRunner = async (editor, filename) => {
@@ -86,7 +93,8 @@ export const editPost = async (
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const workflow = createAdminCliWorkflow(admin)
   const session = await workflow.beginPostEdit(id)
-  const editor = resolveEditor(options.editor)
+  const userConfig = await loadUserConfig()
+  const editor = resolveEditor(options.editor, userConfig.editor)
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-edit-'))
   const editedFile = path.join(
     tempDir,
