@@ -123,6 +123,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist` 并写入 runtime config |
+| `albaz completion bash\|zsh` | 生成 shell 补全脚本 |
 
 `dev` 和 `preview` 支持三种数据模式：
 
@@ -131,6 +132,18 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 - `direct`：保留配置端点，由浏览器直接请求，远程服务需要满足 CORS 等访问条件。
 
 `preview --dist-mode` 支持 `vite`、`local`、`prebuilt` 和 `auto`；`auto` 按该顺序查找可用产物。
+
+可以在 shell profile 中加载补全：
+
+```sh
+# zsh
+eval "$(albaz completion zsh)"
+
+# bash
+eval "$(albaz completion bash)"
+```
+
+该命令只生成脚本，不会修改 profile。补全候选和描述来自当前 Commander 命令树，可覆盖嵌套子命令、选项和枚举值；Zsh 按“命令、选项”分组，以对齐的 `候选 -- 描述` 展示，并将短长选项合并为一行。Bash 因 `COMPREPLY` 限制只显示并插入候选值。
 
 > [!CAUTION]
 > `albaz export` 会替换 `dist` 中已有的普通文件和目录，但不会复制博客数据。部署时仍需确保 `data.endpoint` 可访问；`dist` 中已有的顶层隐藏文件不会被当前清理逻辑匹配。

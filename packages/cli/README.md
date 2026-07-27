@@ -20,6 +20,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
+| `albaz completion bash\|zsh` | 生成当前 shell 的命令补全注册脚本 |
 | `albaz validate` | 校验本地 manifest 与所有引用正文 |
 | `albaz blog` | 显示博客 metadata、文章统计与 manifest revision |
 | `albaz blog set title` | 修改博客标题；CLI 自动处理 manifest revision |
@@ -27,6 +28,22 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz post create` / `update` / `remove` | 修改本地文章并自动处理 revision；remove 保留正文 |
 
 数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。
+
+## Shell 补全
+
+将对应命令加入 shell profile：
+
+```sh
+# ~/.zshrc
+eval "$(albaz completion zsh)"
+
+# ~/.bashrc
+eval "$(albaz completion bash)"
+```
+
+`completion` 只向 stdout 生成脚本，不会修改 profile。注册后的函数在按 Tab 时调用 Albaz 的隐藏候选接口，直接读取当前 Commander 命令树，因此子命令、选项和声明了 choices 的参数不需要在 shell 模板中重复维护。命令和选项描述同样来自 Commander；Zsh 以对齐的 `候选 -- 描述` 显示，命令在前、选项在后，同一选项的短长形式合并成 `-p, --port` 一行。Bash 的 `COMPREPLY` 没有独立的 display description 字段，因此只插入干净的候选值。没有 Albaz 候选时会回退到 shell 的文件补全。
+
+升级 Albaz 后，已经运行的 shell 仍保留旧函数；重新执行上述 `eval` 或重启 shell 才会启用新版展示。隐藏候选协议采用版本化命令，旧函数在这段过渡期只会退化为无描述候选，不会把协议字段误当成补全文本。
 
 最小配置示例：
 

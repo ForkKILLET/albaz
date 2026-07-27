@@ -1,10 +1,16 @@
-import { Command, Option } from 'commander'
+import { Argument, Command, Option } from 'commander'
 import { registerAdminCommands } from '@albaz/admin-cli'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
 import type { DevOptions } from './commands/dev'
 import type { Options as PreviewOptions } from './commands/preview'
+import {
+  completionCandidates,
+  formatCompletionCandidates,
+  generateCompletionScript,
+} from './completion'
+import type { CompletionShell } from './completion'
 
 interface GlobalOptions {
   config?: string
@@ -75,9 +81,13 @@ const distModeOption = () => new Option('--dist-mode <mode>', 'dist mode')
 
 export interface CreateCliOptions {
   admin?: RegisterAdminCommandsOptions
+  writeOutput?(text: string): void
 }
 
-export const createCli = ({ admin }: CreateCliOptions = {}) => {
+export const createCli = ({
+  admin,
+  writeOutput = text => process.stdout.write(text),
+}: CreateCliOptions = {}) => {
   const cli = new Command()
     .name('albaz')
     .description('Albaz CLI')
@@ -113,8 +123,33 @@ export const createCli = ({ admin }: CreateCliOptions = {}) => {
     .description('export static site from prebuilt dist')
     .action((_options, command: Command) => runExport(command))
 
-  return registerAdminCommands(cli, {
+  registerAdminCommands(cli, {
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
   })
+
+  cli
+    .command('completion')
+    .description('generate shell completion script')
+    .addArgument(
+      new Argument('<shell>', 'shell type').choices(['bash', 'zsh']),
+    )
+    .action((shell: CompletionShell) => {
+      writeOutput(generateCompletionScript(shell))
+    })
+
+  cli
+    .command('__complete', { hidden: true })
+    .argument('<cursor-index>')
+    .argument('[words...]')
+    .action((cursorIndex: string, words: string[] = []) => {
+      const index = Number.parseInt(cursorIndex, 10)
+      if (! Number.isSafeInteger(index) || index < 0) return
+      const candidates = completionCandidates(cli, index, words)
+      if (candidates.length) {
+        writeOutput(formatCompletionCandidates(candidates))
+      }
+    })
+
+  return cli
 }
