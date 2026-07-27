@@ -3,11 +3,13 @@ import { openFileSystemAdmin } from '@albaz/admin-core'
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
 import {
+  formatBlogOverview,
   formatPost,
   formatPostList,
   formatSnapshot,
   formatValidation,
 } from '../format'
+import type { BlogOverview } from '../format'
 
 export const printSnapshot = async (context: CommandContext): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
@@ -22,6 +24,33 @@ export const validateBlog = async (context: CommandContext): Promise<void> => {
   if (! report.valid) {
     throw new AdminCliError('validation_failed', 'Blog data validation failed', 2)
   }
+}
+
+export const showBlogOverview = async (
+  context: CommandContext,
+): Promise<void> => {
+  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const snapshot = await admin.getSnapshot()
+  const lastUpdatedAt = snapshot.manifest.posts.reduce<string | null>(
+    (latest, post) => (
+      latest === null || Date.parse(post.updatedAt) > Date.parse(latest)
+        ? post.updatedAt
+        : latest
+    ),
+    null,
+  )
+  const overview: BlogOverview = {
+    blog: snapshot.manifest.blog,
+    posts: {
+      count: snapshot.manifest.posts.length,
+      lastUpdatedAt,
+    },
+    manifestRevision: snapshot.revision,
+  }
+  context.write(
+    overview,
+    formatBlogOverview(overview, { color: context.color }),
+  )
 }
 
 export const listPosts = async (context: CommandContext): Promise<void> => {

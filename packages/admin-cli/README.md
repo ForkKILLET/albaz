@@ -11,9 +11,12 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 ```sh
 albaz --data-dir ./data snapshot
 albaz --data-dir ./data validate
-albaz --data-dir ./data post list
+albaz --data-dir ./data blog
+albaz --data-dir ./data post
 albaz --data-dir ./data post get <id>
 ```
+
+不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
 
 终端支持颜色时，标题、状态、路径和变更类型会自动高亮；日期按当前 locale 与时区显示。可通过 `NO_COLOR` 或 `FORCE_COLOR` 环境变量覆盖颜色检测。
 
@@ -29,7 +32,7 @@ JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串
 写入命令由 CLI workflow 自动读取当前 manifest 与正文 revision，用户不需要复制 hash：
 
 ```sh
-albaz -d ./data blog set-title 'New title'
+albaz -d ./data blog set title 'New title'
 
 albaz -d ./data post create \
   --title 'Hello' \

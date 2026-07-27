@@ -56,6 +56,14 @@ const runValidate = async (
   await contextFor(command, io, resolveDataDir),
 )
 
+const runBlogOverview = async (
+  command: Command,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+) => (await import('./commands/read')).showBlogOverview(
+  await contextFor(command, io, resolveDataDir),
+)
+
 const runPostList = async (
   command: Command,
   io: AdminCliIo,
@@ -144,10 +152,16 @@ export const registerAdminCommands = <T extends Command>(
 
   const blog = cli
     .command('blog')
-    .description('mutate blog metadata')
+    .description('inspect and mutate blog metadata')
+    .action((_options, command: Command) =>
+      runBlogOverview(command, io, resolveDataDir))
 
-  blog
-    .command('set-title')
+  const blogSet = blog
+    .command('set')
+    .description('set blog metadata')
+
+  blogSet
+    .command('title')
     .description('change the blog title')
     .argument('<title>', 'new blog title')
     .action((title: string, _options, command: Command) =>
@@ -156,10 +170,6 @@ export const registerAdminCommands = <T extends Command>(
   const post = cli
     .command('post')
     .description('inspect and mutate posts')
-
-  post
-    .command('list')
-    .description('list post metadata and the manifest revision')
     .action((_options, command: Command) =>
       runPostList(command, io, resolveDataDir))
 

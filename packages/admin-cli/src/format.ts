@@ -9,6 +9,15 @@ import pc from 'picocolors'
 
 type ManifestPost = BlogSnapshot['manifest']['posts'][number]
 
+export interface BlogOverview {
+  blog: BlogSnapshot['manifest']['blog']
+  posts: {
+    count: number
+    lastUpdatedAt: string | null
+  }
+  manifestRevision: string
+}
+
 export interface HumanFormatOptions {
   color?: boolean
   locale?: Intl.LocalesArgument
@@ -86,6 +95,29 @@ export const formatSnapshot = (
   return [
     field(colors, 'Blog', colors.bold(oneLine(snapshot.manifest.blog.title))),
     postList(snapshot.manifest.posts, snapshot.revision, options),
+  ].join('\n')
+}
+
+export const formatBlogOverview = (
+  overview: BlogOverview,
+  options?: HumanFormatOptions,
+): string => {
+  const colors = colorsFor(options)
+  return [
+    field(colors, 'Blog', colors.bold(oneLine(overview.blog.title))),
+    field(colors, 'Posts', colors.bold(overview.posts.count)),
+    field(
+      colors,
+      'Last updated',
+      overview.posts.lastUpdatedAt
+        ? formatDate(overview.posts.lastUpdatedAt, options)
+        : colors.dim('none'),
+    ),
+    field(
+      colors,
+      'Manifest revision',
+      colors.dim(overview.manifestRevision),
+    ),
   ].join('\n')
 }
 

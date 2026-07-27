@@ -61,7 +61,10 @@ describe('flat admin commands', () => {
   }
 
   it('registers admin resources directly without an admin namespace', () => {
-    const names = createCli().commands.map(command => command.name())
+    const cli = createCli()
+    const names = cli.commands.map(command => command.name())
+    const blog = cli.commands.find(command => command.name() === 'blog')
+    const post = cli.commands.find(command => command.name() === 'post')
 
     expect(names).toEqual(expect.arrayContaining([
       'dev',
@@ -74,16 +77,30 @@ describe('flat admin commands', () => {
       'post',
     ]))
     expect(names).not.toContain('admin')
+    expect(blog?.commands.map(command => command.name())).not.toContain('show')
+    expect(post?.commands.map(command => command.name())).not.toContain('list')
   })
 
   it('executes the shared post commands through albaz', async () => {
-    await expect(run('post', 'list')).resolves.toMatchObject({
+    await expect(run('post')).resolves.toMatchObject({
       manifestRevision: expect.stringMatching(/^sha256:/),
       posts: [{ id: 'post-id' }],
     })
     await expect(run('post', 'get', 'post-id')).resolves.toMatchObject({
       post: { id: 'post-id' },
       content: { text: '# Post\n' },
+    })
+  })
+
+  it('shows resource overviews without a subcommand', async () => {
+    await expect(run('blog')).resolves.toMatchObject({
+      blog: { title: 'Unified CLI' },
+      posts: { count: 1, lastUpdatedAt: NOW },
+      manifestRevision: expect.stringMatching(/^sha256:/),
+    })
+    await expect(run('post')).resolves.toMatchObject({
+      posts: [{ id: 'post-id' }],
+      manifestRevision: expect.stringMatching(/^sha256:/),
     })
   })
 
@@ -100,7 +117,7 @@ describe('flat admin commands', () => {
       'node',
       'albaz',
       '--data-dir', tempDir,
-      'post', 'list',
+      'post',
     ])
 
     expect(output).toMatch(/^Posts: 1\nManifest revision: sha256:/)
@@ -174,7 +191,8 @@ describe('flat admin commands', () => {
   it('executes a shared mutation through albaz', async () => {
     const result = await run(
       'blog',
-      'set-title',
+      'set',
+      'title',
       'Renamed',
     )
 

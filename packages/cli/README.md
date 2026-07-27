@@ -21,8 +21,9 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
 | `albaz snapshot` / `validate` | 读取或校验本地 manifest 与正文 |
-| `albaz blog set-title` | 修改博客标题；CLI 自动处理 manifest revision |
-| `albaz post list` / `get` | 按稳定 ID 检查本地文章 |
+| `albaz blog` | 显示博客 metadata、文章统计与 manifest revision |
+| `albaz blog set title` | 修改博客标题；CLI 自动处理 manifest revision |
+| `albaz post` / `post get` | 列出文章，或按稳定 ID 读取文章 |
 | `albaz post create` / `update` / `remove` | 修改本地文章并自动处理 revision；remove 保留正文 |
 
 数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。

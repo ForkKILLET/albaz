@@ -67,7 +67,8 @@ describe('admin CLI write commands', () => {
   it('sets the blog title without exposing the manifest revision', async () => {
     const result = await run(
       'blog',
-      'set-title',
+      'set',
+      'title',
       'After',
     )
 
@@ -89,12 +90,22 @@ describe('admin CLI write commands', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'blog', 'set-title', 'Readable',
+      'blog', 'set', 'title', 'Readable',
     ])
 
     expect(output.join('')).toMatch(
       /^Blog title updated: Readable\nManifest revision: sha256:[^\n]+\nChanges:\n  - modified: @albaz\/index\.json\n$/,
     )
+  })
+
+  it('organizes blog mutations by action and metadata field', () => {
+    const blog = createAdminCli().commands.find(command => command.name() === 'blog')
+    const commandNames = blog?.commands.map(command => command.name())
+    const set = blog?.commands.find(command => command.name() === 'set')
+
+    expect(commandNames).toContain('set')
+    expect(commandNames).not.toContain('set-title')
+    expect(set?.commands.map(command => command.name())).toContain('title')
   })
 
   it('creates, updates, and removes a post while retaining its content', async () => {

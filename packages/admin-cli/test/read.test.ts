@@ -87,10 +87,24 @@ describe('admin CLI read commands', () => {
     })
   })
 
-  it('lists post metadata without reading content', async () => {
+  it('shows a blog overview from the bare resource', async () => {
+    const overview = await runJson('blog')
+
+    expect(overview).toMatchObject({
+      blog: { title: 'CLI Test' },
+      posts: {
+        count: 1,
+        lastUpdatedAt: NOW,
+      },
+      manifestRevision: expect.stringMatching(/^sha256:/),
+    })
+  })
+
+  it('lists post metadata from the bare resource without reading content', async () => {
     await fs.rm(path.join(tempDir, 'content/hello.md'))
 
-    await expect(runJson('post', 'list')).resolves.toMatchObject({
+    const listed = await runJson('post')
+    expect(listed).toMatchObject({
       manifestRevision: expect.stringMatching(/^sha256:/),
       posts: [{
         id: 'notes/hello.md',
@@ -115,8 +129,11 @@ describe('admin CLI read commands', () => {
     await expect(runHuman('snapshot')).resolves.toMatch(
       /^Blog: CLI Test\nPosts: 1\nManifest revision: sha256:/,
     )
-    await expect(runHuman('post', 'list')).resolves.toContain(
+    await expect(runHuman('post')).resolves.toContain(
       'ID: notes/hello.md\n  Route: hello',
+    )
+    await expect(runHuman('blog')).resolves.toMatch(
+      /^Blog: CLI Test\nPosts: 1\nLast updated: .+\nManifest revision: sha256:/,
     )
     await expect(runHuman('post', 'get', 'notes/hello.md')).resolves.toMatch(
       /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
