@@ -51,6 +51,9 @@ albaz -d ./data post create -i --title Draft --route-path notes/draft
 # 交互编辑
 albaz -d ./data post edit <id-or-route-path>
 
+# 不带 update 选项时，用上下键选择要编辑的 metadata
+albaz -d ./data post update <id-or-route-path>
+
 # 非交互式完整替换
 albaz -d ./data post update <id-or-route-path> \
   --content-file ./revised.md
@@ -67,6 +70,8 @@ albaz -d ./data post remove <id-or-route-path>
 交互模式会即时校验 route/content path，非法路径会说明原因并重新询问。两者必须是不带开头 `/` 的安全相对 POSIX 路径，例如 route 使用 `dev/5dcol`，content 使用 `dev/5dcol.md`。合法 content 的父目录会在保存时自动创建。如果保存阶段仍出现 manifest 校验错误，错误输出会列出具体 issue，并保留已经编辑的临时正文。
 
 `post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交、自动更新 `updatedAt`，并显示 unified diff。TTY 默认使用 pager；输出被重定向时直接打印。`--pager <command>` 指定并强制使用 pager，`--no-pager` 禁用 pager。`--json` 不启动 pager，diff 位于结果的 `diff` 字段。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
+
+不带任何 update 选项的 `post update <post>` 默认进入 metadata 菜单：上下键移动、回车选择 Title、Summary、Tags、Route path 或 Media type，字段编辑完成后返回菜单，可以继续修改并最终选择 Save changes 或 Cancel。字段 key 统一带冒号，未聚焦时弱化显示；菜单中的当前草稿值则让标题、route 与 tags 沿用 `post get` 的值高亮。`--interactive` 可与预填的 update 选项组合；`--content-file` 仍是非交互式正文输入，不进入 metadata 菜单。默认菜单需要 TTY，供测试或其他宿主使用的 `selectRunner` 可以替换它。
 
 如果编辑期间数据发生变化、编辑器失败或保存失败，真实正文不会被静默覆盖，CLI 会保留临时副本并在错误的 `editedFile` 字段中给出恢复路径。成功或无变化时会自动清理临时目录。
 

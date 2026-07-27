@@ -257,6 +257,14 @@ export const formatCreatedPost = (
   options?: HumanFormatOptions,
 ): string => formatMutation(`Post created: ${result.id}`, result, options)
 
+export const formatUpdateCancelled = (
+  selector: string,
+  options?: HumanFormatOptions,
+): string => {
+  const colors = colorsFor(options)
+  return colors.yellow(`Post update cancelled: ${selector}`)
+}
+
 export const formatRemovedPost = (
   id: string,
   result: RemovePostResult,

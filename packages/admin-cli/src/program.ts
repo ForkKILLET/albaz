@@ -5,13 +5,19 @@ import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
 import type {
   UpdatePostOptions,
-} from './commands/write'
+} from './commands/update'
 import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
 import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
+import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
+export type {
+  SelectChoice,
+  SelectRequest,
+  SelectRunner,
+} from './select'
 
 export type DataDirResolver = (
   command: Command,
@@ -23,6 +29,7 @@ export interface CreateAdminCliOptions {
   editorRunner?: EditorRunner
   pagerRunner?: PagerRunner
   promptRunner?: PromptRunner
+  selectRunner?: SelectRunner
 }
 
 export type RegisterAdminCommandsOptions = CreateAdminCliOptions
@@ -131,10 +138,14 @@ const runPostUpdate = async (
   command: Command,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
-) => (await import('./commands/write')).updatePost(
+  promptRunner?: PromptRunner,
+  selectRunner?: SelectRunner,
+) => (await import('./commands/update')).updatePost(
   await contextFor(command, io, resolveDataDir),
   id,
   options,
+  promptRunner,
+  selectRunner,
 )
 
 const runPostRemove = async (
@@ -160,6 +171,7 @@ export const registerAdminCommands = <T extends Command>(
     editorRunner,
     pagerRunner,
     promptRunner,
+    selectRunner,
   }: RegisterAdminCommandsOptions = {},
 ): T => {
   cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
@@ -246,6 +258,7 @@ export const registerAdminCommands = <T extends Command>(
     .command('update')
     .description('update post metadata or content without moving content.path')
     .argument('<post>', 'stable post id or route path')
+    .option('-i, --interactive', 'select and edit post metadata')
     .option('--title <title>', 'new post title')
     .option('--summary <summary>', 'new post summary')
     .addOption(new Option('--tag <tag...>', 'replace all post tags').conflicts('clearTags'))
@@ -254,7 +267,15 @@ export const registerAdminCommands = <T extends Command>(
     .option('--content-file <file>', 'UTF-8 source file to read')
     .addOption(mediaTypeOption())
     .action((selector: string, options: UpdatePostOptions, command: Command) =>
-      runPostUpdate(selector, options, command, io, resolveDataDir))
+      runPostUpdate(
+        selector,
+        options,
+        command,
+        io,
+        resolveDataDir,
+        promptRunner,
+        selectRunner,
+      ))
 
   post
     .command('remove')

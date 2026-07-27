@@ -201,7 +201,7 @@ describe('admin CLI write commands', () => {
     })
   })
 
-  it('rejects an update with no patch fields', async () => {
+  it('enters interactive update when no patch fields are given', async () => {
     output = []
 
     await expect(createAdminCli({ io }).parseAsync([
@@ -211,7 +211,7 @@ describe('admin CLI write commands', () => {
       'post', 'update', 'existing-id',
     ])).rejects.toMatchObject({
       name: AdminCliError.name,
-      code: 'empty_patch',
+      code: 'interactive_tty_required',
     })
     expect(output).toEqual([])
   })

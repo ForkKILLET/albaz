@@ -63,7 +63,8 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 `post get/edit/update/remove` 均可用稳定 `id` 或当前 `route.path` 选择文章；跨文章的 id/route 同名会作为歧义拒绝。route 修改后旧 route 不再是 selector，稳定 id 不受影响。
 
-不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。`post edit` 成功后显示 unified diff；TTY 默认使用 pager，也可用 `--pager <command>` 或 `--no-pager` 控制。editor/pager 属于用户工具偏好，存放在 `$XDG_CONFIG_HOME/albaz/config.yaml`（默认 `~/.config/albaz/config.yaml`），不放进项目配置或博客 manifest；完整格式和优先级见 [`@albaz/admin-cli`](../admin-cli)。
+不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。不带 update 选项的 `post update <post>` 默认打开上下键 metadata 菜单，回车选择字段，完成多项编辑后统一保存或取消；`--interactive` 可与预填选项组合。`post edit` 成功后显示 unified diff；TTY 默认使用 pager，也可用 `--pager <command>` 或 `--no-pager` 控制。editor/pager 属于用户工具偏好，存放在 `$XDG_CONFIG_HOME/albaz/config.yaml`（默认 `~/.config/albaz/config.yaml`），不放进项目配置或博客 manifest；完整格式和优先级见 [`@albaz/admin-cli`](../admin-cli)。
+
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 
 项目配置使用严格 schema，只接受 `data` 及其当前字段。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题只来自 manifest v1。

@@ -2,6 +2,7 @@ import type {
   AdminService,
   CreatePostCommand,
   MutationResult,
+  PostSnapshot,
   RemovePostResult,
   UpdatePostCommand,
 } from '@albaz/admin-core'
@@ -39,6 +40,10 @@ export interface AdminCliWorkflow {
   setBlogTitle(title: string): Promise<MutationResult>
   createPost(intent: CreatePostIntent): Promise<MutationResult & { id: string }>
   updatePost(intent: UpdatePostIntent): Promise<MutationResult>
+  commitPostUpdate(
+    current: PostSnapshot,
+    patch: UpdatePostIntent['patch'],
+  ): Promise<MutationResult>
   beginPostEdit(selector: string): Promise<PostEditSession>
   commitPostEdit(
     session: PostEditSession,
@@ -116,6 +121,30 @@ export const createAdminCliWorkflow = (
         manifestRevision: snapshot.revision,
       },
       patch: metadataPatch,
+    })
+  },
+
+  commitPostUpdate(current, patch) {
+    const { content, ...metadataPatch } = patch
+    return admin.updatePost({
+      id: current.post.id,
+      expected: {
+        manifestRevision: current.manifestRevision,
+        ...(content
+          ? { contentRevision: current.content.revision }
+          : {}),
+      },
+      patch: {
+        ...metadataPatch,
+        ...(content
+          ? {
+              content: {
+                text: content.text ?? current.content.text,
+                mediaType: content.mediaType,
+              },
+            }
+          : {}),
+      },
     })
   },
 

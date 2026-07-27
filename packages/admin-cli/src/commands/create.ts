@@ -6,7 +6,6 @@ import {
   ManifestValidationError,
   openFileSystemAdmin,
 } from '@albaz/admin-core'
-import { ManifestRelativePath } from '@albaz/schema'
 
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
@@ -17,6 +16,7 @@ import {
 } from '../format'
 import type { PromptRequest, PromptRunner } from '../prompt'
 import { runPrompt } from '../prompt'
+import { relativePathIssue } from '../validation'
 import { createAdminCliWorkflow } from '../workflow'
 import type { EditorRunner } from './edit'
 import { resolveEditor, runEditor } from './edit'
@@ -85,11 +85,6 @@ const askMediaType = async (
     })
     if (value === 'text/markdown' || value === 'text/html') return value
   }
-}
-
-const relativePathIssue = (value: string): string | undefined => {
-  const result = ManifestRelativePath.safeParse(value)
-  return result.success ? undefined : result.error.issues[0]?.message
 }
 
 const askRelativePath = async (
