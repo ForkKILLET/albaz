@@ -139,7 +139,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 
 admin-core 当前支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新和移除。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；第一版不允许移动 `content.path`。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
 
-`albaz` 在顶层平铺这些管理能力：`snapshot`、`validate`、`post list/get/create/update/remove` 和 `blog set-title`，没有额外的 `admin` 命名空间。默认输出供人阅读，在支持颜色的终端中高亮关键信息，并按当前 locale 与时区显示日期；脚本和其他程序可使用根级 `--json` 获得无颜色、保留 ISO 日期的稳定结构化输出。写命令要求显式 revision，正文通过 UTF-8 文件输入；CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
+`albaz` 在顶层平铺这些管理能力：`snapshot`、`validate`、`post list/get/create/update/remove` 和 `blog set-title`，没有额外的 `admin` 命名空间。默认输出供人阅读，在支持颜色的终端中高亮关键信息，并按当前 locale 与时区显示日期；脚本和其他程序可使用根级 `--json` 获得无颜色、保留 ISO 日期的稳定结构化输出。CLI workflow 会自动读取并传递 revision，用户不需要复制 hash；admin-core 仍在写入前执行冲突检查。正文通过 UTF-8 文件输入，CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
 
 ## 本地开发
 

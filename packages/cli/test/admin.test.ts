@@ -172,12 +172,10 @@ describe('flat admin commands', () => {
   })
 
   it('executes a shared mutation through albaz', async () => {
-    const snapshot = await run('snapshot')
     const result = await run(
       'blog',
       'set-title',
       'Renamed',
-      '--manifest-revision', String(snapshot.revision),
     )
 
     expect(result.changes).toEqual([

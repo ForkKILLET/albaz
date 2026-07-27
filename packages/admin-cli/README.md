@@ -26,14 +26,12 @@ albaz --data-dir ./data --json post get <id>
 
 JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串。
 
-写入命令要求调用方显式提供最近一次读取到的 revision：
+写入命令由 CLI workflow 自动读取当前 manifest 与正文 revision，用户不需要复制 hash：
 
 ```sh
-albaz -d ./data blog set-title 'New title' \
-  --manifest-revision sha256:...
+albaz -d ./data blog set-title 'New title'
 
 albaz -d ./data post create \
-  --manifest-revision sha256:... \
   --title 'Hello' \
   --route-path notes/hello \
   --content-path content/hello.md \
@@ -42,15 +40,12 @@ albaz -d ./data post create \
   --tag albaz notes
 
 albaz -d ./data post update <id> \
-  --manifest-revision sha256:... \
-  --content-revision sha256:... \
   --content-file ./revised.md
 
-albaz -d ./data post remove <id> \
-  --manifest-revision sha256:...
+albaz -d ./data post remove <id>
 ```
 
-可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。`--content-file` 与 `--media-type` 会修改正文引用，必须同时提供 content revision。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
+workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision；如果读取后文件又被其他进程修改，本次命令会以 revision conflict 失败，不会静默覆盖。可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

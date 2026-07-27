@@ -64,14 +64,11 @@ describe('admin CLI write commands', () => {
 
   const snapshot = () => run('snapshot')
 
-  it('sets the blog title with an expected manifest revision', async () => {
-    const before = await snapshot()
+  it('sets the blog title without exposing the manifest revision', async () => {
     const result = await run(
       'blog',
       'set-title',
       'After',
-      '--manifest-revision',
-      String(before.revision),
     )
 
     expect(result.changes).toEqual([
@@ -86,7 +83,6 @@ describe('admin CLI write commands', () => {
   })
 
   it('describes mutations in human-readable output by default', async () => {
-    const before = await snapshot()
     output = []
 
     await createAdminCli({ io }).parseAsync([
@@ -94,7 +90,6 @@ describe('admin CLI write commands', () => {
       'albaz-admin',
       '--data-dir', tempDir,
       'blog', 'set-title', 'Readable',
-      '--manifest-revision', String(before.revision),
     ])
 
     expect(output.join('')).toMatch(
@@ -105,11 +100,9 @@ describe('admin CLI write commands', () => {
   it('creates, updates, and removes a post while retaining its content', async () => {
     const createSource = path.join(tempDir, 'new-post.source.md')
     await fs.writeFile(createSource, '# Created\n')
-    const beforeCreate = await snapshot()
     const created = await run(
       'post',
       'create',
-      '--manifest-revision', String(beforeCreate.revision),
       '--title', 'Created',
       '--summary', 'From CLI',
       '--route-path', 'journal/created',
@@ -141,10 +134,6 @@ describe('admin CLI write commands', () => {
     const updated = await run(
       'post',
       'update', id,
-      '--manifest-revision', String(createdPost.manifestRevision),
-      '--content-revision', String(
-        (createdPost.content as Record<string, unknown>).revision,
-      ),
       '--title', 'Updated',
       '--route-path', 'writing/updated',
       '--content-file', updateSource,
@@ -173,7 +162,6 @@ describe('admin CLI write commands', () => {
     const removed = await run(
       'post',
       'remove', id,
-      '--manifest-revision', String(updatedPost.manifestRevision),
     )
     expect(removed.retainedContentPath).toBe('entries/created.md')
     await expect(fs.readFile(path.join(tempDir, 'entries/created.md'), 'utf8'))
@@ -183,29 +171,28 @@ describe('admin CLI write commands', () => {
     ).not.toContainEqual(expect.objectContaining({ id }))
   })
 
-  it('rejects a content update without a content revision before writing', async () => {
-    const source = path.join(tempDir, 'update.md')
-    await fs.writeFile(source, '# Update\n')
-    const before = await snapshot()
-    output = []
+  it('loads the current content revision and text for a media type update', async () => {
+    const result = await run(
+      'post',
+      'update', 'existing-id',
+      '--media-type', 'text/html',
+    )
 
-    await expect(createAdminCli({ io }).parseAsync([
-      'node',
-      'albaz-admin',
-      '--data-dir', tempDir,
-      'post', 'update', 'existing-id',
-      '--manifest-revision', String(before.revision),
-      '--content-file', source,
-    ])).rejects.toMatchObject({
-      name: AdminCliError.name,
-      code: 'content_revision_required',
+    expect(result).toMatchObject({
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      contentRevision: expect.stringMatching(/^sha256:/),
     })
-    expect(output).toEqual([])
-    expect((await snapshot()).revision).toBe(before.revision)
+    await expect(fs.readFile(path.join(tempDir, 'content/existing.md'), 'utf8'))
+      .resolves.toBe('# Existing\n')
+    await expect(run('post', 'get', 'existing-id')).resolves.toMatchObject({
+      post: {
+        content: { mediaType: 'text/html' },
+      },
+      content: { text: '# Existing\n' },
+    })
   })
 
   it('rejects an update with no patch fields', async () => {
-    const before = await snapshot()
     output = []
 
     await expect(createAdminCli({ io }).parseAsync([
@@ -213,7 +200,6 @@ describe('admin CLI write commands', () => {
       'albaz-admin',
       '--data-dir', tempDir,
       'post', 'update', 'existing-id',
-      '--manifest-revision', String(before.revision),
     ])).rejects.toMatchObject({
       name: AdminCliError.name,
       code: 'empty_patch',

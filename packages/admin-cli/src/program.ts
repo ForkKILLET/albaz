@@ -5,8 +5,6 @@ import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
 import type {
   CreatePostOptions,
-  RemovePostOptions,
-  SetBlogTitleOptions,
   UpdatePostOptions,
 } from './commands/write'
 
@@ -78,14 +76,12 @@ const runPostGet = async (
 
 const runSetBlogTitle = async (
   title: string,
-  options: SetBlogTitleOptions,
   command: Command,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/write')).setBlogTitle(
   await contextFor(command, io, resolveDataDir),
   title,
-  options,
 )
 
 const runPostCreate = async (
@@ -112,24 +108,12 @@ const runPostUpdate = async (
 
 const runPostRemove = async (
   id: string,
-  options: RemovePostOptions,
   command: Command,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/write')).removePost(
   await contextFor(command, io, resolveDataDir),
   id,
-  options,
-)
-
-const manifestRevisionOption = () => new Option(
-  '--manifest-revision <revision>',
-  'expected manifest revision',
-).makeOptionMandatory()
-
-const contentRevisionOption = () => new Option(
-  '--content-revision <revision>',
-  'expected content revision',
 )
 
 const mediaTypeOption = () => new Option(
@@ -166,9 +150,8 @@ export const registerAdminCommands = <T extends Command>(
     .command('set-title')
     .description('change the blog title')
     .argument('<title>', 'new blog title')
-    .addOption(manifestRevisionOption())
-    .action((title: string, options: SetBlogTitleOptions, command: Command) =>
-      runSetBlogTitle(title, options, command, io, resolveDataDir))
+    .action((title: string, _options, command: Command) =>
+      runSetBlogTitle(title, command, io, resolveDataDir))
 
   const post = cli
     .command('post')
@@ -190,7 +173,6 @@ export const registerAdminCommands = <T extends Command>(
   post
     .command('create')
     .description('create a post and its content file')
-    .addOption(manifestRevisionOption())
     .requiredOption('--title <title>', 'post title')
     .option('--summary <summary>', 'post summary', '')
     .option('--tag <tag...>', 'post tags', [])
@@ -206,8 +188,6 @@ export const registerAdminCommands = <T extends Command>(
     .command('update')
     .description('update post metadata or content without moving content.path')
     .argument('<id>', 'stable post id')
-    .addOption(manifestRevisionOption())
-    .addOption(contentRevisionOption())
     .option('--title <title>', 'new post title')
     .option('--summary <summary>', 'new post summary')
     .addOption(new Option('--tag <tag...>', 'replace all post tags').conflicts('clearTags'))
@@ -222,9 +202,8 @@ export const registerAdminCommands = <T extends Command>(
     .command('remove')
     .description('remove a post from the manifest and retain its content file')
     .argument('<id>', 'stable post id')
-    .addOption(manifestRevisionOption())
-    .action((id: string, options: RemovePostOptions, command: Command) =>
-      runPostRemove(id, options, command, io, resolveDataDir))
+    .action((id: string, _options, command: Command) =>
+      runPostRemove(id, command, io, resolveDataDir))
 
   return cli
 }
