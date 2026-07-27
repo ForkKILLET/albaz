@@ -77,16 +77,6 @@ describe('admin CLI read commands', () => {
     return output.join('')
   }
 
-  it('prints a manifest snapshot with its revision', async () => {
-    await expect(runJson('snapshot')).resolves.toMatchObject({
-      revision: expect.stringMatching(/^sha256:/),
-      manifest: {
-        blog: { title: 'CLI Test' },
-        posts: [{ id: 'notes/hello.md' }],
-      },
-    })
-  })
-
   it('shows a blog overview from the bare resource', async () => {
     const overview = await runJson('blog')
 
@@ -167,9 +157,6 @@ describe('admin CLI read commands', () => {
   })
 
   it('uses human-readable output by default', async () => {
-    await expect(runHuman('snapshot')).resolves.toMatch(
-      /^Blog: CLI Test\nPosts: 1\nManifest revision: sha256:/,
-    )
     await expect(runHuman('post')).resolves.toContain(
       'ID: notes/hello.md\n  Route: hello',
     )
@@ -190,20 +177,20 @@ describe('admin CLI read commands', () => {
       'node',
       'albaz-admin',
       '--json',
-      'snapshot',
+      'blog',
     ])
 
     expect(JSON.parse(output.join(''))).toMatchObject({
-      manifest: { blog: { title: 'CLI Test' } },
+      blog: { title: 'CLI Test' },
     })
   })
 
   it('colors only human-readable output when the output supports it', async () => {
     io.color = true
 
-    await expect(runHuman('snapshot')).resolves.toContain('\u001B[')
-    await expect(runJson('snapshot')).resolves.toMatchObject({
-      manifest: { blog: { title: 'CLI Test' } },
+    await expect(runHuman('blog')).resolves.toContain('\u001B[')
+    await expect(runJson('blog')).resolves.toMatchObject({
+      blog: { title: 'CLI Test' },
     })
   })
 

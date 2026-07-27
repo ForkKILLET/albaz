@@ -96,17 +96,6 @@ const postList = (
   ].join('\n')
 }
 
-export const formatSnapshot = (
-  snapshot: BlogSnapshot,
-  options?: HumanFormatOptions,
-): string => {
-  const colors = colorsFor(options)
-  return [
-    field(colors, 'Blog', colors.bold(oneLine(snapshot.manifest.blog.title))),
-    postList(snapshot.manifest.posts, snapshot.revision, options),
-  ].join('\n')
-}
-
 export const formatBlogOverview = (
   overview: BlogOverview,
   options?: HumanFormatOptions,

@@ -20,7 +20,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
-| `albaz snapshot` / `validate` | 读取或校验本地 manifest 与正文 |
+| `albaz validate` | 校验本地 manifest 与所有引用正文 |
 | `albaz blog` | 显示博客 metadata、文章统计与 manifest revision |
 | `albaz blog set title` | 修改博客标题；CLI 自动处理 manifest revision |
 | `albaz post` / `post get` / `post edit` | 列出、读取或通过编辑器安全修改文章正文 |
@@ -42,7 +42,7 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 管理命令来自独立的 `@albaz/admin-cli` 包，但直接平铺到 `albaz`：使用 `albaz post …`，而不是 `albaz admin post …`。详细写入参数与边界见 [`@albaz/admin-cli`](../admin-cli)。
 
-管理命令默认输出适合终端阅读的文本：支持时自动使用 ANSI 颜色，日期按当前 locale 与时区显示。自动化调用时使用根级 `--json`，例如 `albaz --json snapshot`；成功结果和 admin 错误都会切换为无颜色、保留 ISO 日期的结构化 JSON。
+管理命令默认输出适合终端阅读的文本：支持时自动使用 ANSI 颜色，日期按当前 locale 与时区显示。自动化调用时使用根级 `--json`，例如 `albaz --json post`；成功结果和 admin 错误都会切换为无颜色、保留 ISO 日期的结构化 JSON。
 
 `post get/edit/update/remove` 均可用稳定 `id` 或当前 `route.path` 选择文章；跨文章的 id/route 同名会作为歧义拒绝。route 修改后旧 route 不再是 selector，稳定 id 不受影响。
 

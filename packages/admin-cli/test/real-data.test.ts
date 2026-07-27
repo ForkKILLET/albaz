@@ -45,11 +45,11 @@ describe.skipIf(realDataDir === null)('admin CLI with external blog data', () =>
       return JSON.parse(output) as Record<string, unknown>
     }
 
-    const snapshot = await run('snapshot')
+    const overview = await run('blog')
     const listed = await run('post')
     const report = await run('validate')
     expect(report).toEqual({ valid: true, issues: [] })
-    expect(listed.manifestRevision).toBe(snapshot.revision)
+    expect(listed.manifestRevision).toBe(overview.manifestRevision)
 
     const posts = listed.posts as { id: string }[]
     expect(posts).not.toHaveLength(0)

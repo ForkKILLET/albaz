@@ -49,14 +49,6 @@ const contextFor = async (
   }
 }
 
-const runSnapshot = async (
-  command: Command,
-  io: AdminCliIo,
-  resolveDataDir?: DataDirResolver,
-) => (await import('./commands/read')).printSnapshot(
-  await contextFor(command, io, resolveDataDir),
-)
-
 const runValidate = async (
   command: Command,
   io: AdminCliIo,
@@ -169,12 +161,6 @@ export const registerAdminCommands = <T extends Command>(
   }: RegisterAdminCommandsOptions = {},
 ): T => {
   cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
-
-  cli
-    .command('snapshot')
-    .description('print the blog manifest and its revision')
-    .action((_options, command: Command) =>
-      runSnapshot(command, io, resolveDataDir))
 
   cli
     .command('validate')

@@ -9,7 +9,6 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 命令默认输出便于在终端阅读的文本：
 
 ```sh
-albaz --data-dir ./data snapshot
 albaz --data-dir ./data validate
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
@@ -24,7 +23,7 @@ albaz --data-dir ./data post edit <id-or-route-path>
 自动化脚本可增加根级 `--json`，获得与早期版本相同的结构化 JSON：
 
 ```sh
-albaz --data-dir ./data --json snapshot
+albaz --data-dir ./data --json blog
 albaz --data-dir ./data --json post get <id-or-route-path>
 ```
 

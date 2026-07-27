@@ -46,9 +46,9 @@ describe.skipIf(realDataDir === null)('unified CLI with external blog data', () 
       return JSON.parse(output) as Record<string, unknown>
     }
 
-    const snapshot = await run('snapshot')
+    const overview = await run('blog')
     const listed = await run('post')
-    expect(listed.manifestRevision).toBe(snapshot.revision)
+    expect(listed.manifestRevision).toBe(overview.manifestRevision)
     const posts = listed.posts as { id: string }[]
     expect(posts).not.toHaveLength(0)
     for (const post of posts) {

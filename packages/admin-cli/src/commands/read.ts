@@ -6,17 +6,10 @@ import {
   formatBlogOverview,
   formatPost,
   formatPostList,
-  formatSnapshot,
   formatValidation,
 } from '../format'
 import type { BlogOverview } from '../format'
 import { createAdminCliWorkflow } from '../workflow'
-
-export const printSnapshot = async (context: CommandContext): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const snapshot = await admin.getSnapshot()
-  context.write(snapshot, formatSnapshot(snapshot, { color: context.color }))
-}
 
 export const validateBlog = async (context: CommandContext): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })

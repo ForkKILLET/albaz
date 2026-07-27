@@ -71,12 +71,12 @@ describe('flat admin commands', () => {
       'build',
       'preview',
       'export',
-      'snapshot',
       'validate',
       'blog',
       'post',
     ]))
     expect(names).not.toContain('admin')
+    expect(names).not.toContain('snapshot')
     expect(blog?.commands.map(command => command.name())).not.toContain('show')
     expect(post?.commands.map(command => command.name())).not.toContain('list')
     expect(post?.commands.map(command => command.name())).toContain('edit')
@@ -147,11 +147,11 @@ describe('flat admin commands', () => {
       'albaz',
       '--config', configPath,
       '--json',
-      'snapshot',
+      'blog',
     ])
 
     expect(JSON.parse(output)).toMatchObject({
-      manifest: { blog: { title: 'Unified CLI' } },
+      blog: { title: 'Unified CLI' },
     })
   })
 
@@ -177,7 +177,7 @@ describe('flat admin commands', () => {
         'node',
         'albaz',
         '--json',
-        'snapshot',
+        'blog',
       ])
     }
     finally {
@@ -185,7 +185,7 @@ describe('flat admin commands', () => {
     }
 
     expect(JSON.parse(output)).toMatchObject({
-      manifest: { blog: { title: 'Unified CLI' } },
+      blog: { title: 'Unified CLI' },
     })
   })
 
@@ -200,8 +200,8 @@ describe('flat admin commands', () => {
     expect(result.changes).toEqual([
       { path: '@albaz/index.json', kind: 'modified' },
     ])
-    await expect(run('snapshot')).resolves.toMatchObject({
-      manifest: { blog: { title: 'Renamed' } },
+    await expect(run('blog')).resolves.toMatchObject({
+      blog: { title: 'Renamed' },
     })
   })
 })

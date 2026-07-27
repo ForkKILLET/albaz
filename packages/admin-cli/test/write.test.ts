@@ -62,7 +62,8 @@ describe('admin CLI write commands', () => {
     return JSON.parse(output.join('')) as Record<string, unknown>
   }
 
-  const snapshot = () => run('snapshot')
+  const blog = () => run('blog')
+  const posts = () => run('post')
 
   it('sets the blog title without exposing the manifest revision', async () => {
     const result = await run(
@@ -75,11 +76,8 @@ describe('admin CLI write commands', () => {
     expect(result.changes).toEqual([
       { path: '@albaz/index.json', kind: 'modified' },
     ])
-    await expect(snapshot()).resolves.toMatchObject({
-      manifest: {
-        blog: { title: 'After', extension: true },
-        extension: true,
-      },
+    await expect(blog()).resolves.toMatchObject({
+      blog: { title: 'After', extension: true },
     })
   })
 
@@ -178,7 +176,7 @@ describe('admin CLI write commands', () => {
     await expect(fs.readFile(path.join(tempDir, 'entries/created.md'), 'utf8'))
       .resolves.toBe('<h1>Updated</h1>\n')
     expect(
-      ((await snapshot()).manifest as { posts: { id: string }[] }).posts,
+      (await posts()).posts as { id: string }[],
     ).not.toContainEqual(expect.objectContaining({ id }))
   })
 
