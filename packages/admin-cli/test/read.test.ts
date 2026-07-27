@@ -125,6 +125,47 @@ describe('admin CLI read commands', () => {
     })
   })
 
+  it('gets a post by its route path', async () => {
+    await expect(runJson('post', 'get', 'hello')).resolves.toMatchObject({
+      post: {
+        id: 'notes/hello.md',
+        route: { path: 'hello' },
+      },
+      content: { text: '# Hello\n' },
+    })
+  })
+
+  it('rejects a selector shared by another post id and route path', async () => {
+    const manifestPath = path.join(tempDir, '@albaz/index.json')
+    const manifest = JSON.parse(
+      await fs.readFile(manifestPath, 'utf8'),
+    ) as { posts: Record<string, unknown>[] }
+    manifest.posts.push({
+      id: 'hello',
+      route: { path: 'other' },
+      title: 'Other',
+      summary: '',
+      createdAt: NOW,
+      updatedAt: NOW,
+      tags: [],
+      content: {
+        path: 'content/other.md',
+        mediaType: 'text/markdown',
+      },
+    })
+    await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+    await fs.writeFile(path.join(tempDir, 'content/other.md'), '# Other\n')
+
+    await expect(runJson('post', 'get', 'hello')).rejects.toMatchObject({
+      code: 'post_selector_ambiguous',
+      selector: 'hello',
+      matches: [
+        { id: 'hello', routePath: 'other' },
+        { id: 'notes/hello.md', routePath: 'hello' },
+      ],
+    })
+  })
+
   it('uses human-readable output by default', async () => {
     await expect(runHuman('snapshot')).resolves.toMatch(
       /^Blog: CLI Test\nPosts: 1\nManifest revision: sha256:/,

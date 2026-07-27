@@ -13,8 +13,8 @@ albaz --data-dir ./data snapshot
 albaz --data-dir ./data validate
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
-albaz --data-dir ./data post get <id>
-albaz --data-dir ./data post edit <id>
+albaz --data-dir ./data post get <id-or-route-path>
+albaz --data-dir ./data post edit <id-or-route-path>
 ```
 
 不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
@@ -25,7 +25,7 @@ albaz --data-dir ./data post edit <id>
 
 ```sh
 albaz --data-dir ./data --json snapshot
-albaz --data-dir ./data --json post get <id>
+albaz --data-dir ./data --json post get <id-or-route-path>
 ```
 
 JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串。
@@ -50,14 +50,16 @@ albaz -d ./data post create
 albaz -d ./data post create -i --title Draft --route-path notes/draft
 
 # 交互编辑
-albaz -d ./data post edit <id>
+albaz -d ./data post edit <id-or-route-path>
 
 # 非交互式完整替换
-albaz -d ./data post update <id> \
+albaz -d ./data post update <id-or-route-path> \
   --content-file ./revised.md
 
-albaz -d ./data post remove <id>
+albaz -d ./data post remove <id-or-route-path>
 ```
+
+`post get/edit/update/remove` 的 selector 可以是稳定 `id`，也可以是当前 `route.path`。route 改名后应使用新 route，稳定 id 始终可用。如果同一字符串分别命中一篇文章的 id 和另一篇文章的 route，CLI 会返回 `post_selector_ambiguous`，要求改用不歧义的稳定 id。
 
 不带任何 create 选项的 `post create` 默认进入交互模式。显式增加 `--interactive` 后也只询问命令行中缺少的字段；如果仍未提供 `--content-file`，CLI 会打开一份空白临时正文。已有的命令行选项会直接作为答案，因此可以组合使用，例如 `post create -i --title Draft --route-path notes/draft`。
 

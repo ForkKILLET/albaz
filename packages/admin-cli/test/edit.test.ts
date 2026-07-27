@@ -106,7 +106,7 @@ describe('admin CLI post edit', () => {
       expect(editor).toBe('fake-editor --wait')
       editedFile = filename
       await fs.writeFile(filename, '# Edited\n')
-    }, undefined, 'post', 'edit', 'existing-id',
+    }, undefined, 'post', 'edit', 'existing',
     '--editor', 'fake-editor --wait',
     '--media-type', 'text/html')
 

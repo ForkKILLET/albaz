@@ -5,6 +5,10 @@ import type {
   RemovePostResult,
   UpdatePostCommand,
 } from '@albaz/admin-core'
+import { PostNotFoundError } from '@albaz/admin-core'
+import type { ManifestV1 } from '@albaz/schema'
+
+import { AmbiguousPostSelectorError } from './errors'
 
 export type CreatePostIntent = Omit<CreatePostCommand, 'expectedManifestRevision'>
 type ManifestMediaType = NonNullable<
@@ -12,7 +16,7 @@ type ManifestMediaType = NonNullable<
 >
 
 export interface UpdatePostIntent {
-  id: string
+  selector: string
   patch: Omit<UpdatePostCommand['patch'], 'content'> & {
     content?: {
       text?: string
@@ -31,20 +35,43 @@ export interface PostEditSession {
 }
 
 export interface AdminCliWorkflow {
+  getPost(selector: string): ReturnType<AdminService['getPost']>
   setBlogTitle(title: string): Promise<MutationResult>
   createPost(intent: CreatePostIntent): Promise<MutationResult & { id: string }>
   updatePost(intent: UpdatePostIntent): Promise<MutationResult>
-  beginPostEdit(id: string): Promise<PostEditSession>
+  beginPostEdit(selector: string): Promise<PostEditSession>
   commitPostEdit(
     session: PostEditSession,
     content: { text: string, mediaType: ManifestMediaType },
   ): Promise<MutationResult>
-  removePost(id: string): Promise<RemovePostResult>
+  removePost(selector: string): Promise<RemovePostResult>
+}
+
+const resolvePostId = (
+  manifest: ManifestV1,
+  selector: string,
+): string => {
+  const idMatch = manifest.posts.find(post => post.id === selector)
+  const routeMatch = manifest.posts.find(post => post.route.path === selector)
+  if (idMatch && routeMatch && idMatch.id !== routeMatch.id) {
+    throw new AmbiguousPostSelectorError(selector, [
+      { id: idMatch.id, routePath: idMatch.route.path },
+      { id: routeMatch.id, routePath: routeMatch.route.path },
+    ])
+  }
+  const id = idMatch?.id ?? routeMatch?.id
+  if (! id) throw new PostNotFoundError(selector)
+  return id
 }
 
 export const createAdminCliWorkflow = (
   admin: AdminService,
 ): AdminCliWorkflow => ({
+  async getPost(selector) {
+    const snapshot = await admin.getSnapshot()
+    return admin.getPost(resolvePostId(snapshot.manifest, selector))
+  },
+
   async setBlogTitle(title) {
     const snapshot = await admin.getSnapshot()
     return admin.updateBlog({
@@ -61,7 +88,9 @@ export const createAdminCliWorkflow = (
     })
   },
 
-  async updatePost({ id, patch }) {
+  async updatePost({ selector, patch }) {
+    const snapshot = await admin.getSnapshot()
+    const id = resolvePostId(snapshot.manifest, selector)
     const { content, ...metadataPatch } = patch
     if (content) {
       const current = await admin.getPost(id)
@@ -81,7 +110,6 @@ export const createAdminCliWorkflow = (
       })
     }
 
-    const snapshot = await admin.getSnapshot()
     return admin.updatePost({
       id,
       expected: {
@@ -91,7 +119,9 @@ export const createAdminCliWorkflow = (
     })
   },
 
-  async beginPostEdit(id) {
+  async beginPostEdit(selector) {
+    const snapshot = await admin.getSnapshot()
+    const id = resolvePostId(snapshot.manifest, selector)
     const current = await admin.getPost(id)
     return {
       id,
@@ -114,8 +144,9 @@ export const createAdminCliWorkflow = (
     })
   },
 
-  async removePost(id) {
+  async removePost(selector) {
     const snapshot = await admin.getSnapshot()
+    const id = resolvePostId(snapshot.manifest, selector)
     return admin.removePost({
       id,
       expectedManifestRevision: snapshot.revision,

@@ -129,7 +129,7 @@ describe('admin CLI write commands', () => {
       { path: 'entries/created.md', kind: 'created' },
     ])
 
-    const createdPost = await run('post', 'get', id)
+    const createdPost = await run('post', 'get', 'journal/created')
     expect(createdPost).toMatchObject({
       post: {
         id,
@@ -144,7 +144,7 @@ describe('admin CLI write commands', () => {
     await fs.writeFile(updateSource, '<h1>Updated</h1>\n')
     const updated = await run(
       'post',
-      'update', id,
+      'update', 'journal/created',
       '--title', 'Updated',
       '--route-path', 'writing/updated',
       '--content-file', updateSource,
@@ -156,7 +156,7 @@ describe('admin CLI write commands', () => {
       { path: 'entries/created.md', kind: 'modified' },
     ])
 
-    const updatedPost = await run('post', 'get', id)
+    const updatedPost = await run('post', 'get', 'writing/updated')
     expect(updatedPost).toMatchObject({
       post: {
         title: 'Updated',
@@ -172,7 +172,7 @@ describe('admin CLI write commands', () => {
 
     const removed = await run(
       'post',
-      'remove', id,
+      'remove', 'writing/updated',
     )
     expect(removed.retainedContentPath).toBe('entries/created.md')
     await expect(fs.readFile(path.join(tempDir, 'entries/created.md'), 'utf8'))

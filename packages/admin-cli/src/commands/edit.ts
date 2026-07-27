@@ -90,14 +90,14 @@ const messageOf = (cause: unknown): string =>
 
 export const editPost = async (
   context: CommandContext,
-  id: string,
+  selector: string,
   options: EditPostOptions,
   editorRunner: EditorRunner = runEditor,
   pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const workflow = createAdminCliWorkflow(admin)
-  const session = await workflow.beginPostEdit(id)
+  const session = await workflow.beginPostEdit(selector)
   const userConfig = await loadUserConfig()
   const editor = resolveEditor(options.editor, userConfig.editor)
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-edit-'))
@@ -150,7 +150,7 @@ export const editPost = async (
       }
       context.write(
         result,
-        formatMutation(`Post unchanged: ${id}`, result, {
+        formatMutation(`Post unchanged: ${selector}`, result, {
           color: context.color,
         }),
       )
@@ -194,7 +194,7 @@ export const editPost = async (
     const output = { ...result, diff }
     context.write(
       output,
-      formatMutation(`Post updated: ${id}`, result, {
+      formatMutation(`Post updated: ${selector}`, result, {
         color: context.color,
       }),
     )

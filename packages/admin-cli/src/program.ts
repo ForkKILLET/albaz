@@ -208,21 +208,21 @@ export const registerAdminCommands = <T extends Command>(
   post
     .command('get')
     .description('print one post and its content')
-    .argument('<id>', 'stable post id')
-    .action((id: string, _options, command: Command) =>
-      runPostGet(id, command, io, resolveDataDir))
+    .argument('<post>', 'stable post id or route path')
+    .action((selector: string, _options, command: Command) =>
+      runPostGet(selector, command, io, resolveDataDir))
 
   post
     .command('edit')
     .description('edit post content with a text editor')
-    .argument('<id>', 'stable post id')
+    .argument('<post>', 'stable post id or route path')
     .option('--editor <command>', 'editor command')
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print the diff without a pager')
     .addOption(mediaTypeOption())
-    .action((id: string, options: EditPostOptions, command: Command) =>
+    .action((selector: string, options: EditPostOptions, command: Command) =>
       runPostEdit(
-        id,
+        selector,
         options,
         command,
         io,
@@ -257,7 +257,7 @@ export const registerAdminCommands = <T extends Command>(
   post
     .command('update')
     .description('update post metadata or content without moving content.path')
-    .argument('<id>', 'stable post id')
+    .argument('<post>', 'stable post id or route path')
     .option('--title <title>', 'new post title')
     .option('--summary <summary>', 'new post summary')
     .addOption(new Option('--tag <tag...>', 'replace all post tags').conflicts('clearTags'))
@@ -265,15 +265,15 @@ export const registerAdminCommands = <T extends Command>(
     .option('--route-path <path>', 'new public route path')
     .option('--content-file <file>', 'UTF-8 source file to read')
     .addOption(mediaTypeOption())
-    .action((id: string, options: UpdatePostOptions, command: Command) =>
-      runPostUpdate(id, options, command, io, resolveDataDir))
+    .action((selector: string, options: UpdatePostOptions, command: Command) =>
+      runPostUpdate(selector, options, command, io, resolveDataDir))
 
   post
     .command('remove')
     .description('remove a post from the manifest and retain its content file')
-    .argument('<id>', 'stable post id')
-    .action((id: string, _options, command: Command) =>
-      runPostRemove(id, command, io, resolveDataDir))
+    .argument('<post>', 'stable post id or route path')
+    .action((selector: string, _options, command: Command) =>
+      runPostRemove(selector, command, io, resolveDataDir))
 
   return cli
 }

@@ -55,7 +55,7 @@ export const setBlogTitle = async (
 
 export const updatePost = async (
   context: CommandContext,
-  id: string,
+  selector: string,
   options: UpdatePostOptions,
 ): Promise<void> => {
   const hasContentPatch = options.contentFile !== undefined || options.mediaType !== undefined
@@ -82,20 +82,23 @@ export const updatePost = async (
   }
 
   const result = await createAdminCliWorkflow(admin).updatePost({
-    id,
+    selector,
     patch,
   })
   context.write(
     result,
-    formatMutation(`Post updated: ${id}`, result, { color: context.color }),
+    formatMutation(`Post updated: ${selector}`, result, { color: context.color }),
   )
 }
 
 export const removePost = async (
   context: CommandContext,
-  id: string,
+  selector: string,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const result = await createAdminCliWorkflow(admin).removePost(id)
-  context.write(result, formatRemovedPost(id, result, { color: context.color }))
+  const result = await createAdminCliWorkflow(admin).removePost(selector)
+  context.write(
+    result,
+    formatRemovedPost(selector, result, { color: context.color }),
+  )
 }
