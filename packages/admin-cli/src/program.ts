@@ -14,6 +14,8 @@ import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
 import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
+import type { PostReference } from './reference'
+import { postReferenceFromCli } from './reference'
 import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
@@ -105,17 +107,17 @@ const runPostList = async (
 )
 
 const runPostGet = async (
-  id: string,
+  reference: PostReference,
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).getPost(
   await contextFor(command, io, resolveDataDir),
-  id,
+  reference,
 )
 
 const runPostEdit = async (
-  id: string,
+  reference: PostReference,
   options: EditPostOptions,
   command: AdminOptionReader,
   io: AdminCliIo,
@@ -124,7 +126,7 @@ const runPostEdit = async (
   pagerRunner?: PagerRunner,
 ) => (await import('./commands/edit')).editPost(
   await contextFor(command, io, resolveDataDir),
-  id,
+  reference,
   options,
   editorRunner,
   pagerRunner,
@@ -155,7 +157,7 @@ const runPostCreate = async (
 )
 
 const runPostUpdate = async (
-  id: string,
+  reference: PostReference,
   options: UpdatePostOptions,
   command: AdminOptionReader,
   io: AdminCliIo,
@@ -164,26 +166,31 @@ const runPostUpdate = async (
   selectRunner?: SelectRunner,
 ) => (await import('./commands/update')).updatePost(
   await contextFor(command, io, resolveDataDir),
-  id,
+  reference,
   options,
   promptRunner,
   selectRunner,
 )
 
 const runPostRemove = async (
-  id: string,
+  reference: PostReference,
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/write')).removePost(
   await contextFor(command, io, resolveDataDir),
-  id,
+  reference,
 )
 
 const mediaTypeOption = () => new Option(
   '--media-type <type>',
   'content media type',
 ).choices(['text/markdown', 'text/html'])
+
+const postIdOption = () => new Option(
+  '--id <id>',
+  'select by stable post id',
+)
 
 export const registerAdminCommands = <
   Args extends unknown[],
@@ -238,21 +245,28 @@ export const registerAdminCommands = <
   post
     .command('get')
     .description('print one post and its content')
-    .argument('<post>', 'stable post id or route path')
-    .action((selector, _options, command) =>
-      runPostGet(selector, command, io, resolveDataDir))
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .action((routePath, options, command) =>
+      runPostGet(
+        postReferenceFromCli(routePath, options.id),
+        command,
+        io,
+        resolveDataDir,
+      ))
 
   post
     .command('edit')
     .description('edit post content with a text editor')
-    .argument('<post>', 'stable post id or route path')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
     .option('--editor <command>', 'editor command')
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print the diff without a pager')
     .addOption(mediaTypeOption())
-    .action((selector, options, command) =>
+    .action((routePath, options, command) =>
       runPostEdit(
-        selector,
+        postReferenceFromCli(routePath, options.id),
         options,
         command,
         io,
@@ -287,7 +301,8 @@ export const registerAdminCommands = <
   post
     .command('update')
     .description('update post metadata or content without moving content.path')
-    .argument('<post>', 'stable post id or route path')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
     .option('-i, --interactive', 'select and edit post metadata')
     .option('--title <title>', 'new post title')
     .option('--summary <summary>', 'new post summary')
@@ -296,9 +311,9 @@ export const registerAdminCommands = <
     .option('--route-path <path>', 'new public route path')
     .option('--content-file <file>', 'UTF-8 source file to read')
     .addOption(mediaTypeOption())
-    .action((selector, options, command) =>
+    .action((routePath, options, command) =>
       runPostUpdate(
-        selector,
+        postReferenceFromCli(routePath, options.id),
         options,
         command,
         io,
@@ -310,9 +325,15 @@ export const registerAdminCommands = <
   post
     .command('remove')
     .description('remove a post from the manifest and retain its content file')
-    .argument('<post>', 'stable post id or route path')
-    .action((selector, _options, command) =>
-      runPostRemove(selector, command, io, resolveDataDir))
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .action((routePath, options, command) =>
+      runPostRemove(
+        postReferenceFromCli(routePath, options.id),
+        command,
+        io,
+        resolveDataDir,
+      ))
 
   return adminCli
 }

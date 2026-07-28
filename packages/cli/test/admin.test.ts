@@ -87,7 +87,7 @@ describe('flat admin commands', () => {
       manifestRevision: expect.stringMatching(/^sha256:/),
       posts: [{ id: 'post-id' }],
     })
-    await expect(run('post', 'get', 'post-id')).resolves.toMatchObject({
+    await expect(run('post', 'get', 'post')).resolves.toMatchObject({
       post: { id: 'post-id' },
       content: { text: '# Post\n' },
     })
@@ -122,7 +122,8 @@ describe('flat admin commands', () => {
     ])
 
     expect(output).toMatch(/^Posts: 1\nManifest revision: sha256:/)
-    expect(output).toContain('ID: post-id\n  Route: post')
+    expect(output).toContain('Route: post')
+    expect(output).not.toContain('ID:')
     expect(output).not.toMatch(/^\s*\{/)
   })
 

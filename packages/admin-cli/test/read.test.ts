@@ -105,7 +105,9 @@ describe('admin CLI read commands', () => {
   })
 
   it('gets a post by its complete stable id', async () => {
-    await expect(runJson('post', 'get', 'notes/hello.md')).resolves.toMatchObject({
+    await expect(runJson(
+      'post', 'get', '--id', 'notes/hello.md',
+    )).resolves.toMatchObject({
       post: { id: 'notes/hello.md' },
       manifestRevision: expect.stringMatching(/^sha256:/),
       content: {
@@ -125,7 +127,7 @@ describe('admin CLI read commands', () => {
     })
   })
 
-  it('rejects a selector shared by another post id and route path', async () => {
+  it('keeps route and id references in separate namespaces', async () => {
     const manifestPath = path.join(tempDir, '@albaz/index.json')
     const manifest = JSON.parse(
       await fs.readFile(manifestPath, 'utf8'),
@@ -146,24 +148,34 @@ describe('admin CLI read commands', () => {
     await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
     await fs.writeFile(path.join(tempDir, 'content/other.md'), '# Other\n')
 
-    await expect(runJson('post', 'get', 'hello')).rejects.toMatchObject({
-      code: 'post_selector_ambiguous',
-      selector: 'hello',
-      matches: [
-        { id: 'hello', routePath: 'other' },
-        { id: 'notes/hello.md', routePath: 'hello' },
-      ],
+    await expect(runJson('post', 'get', 'hello')).resolves.toMatchObject({
+      post: { id: 'notes/hello.md', route: { path: 'hello' } },
+    })
+    await expect(runJson(
+      'post', 'get', '--id', 'hello',
+    )).resolves.toMatchObject({
+      post: { id: 'hello', route: { path: 'other' } },
+    })
+  })
+
+  it('does not fall back from a route path to a bare id', async () => {
+    await expect(runJson(
+      'post', 'get', 'notes/hello.md',
+    )).rejects.toMatchObject({
+      code: 'post_not_found',
     })
   })
 
   it('uses human-readable output by default', async () => {
-    await expect(runHuman('post')).resolves.toContain(
-      'ID: notes/hello.md\n  Route: hello',
-    )
+    const listed = await runHuman('post')
+    expect(listed).toContain('Route: hello')
+    expect(listed).not.toContain('ID:')
     await expect(runHuman('blog')).resolves.toMatch(
       /^Blog: CLI Test\nPosts: 1\nLast updated: .+\nManifest revision: sha256:/,
     )
-    await expect(runHuman('post', 'get', 'notes/hello.md')).resolves.toMatch(
+    const shown = await runHuman('post', 'get', 'hello')
+    expect(shown).not.toContain('ID:')
+    expect(shown).toMatch(
       /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
     )
   })

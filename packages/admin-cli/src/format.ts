@@ -65,7 +65,6 @@ const postSummary = (
   const colors = colorsFor(options)
   return [
     `${colors.cyan('-')} ${colors.bold(oneLine(post.title) || '(untitled)')}`,
-    `  ${field(colors, 'ID', colors.cyan(post.id))}`,
     `  ${field(colors, 'Route', colors.blue(post.route.path))}`,
     `  ${field(
       colors,
@@ -133,7 +132,6 @@ export const formatPost = (
   const colors = colorsFor(options)
   return [
     colors.bold(oneLine(post.title) || '(untitled)'),
-    field(colors, 'ID', colors.cyan(post.id)),
     field(colors, 'Route', colors.blue(post.route.path)),
     field(colors, 'Content path', post.content.path),
     field(colors, 'Media type', post.content.mediaType),
@@ -253,9 +251,10 @@ export const formatMutation = (
 }
 
 export const formatCreatedPost = (
+  routePath: string,
   result: MutationResult & { id: string },
   options?: HumanFormatOptions,
-): string => formatMutation(`Post created: ${result.id}`, result, options)
+): string => formatMutation(`Post created: ${routePath}`, result, options)
 
 export const formatUpdateCancelled = (
   selector: string,

@@ -49,6 +49,8 @@ describe('human-readable admin output', () => {
     })
 
     expect(output).toContain('Updated: Jul 23, 2026, 12:00:00 AM UTC')
+    expect(output).toContain('Route: hello')
+    expect(output).not.toContain('ID:')
     expect(output).not.toContain(NOW)
   })
 

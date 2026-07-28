@@ -39,27 +39,6 @@ export class PostEditError extends AdminCliError {
   }
 }
 
-export class AmbiguousPostSelectorError extends AdminCliError {
-  override name = 'AmbiguousPostSelectorError'
-  readonly selector: string
-  readonly matches: readonly {
-    id: string
-    routePath: string
-  }[]
-
-  constructor(
-    selector: string,
-    matches: readonly { id: string, routePath: string }[],
-  ) {
-    super(
-      'post_selector_ambiguous',
-      `Post selector matches different IDs and route paths: ${selector}`,
-    )
-    this.selector = selector
-    this.matches = matches
-  }
-}
-
 export interface ErrorDocument {
   error: {
     name: string

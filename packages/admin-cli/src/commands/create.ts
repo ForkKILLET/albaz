@@ -264,7 +264,10 @@ export const createPost = async (
       }
       throw cause
     }
-    context.write(result, formatCreatedPost(result, { color: context.color }))
+    context.write(
+      result,
+      formatCreatedPost(resolved.routePath, result, { color: context.color }),
+    )
   }
   finally {
     if (editDir && ! preserveEditedFile) {

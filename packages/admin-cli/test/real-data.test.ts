@@ -54,7 +54,9 @@ describe.skipIf(realDataDir === null)('admin CLI with external blog data', () =>
     const posts = listed.posts as { id: string }[]
     expect(posts).not.toHaveLength(0)
     for (const post of posts) {
-      await expect(run('post', 'get', post.id)).resolves.toMatchObject({
+      await expect(run(
+        'post', 'get', '--id', post.id,
+      )).resolves.toMatchObject({
         post: { id: post.id },
         content: { text: expect.stringMatching(/\S/) },
       })

@@ -124,7 +124,7 @@ describe('interactive post update', () => {
       'albaz-admin',
       '--data-dir', tempDir,
       '--json',
-      'post', 'get', 'stable-id',
+      'post', 'get', '--id', 'stable-id',
     ])
     expect(JSON.parse(output.join(''))).toMatchObject({
       post: {
@@ -160,7 +160,10 @@ describe('interactive post update', () => {
 
     expect(result).toEqual({
       cancelled: true,
-      selector: 'notes/original.md',
+      reference: {
+        kind: 'route',
+        value: 'notes/original.md',
+      },
     })
     await expect(fs.readFile(
       path.join(tempDir, '@albaz/index.json'),
@@ -204,7 +207,7 @@ describe('interactive post update', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'post', 'update', 'stable-id',
+      'post', 'update', '--id', 'stable-id',
       '--interactive',
       '--title', 'Planned title',
     ])).rejects.toMatchObject({

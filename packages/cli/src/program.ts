@@ -99,7 +99,7 @@ const completePostArgument = (
   words: readonly string[],
   cursorIndex: number,
 ): ArgumentCompletionProvider => async ({ argument }) => {
-  if (argument.name() !== 'post') return []
+  if (argument.name() !== 'route-path') return []
 
   try {
     const { createProjectConfigLoader } = await import('./config/loader')

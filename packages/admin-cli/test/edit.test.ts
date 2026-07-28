@@ -131,7 +131,8 @@ describe('admin CLI post edit', () => {
 
     const result = await run(async (_editor, filename) => {
       editedFile = filename
-    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined,
+    'post', 'edit', '--id', 'existing-id', '--editor', 'fake-editor')
 
     expect(result.changes).toEqual([])
     expect(result.diff).toBe('')
@@ -150,7 +151,7 @@ describe('admin CLI post edit', () => {
         path.join(tempDir, 'content/existing.md'),
         '# External change\n',
       )
-    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined, 'post', 'edit', 'existing', '--editor', 'fake-editor')
 
     await expect(promise).rejects.toMatchObject({
       name: PostEditError.name,
@@ -171,7 +172,7 @@ describe('admin CLI post edit', () => {
       preservedEditDirs.push(path.dirname(filename))
       await fs.writeFile(filename, '# Recoverable edit\n')
       throw new Error('editor crashed')
-    }, undefined, 'post', 'edit', 'existing-id', '--editor', 'fake-editor')
+    }, undefined, 'post', 'edit', 'existing', '--editor', 'fake-editor')
 
     await expect(promise).rejects.toMatchObject({
       name: PostEditError.name,
@@ -206,10 +207,10 @@ describe('admin CLI post edit', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'post', 'edit', 'existing-id',
+      'post', 'edit', 'existing',
     ])
 
-    expect(output.join('')).toContain('Post updated: existing-id')
+    expect(output.join('')).toContain('Post updated: existing')
     expect(output.join('')).not.toContain('+# Paged edit')
     expect(paged).toEqual({
       pager: 'configured-pager',
@@ -230,7 +231,7 @@ describe('admin CLI post edit', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'post', 'edit', 'existing-id',
+      'post', 'edit', 'existing',
       '--editor', 'fake-editor',
       '--pager', 'custom-pager --flag',
     ])
@@ -256,7 +257,7 @@ describe('admin CLI post edit', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'post', 'edit', 'existing-id',
+      'post', 'edit', 'existing',
       '--editor', 'fake-editor',
       '--no-pager',
     ])

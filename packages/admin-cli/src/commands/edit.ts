@@ -15,6 +15,8 @@ import { PostEditError } from '../errors'
 import { formatMutation } from '../format'
 import type { PagerRunner } from '../pager'
 import { resolvePager, runPager } from '../pager'
+import type { PostReference } from '../reference'
+import { formatPostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
 type MediaType = 'text/markdown' | 'text/html'
@@ -90,14 +92,15 @@ const messageOf = (cause: unknown): string =>
 
 export const editPost = async (
   context: CommandContext,
-  selector: string,
+  reference: PostReference,
   options: EditPostOptions,
   editorRunner: EditorRunner = runEditor,
   pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const workflow = createAdminCliWorkflow(admin)
-  const session = await workflow.beginPostEdit(selector)
+  const session = await workflow.beginPostEdit(reference)
+  const referenceText = formatPostReference(reference)
   const userConfig = await loadUserConfig()
   const editor = resolveEditor(options.editor, userConfig.editor)
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-edit-'))
@@ -150,7 +153,7 @@ export const editPost = async (
       }
       context.write(
         result,
-        formatMutation(`Post unchanged: ${selector}`, result, {
+        formatMutation(`Post unchanged: ${referenceText}`, result, {
           color: context.color,
         }),
       )
@@ -194,7 +197,7 @@ export const editPost = async (
     const output = { ...result, diff }
     context.write(
       output,
-      formatMutation(`Post updated: ${selector}`, result, {
+      formatMutation(`Post updated: ${referenceText}`, result, {
         color: context.color,
       }),
     )

@@ -12,8 +12,9 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 albaz --data-dir ./data validate
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
-albaz --data-dir ./data post get <id-or-route-path>
-albaz --data-dir ./data post edit <id-or-route-path>
+albaz --data-dir ./data post get <route-path>
+albaz --data-dir ./data post edit <route-path>
+albaz --data-dir ./data post get --id <stable-id>
 ```
 
 不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
@@ -24,7 +25,7 @@ albaz --data-dir ./data post edit <id-or-route-path>
 
 ```sh
 albaz --data-dir ./data --json blog
-albaz --data-dir ./data --json post get <id-or-route-path>
+albaz --data-dir ./data --json post get <route-path>
 ```
 
 JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串。
@@ -49,19 +50,21 @@ albaz -d ./data post create
 albaz -d ./data post create -i --title Draft --route-path notes/draft
 
 # 交互编辑
-albaz -d ./data post edit <id-or-route-path>
+albaz -d ./data post edit <route-path>
 
 # 不带 update 选项时，用上下键选择要编辑的 metadata
-albaz -d ./data post update <id-or-route-path>
+albaz -d ./data post update <route-path>
 
 # 非交互式完整替换
-albaz -d ./data post update <id-or-route-path> \
+albaz -d ./data post update <route-path> \
   --content-file ./revised.md
 
-albaz -d ./data post remove <id-or-route-path>
+albaz -d ./data post remove <route-path>
 ```
 
-`post get/edit/update/remove` 的 selector 可以是稳定 `id`，也可以是当前 `route.path`。route 改名后应使用新 route，稳定 id 始终可用。如果同一字符串分别命中一篇文章的 id 和另一篇文章的 route，CLI 会返回 `post_selector_ambiguous`，要求改用不歧义的稳定 id。
+`post get/edit/update/remove` 的位置参数只表示当前 `route.path`。需要按稳定身份调用时使用显式的 `--id <id>`，例如 `albaz post edit --id 857d62aa-…`；位置参数与 `--id` 不能同时提供，也不会把未命中的 route 当成裸 ID 再尝试。route 改名后位置参数应使用新 route，稳定 ID 不受影响。
+
+文章 ID 由 `post create` 自动生成 UUID，属于不可变的内部身份。默认的人类可读列表、详情和创建结果不显示 ID；`--json` 结果保留完整 ID，供脚本、缓存和高级排障使用。CLI 不提供自定义或修改 ID 的入口。
 
 不带任何 create 选项的 `post create` 默认进入交互模式。显式增加 `--interactive` 后也只询问命令行中缺少的字段；如果仍未提供 `--content-file`，CLI 会打开一份空白临时正文。已有的命令行选项会直接作为答案，因此可以组合使用，例如 `post create -i --title Draft --route-path notes/draft`。
 
@@ -71,7 +74,7 @@ albaz -d ./data post remove <id-or-route-path>
 
 `post edit` 在打开编辑器前记录 manifest/content revision，并将正文写入权限为 `0600` 的系统临时副本。编辑器正常退出后，无变化则不写入；有变化则通过 admin-core 原子提交、自动更新 `updatedAt`，并显示 unified diff。TTY 默认使用 pager；输出被重定向时直接打印。`--pager <command>` 指定并强制使用 pager，`--no-pager` 禁用 pager。`--json` 不启动 pager，diff 位于结果的 `diff` 字段。`--media-type` 可以同时显式修改 MIME 类型，默认保持原值。
 
-不带任何 update 选项的 `post update <post>` 默认进入 metadata 菜单：上下键移动、回车选择 Title、Summary、Tags、Route path 或 Media type，字段编辑完成后返回菜单，可以继续修改并最终选择 Save changes 或 Cancel。字段 key 统一带冒号，未聚焦时弱化显示；菜单中的当前草稿值则让标题、route 与 tags 沿用 `post get` 的值高亮。`--interactive` 可与预填的 update 选项组合；`--content-file` 仍是非交互式正文输入，不进入 metadata 菜单。默认菜单需要 TTY，供测试或其他宿主使用的 `selectRunner` 可以替换它。
+不带任何 update 选项的 `post update <route-path>` 默认进入 metadata 菜单：上下键移动、回车选择 Title、Summary、Tags、Route path 或 Media type，字段编辑完成后返回菜单，可以继续修改并最终选择 Save changes 或 Cancel。字段 key 统一带冒号，未聚焦时弱化显示；菜单中的当前草稿值则让标题、route 与 tags 沿用 `post get` 的值高亮。`--interactive` 可与预填的 update 选项组合；`--content-file` 仍是非交互式正文输入，不进入 metadata 菜单。默认菜单需要 TTY，供测试或其他宿主使用的 `selectRunner` 可以替换它。
 
 如果编辑期间数据发生变化、编辑器失败或保存失败，真实正文不会被静默覆盖，CLI 会保留临时副本并在错误的 `editedFile` 字段中给出恢复路径。成功或无变化时会自动清理临时目录。
 

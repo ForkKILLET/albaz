@@ -12,6 +12,8 @@ import {
 } from '../format'
 import type { PromptRequest, PromptRunner } from '../prompt'
 import { runPrompt } from '../prompt'
+import type { PostReference } from '../reference'
+import { formatPostReference } from '../reference'
 import type { SelectChoice, SelectRunner } from '../select'
 import { runSelect } from '../select'
 import { relativePathIssue } from '../validation'
@@ -237,7 +239,7 @@ const editMetadata = async (
 
 export const updatePost = async (
   context: CommandContext,
-  selector: string,
+  reference: PostReference,
   options: UpdatePostOptions,
   promptRunner: PromptRunner = runPrompt,
   selectRunner: SelectRunner = runSelect,
@@ -249,11 +251,12 @@ export const updatePost = async (
   })
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const workflow = createAdminCliWorkflow(admin)
+  const referenceText = formatPostReference(reference)
   let patch: UpdatePostIntent['patch'] = {}
   let interactiveSnapshot: PostSnapshot | undefined
 
   if (interactive) {
-    const current = await workflow.getPost(selector)
+    const current = await workflow.getPost(reference)
     interactiveSnapshot = current
     const metadataPatch = await editMetadata(
       context,
@@ -264,8 +267,8 @@ export const updatePost = async (
     )
     if (metadataPatch === null) {
       context.write(
-        { cancelled: true, selector },
-        formatUpdateCancelled(selector, { color: context.color }),
+        { cancelled: true, reference },
+        formatUpdateCancelled(referenceText, { color: context.color }),
       )
       return
     }
@@ -297,7 +300,7 @@ export const updatePost = async (
       }
       context.write(
         result,
-        formatMutation(`Post unchanged: ${selector}`, result, {
+        formatMutation(`Post unchanged: ${referenceText}`, result, {
           color: context.color,
         }),
       )
@@ -312,12 +315,12 @@ export const updatePost = async (
   const result = interactiveSnapshot
     ? await workflow.commitPostUpdate(interactiveSnapshot, patch)
     : await workflow.updatePost({
-        selector,
+        reference,
         patch,
       })
   context.write(
     result,
-    formatMutation(`Post updated: ${selector}`, result, {
+    formatMutation(`Post updated: ${referenceText}`, result, {
       color: context.color,
     }),
   )

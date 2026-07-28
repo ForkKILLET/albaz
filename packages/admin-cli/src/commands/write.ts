@@ -5,6 +5,8 @@ import {
   formatMutation,
   formatRemovedPost,
 } from '../format'
+import type { PostReference } from '../reference'
+import { formatPostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
 export const setBlogTitle = async (
@@ -23,12 +25,14 @@ export const setBlogTitle = async (
 
 export const removePost = async (
   context: CommandContext,
-  selector: string,
+  reference: PostReference,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const result = await createAdminCliWorkflow(admin).removePost(selector)
+  const result = await createAdminCliWorkflow(admin).removePost(reference)
   context.write(
     result,
-    formatRemovedPost(selector, result, { color: context.color }),
+    formatRemovedPost(formatPostReference(reference), result, {
+      color: context.color,
+    }),
   )
 }

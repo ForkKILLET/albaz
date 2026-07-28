@@ -9,6 +9,7 @@ import {
   formatValidation,
 } from '../format'
 import type { BlogOverview } from '../format'
+import type { PostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
 export const validateBlog = async (context: CommandContext): Promise<void> => {
@@ -64,9 +65,9 @@ export const listPosts = async (context: CommandContext): Promise<void> => {
 
 export const getPost = async (
   context: CommandContext,
-  selector: string,
+  reference: PostReference,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const post = await createAdminCliWorkflow(admin).getPost(selector)
+  const post = await createAdminCliWorkflow(admin).getPost(reference)
   context.write(post, formatPost(post, { color: context.color }))
 }

@@ -183,7 +183,7 @@ describe('admin CLI write commands', () => {
   it('loads the current content revision and text for a media type update', async () => {
     const result = await run(
       'post',
-      'update', 'existing-id',
+      'update', '--id', 'existing-id',
       '--media-type', 'text/html',
     )
 
@@ -193,7 +193,9 @@ describe('admin CLI write commands', () => {
     })
     await expect(fs.readFile(path.join(tempDir, 'content/existing.md'), 'utf8'))
       .resolves.toBe('# Existing\n')
-    await expect(run('post', 'get', 'existing-id')).resolves.toMatchObject({
+    await expect(run(
+      'post', 'get', '--id', 'existing-id',
+    )).resolves.toMatchObject({
       post: {
         content: { mediaType: 'text/html' },
       },
@@ -208,7 +210,7 @@ describe('admin CLI write commands', () => {
       'node',
       'albaz-admin',
       '--data-dir', tempDir,
-      'post', 'update', 'existing-id',
+      'post', 'update', 'existing',
     ])).rejects.toMatchObject({
       name: AdminCliError.name,
       code: 'interactive_tty_required',
