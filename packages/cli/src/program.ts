@@ -1,4 +1,5 @@
-import { Argument, Command, Option } from 'commander'
+import { Argument, Command, Option } from '@commander-js/extra-typings'
+import type { OptionValues } from '@commander-js/extra-typings'
 import {
   listPostSelectorCompletions,
   registerAdminCommands,
@@ -13,54 +14,62 @@ import {
   formatCompletionCandidates,
   generateCompletionScript,
 } from './completion'
-import type {
-  ArgumentCompletionProvider,
-  CompletionShell,
-} from './completion'
+import type { ArgumentCompletionProvider } from './completion'
 
-interface GlobalOptions {
+type GlobalOptions = {
   config?: string
   dataDir?: string
 }
 
-const globalOptionsFor = (command: Command): GlobalOptions =>
-  command.optsWithGlobals() as GlobalOptions
+interface GlobalOptionReader {
+  optsWithGlobals(): GlobalOptions
+}
 
-const projectOptionsFor = (command: Command) => {
+interface UnknownOptionReader {
+  optsWithGlobals(): OptionValues
+}
+
+const globalOptionsFor = (command: GlobalOptionReader) =>
+  command.optsWithGlobals()
+
+const projectOptionsFor = (command: GlobalOptionReader) => {
   const { config } = globalOptionsFor(command)
   return { configFile: config }
 }
 
-const runBuild = async (command: Command) =>
+const runBuild = async (command: GlobalOptionReader) =>
   (await import('./commands/build')).build(projectOptionsFor(command))
 
 const runDev = async (
   options: DevOptions,
-  command: Command,
+  command: GlobalOptionReader,
 ) => (await import('./commands/dev')).dev({
   ...options,
   ...projectOptionsFor(command),
   dataDir: globalOptionsFor(command).dataDir,
 })
 
-const runExport = async (command: Command) =>
+const runExport = async (command: GlobalOptionReader) =>
   (await import('./commands/export')).exportSite(projectOptionsFor(command))
 
 const runPreview = async (
   options: PreviewOptions,
-  command: Command,
+  command: GlobalOptionReader,
 ) => (await import('./commands/preview')).preview({
   ...options,
   ...projectOptionsFor(command),
   dataDir: globalOptionsFor(command).dataDir,
 })
 
-const resolveProjectDataDir = async (command: Command) => {
+const resolveProjectDataDir = async (command: UnknownOptionReader) => {
   const { createProjectConfigLoader } = await import('./config/loader')
-  const config = await createProjectConfigLoader(
-    projectOptionsFor(command),
+  const { config } = command.optsWithGlobals()
+  const projectConfig = await createProjectConfigLoader(
+    {
+      configFile: typeof config === 'string' ? config : undefined,
+    },
   ).load()
-  return config.data.localDir
+  return projectConfig.data.localDir
 }
 
 const completionOptionValue = (
@@ -168,7 +177,7 @@ export const createCli = ({
   cli
     .command('build')
     .description('build production assets')
-    .action((_options, command: Command) => runBuild(command))
+    .action((_options, command) => runBuild(command))
 
   cli
     .command('preview')
@@ -182,9 +191,9 @@ export const createCli = ({
   cli
     .command('export')
     .description('export static site from prebuilt dist')
-    .action((_options, command: Command) => runExport(command))
+    .action((_options, command) => runExport(command))
 
-  registerAdminCommands(cli, {
+  const adminCli = registerAdminCommands(cli, {
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
   })
@@ -195,18 +204,18 @@ export const createCli = ({
     .addArgument(
       new Argument('<shell>', 'shell type').choices(['bash', 'zsh']),
     )
-    .action((shell: CompletionShell) => {
+    .action((shell) => {
       writeOutput(generateCompletionScript(shell))
     })
 
-  cli
+  adminCli
     .command('__complete', { hidden: true })
     .argument('<cursor-index>')
     .argument('[words...]')
-    .action(async (cursorIndex: string, words: string[] = []) => {
+    .action(async (cursorIndex, words = []) => {
       const index = Number.parseInt(cursorIndex, 10)
       if (! Number.isSafeInteger(index) || index < 0) return
-      const candidates = await completionCandidates(cli, index, words, {
+      const candidates = await completionCandidates(adminCli, index, words, {
         completeArgument: completePostArgument(words, index),
       })
       if (candidates.length) {
@@ -214,5 +223,5 @@ export const createCli = ({
       }
     })
 
-  return cli
+  return adminCli
 }

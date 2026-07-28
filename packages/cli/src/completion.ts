@@ -1,4 +1,8 @@
-import type { Argument, Command, Option } from 'commander'
+import type {
+  Argument,
+  CommandUnknownOpts,
+  Option,
+} from '@commander-js/extra-typings'
 
 export type CompletionShell = 'bash' | 'zsh'
 
@@ -71,10 +75,10 @@ export const generateCompletionScript = (
   shell: CompletionShell,
 ): string => shell === 'bash' ? BASH_COMPLETION : ZSH_COMPLETION
 
-const commandOptions = (command: Command): Option[] => {
+const commandOptions = (command: CommandUnknownOpts): Option[] => {
   const options: Option[] = []
   for (
-    let current: Command | null = command;
+    let current: CommandUnknownOpts | null = command;
     current;
     current = current.parent
   ) {
@@ -84,7 +88,7 @@ const commandOptions = (command: Command): Option[] => {
 }
 
 const findOption = (
-  command: Command,
+  command: CommandUnknownOpts,
   token: string,
 ): Option | undefined => {
   const flag = token.includes('=') ? token.slice(0, token.indexOf('=')) : token
@@ -93,13 +97,13 @@ const findOption = (
 }
 
 interface CompletionState {
-  command: Command
+  command: CommandUnknownOpts
   positionalCount: number
   valueOption?: Option
 }
 
 const completionState = (
-  program: Command,
+  program: CommandUnknownOpts,
   words: readonly string[],
 ): CompletionState => {
   let command = program
@@ -158,7 +162,7 @@ export interface CompletionCandidate {
 
 export interface ArgumentCompletionContext {
   argument: Argument
-  command: Command
+  command: CommandUnknownOpts
   current: string
 }
 
@@ -178,7 +182,7 @@ const unique = (
   ...new Map(candidates.map(candidate => [candidate.value, candidate])).values(),
 ]
 
-const visibleOptions = (command: Command): Option[] => {
+const visibleOptions = (command: CommandUnknownOpts): Option[] => {
   const help = command.createHelp()
   return [
     ...help.visibleOptions(command),
@@ -187,7 +191,7 @@ const visibleOptions = (command: Command): Option[] => {
 }
 
 export const completionCandidates = async (
-  program: Command,
+  program: CommandUnknownOpts,
   cursorIndex: number,
   words: readonly string[],
   { completeArgument }: CompletionCandidateOptions = {},

@@ -40,6 +40,7 @@
   "dependencies": {
     "@albaz/admin-core": "workspace:^",
     "@albaz/schema": "workspace:^",
+    "@commander-js/extra-typings": "^14.0.0",
     "commander": "^14.0.2",
     "diff": "^8.0.2",
     "js-yaml": "^4.1.0",

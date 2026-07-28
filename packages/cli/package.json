@@ -30,12 +30,13 @@
     "@types/node": "^20.19.0",
     "@types/serve-static": "^2.2.0",
     "typescript": "^6.0.3",
-    "vite": "^7.2.2",
-    "unplugin-dts": "^1.0.3"
+    "unplugin-dts": "^1.0.3",
+    "vite": "^7.2.2"
   },
   "dependencies": {
     "@albaz/admin-cli": "workspace:^",
     "@albaz/schema": "workspace:^",
+    "@commander-js/extra-typings": "^14.0.0",
     "ansi-regex": "^6.2.2",
     "commander": "^14.0.2",
     "connect": "^3.7.0",

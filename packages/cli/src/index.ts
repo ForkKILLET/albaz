@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { CommanderError } from 'commander'
+import { CommanderError } from '@commander-js/extra-typings'
 
 import { CliError } from './errors'
 import { createCli } from './program'
@@ -22,7 +22,7 @@ catch (error) {
       isAdminError,
     } = await import('@albaz/admin-cli/errors')
     if (isAdminError(error)) {
-      const { json } = cli.opts<{ json?: boolean }>()
+      const { json } = cli.opts()
       console.error(json
         ? JSON.stringify(errorDocument(error), null, 2)
         : formatAdminError(error))

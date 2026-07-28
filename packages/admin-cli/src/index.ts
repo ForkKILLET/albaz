@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { CommanderError } from 'commander'
+import { CommanderError } from '@commander-js/extra-typings'
 
 import { nodeIo } from './context'
 import { errorDocument, exitCodeFor, formatAdminError } from './errors'
@@ -13,7 +13,7 @@ try {
 }
 catch (error) {
   if (! (error instanceof CommanderError)) {
-    const { json } = cli.opts<{ json?: boolean }>()
+    const { json } = cli.opts()
     nodeIo.writeError(json
       ? `${JSON.stringify(errorDocument(error), null, 2)}\n`
       : `${formatAdminError(error, { color: nodeIo.color })}\n`)

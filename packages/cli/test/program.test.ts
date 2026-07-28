@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import { createCli } from '../src/program'
 
@@ -9,6 +9,14 @@ const getCommand = (name: string) => {
 }
 
 describe('CLI defaults', () => {
+  it('infers root option types from Commander declarations', () => {
+    const options = createCli().opts()
+
+    expectTypeOf(options.config).toEqualTypeOf<string | undefined>()
+    expectTypeOf(options.dataDir).toEqualTypeOf<string | undefined>()
+    expectTypeOf(options.json).toEqualTypeOf<true | undefined>()
+  })
+
   it('defines project-wide options once on the root command', () => {
     const cli = createCli()
 
@@ -26,9 +34,9 @@ describe('CLI defaults', () => {
     if (! dev) throw new Error('Missing dev command')
     let dataDir: unknown
     let config: unknown
-    dev.action((_options, command) => {
-      dataDir = command.optsWithGlobals().dataDir
-      config = command.optsWithGlobals().config
+    dev.action(function() {
+      dataDir = this.optsWithGlobals().dataDir
+      config = this.optsWithGlobals().config
     })
 
     await cli.parseAsync([

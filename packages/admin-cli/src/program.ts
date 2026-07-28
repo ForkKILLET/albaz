@@ -1,4 +1,8 @@
-import { Command, Option } from 'commander'
+import { Command, Option } from '@commander-js/extra-typings'
+import type {
+  InferOptions,
+  OptionValues,
+} from '@commander-js/extra-typings'
 
 import { version } from '../package.json'
 import type { AdminCliIo, CommandContext } from './context'
@@ -19,11 +23,22 @@ export type {
   SelectRunner,
 } from './select'
 
+interface AdminOptionReader {
+  optsWithGlobals(): {
+    dataDir?: string
+    json?: boolean
+  }
+}
+
+interface UnknownOptionReader {
+  optsWithGlobals(): OptionValues
+}
+
 export type DataDirResolver = (
-  command: Command,
+  command: UnknownOptionReader,
 ) => string | undefined | Promise<string | undefined>
 
-export interface CreateAdminCliOptions {
+export interface RegisterAdminCommandsOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
   editorRunner?: EditorRunner
@@ -32,17 +47,24 @@ export interface CreateAdminCliOptions {
   selectRunner?: SelectRunner
 }
 
-export type RegisterAdminCommandsOptions = CreateAdminCliOptions
+export type CreateAdminCliOptions = RegisterAdminCommandsOptions
+
+export type RegisteredAdminCommand<
+  Args extends unknown[],
+  Opts extends OptionValues,
+  GlobalOpts extends OptionValues,
+> = Command<
+  Args,
+  InferOptions<Opts, '-j, --json', undefined, undefined, false>,
+  GlobalOpts
+>
 
 const contextFor = async (
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ): Promise<CommandContext> => {
-  const { dataDir, json } = command.optsWithGlobals() as {
-    dataDir?: string
-    json?: boolean
-  }
+  const { dataDir, json } = command.optsWithGlobals()
   return {
     dataDir: dataDir ?? await resolveDataDir?.(command) ?? '.',
     json: json ?? false,
@@ -59,7 +81,7 @@ const contextFor = async (
 }
 
 const runValidate = async (
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).validateBlog(
@@ -67,7 +89,7 @@ const runValidate = async (
 )
 
 const runBlogOverview = async (
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).showBlogOverview(
@@ -75,7 +97,7 @@ const runBlogOverview = async (
 )
 
 const runPostList = async (
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).listPosts(
@@ -84,7 +106,7 @@ const runPostList = async (
 
 const runPostGet = async (
   id: string,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).getPost(
@@ -95,7 +117,7 @@ const runPostGet = async (
 const runPostEdit = async (
   id: string,
   options: EditPostOptions,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
   editorRunner?: EditorRunner,
@@ -110,7 +132,7 @@ const runPostEdit = async (
 
 const runSetBlogTitle = async (
   title: string,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/write')).setBlogTitle(
@@ -120,7 +142,7 @@ const runSetBlogTitle = async (
 
 const runPostCreate = async (
   options: CreatePostOptions,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
   promptRunner?: PromptRunner,
@@ -135,7 +157,7 @@ const runPostCreate = async (
 const runPostUpdate = async (
   id: string,
   options: UpdatePostOptions,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
   promptRunner?: PromptRunner,
@@ -150,7 +172,7 @@ const runPostUpdate = async (
 
 const runPostRemove = async (
   id: string,
-  command: Command,
+  command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/write')).removePost(
@@ -163,8 +185,14 @@ const mediaTypeOption = () => new Option(
   'content media type',
 ).choices(['text/markdown', 'text/html'])
 
-export const registerAdminCommands = <T extends Command>(
-  cli: T,
+export const registerAdminCommands = <
+  Args extends unknown[],
+  Opts extends OptionValues & {
+    json?: never
+  },
+  GlobalOpts extends OptionValues,
+>(
+  cli: Command<Args, Opts, GlobalOpts>,
   {
     io = nodeIo,
     resolveDataDir,
@@ -173,19 +201,21 @@ export const registerAdminCommands = <T extends Command>(
     promptRunner,
     selectRunner,
   }: RegisterAdminCommandsOptions = {},
-): T => {
-  cli.addOption(new Option('-j, --json', 'output machine-readable JSON'))
+): RegisteredAdminCommand<Args, Opts, GlobalOpts> => {
+  const adminCli = cli.addOption(
+    new Option('-j, --json', 'output machine-readable JSON'),
+  )
 
-  cli
+  adminCli
     .command('validate')
     .description('validate the manifest and referenced content')
-    .action((_options, command: Command) =>
+    .action((_options, command) =>
       runValidate(command, io, resolveDataDir))
 
-  const blog = cli
+  const blog = adminCli
     .command('blog')
     .description('inspect and mutate blog metadata')
-    .action((_options, command: Command) =>
+    .action((_options, command) =>
       runBlogOverview(command, io, resolveDataDir))
 
   const blogSet = blog
@@ -196,20 +226,20 @@ export const registerAdminCommands = <T extends Command>(
     .command('title')
     .description('change the blog title')
     .argument('<title>', 'new blog title')
-    .action((title: string, _options, command: Command) =>
+    .action((title, _options, command) =>
       runSetBlogTitle(title, command, io, resolveDataDir))
 
-  const post = cli
+  const post = adminCli
     .command('post')
     .description('inspect and mutate posts')
-    .action((_options, command: Command) =>
+    .action((_options, command) =>
       runPostList(command, io, resolveDataDir))
 
   post
     .command('get')
     .description('print one post and its content')
     .argument('<post>', 'stable post id or route path')
-    .action((selector: string, _options, command: Command) =>
+    .action((selector, _options, command) =>
       runPostGet(selector, command, io, resolveDataDir))
 
   post
@@ -220,7 +250,7 @@ export const registerAdminCommands = <T extends Command>(
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print the diff without a pager')
     .addOption(mediaTypeOption())
-    .action((selector: string, options: EditPostOptions, command: Command) =>
+    .action((selector, options, command) =>
       runPostEdit(
         selector,
         options,
@@ -244,7 +274,7 @@ export const registerAdminCommands = <T extends Command>(
     .addOption(mediaTypeOption())
     .option('--created-at <datetime>', 'creation time as an ISO datetime')
     .option('--editor <command>', 'editor command for interactive content')
-    .action((options: CreatePostOptions, command: Command) =>
+    .action((options, command) =>
       runPostCreate(
         options,
         command,
@@ -266,7 +296,7 @@ export const registerAdminCommands = <T extends Command>(
     .option('--route-path <path>', 'new public route path')
     .option('--content-file <file>', 'UTF-8 source file to read')
     .addOption(mediaTypeOption())
-    .action((selector: string, options: UpdatePostOptions, command: Command) =>
+    .action((selector, options, command) =>
       runPostUpdate(
         selector,
         options,
@@ -281,13 +311,13 @@ export const registerAdminCommands = <T extends Command>(
     .command('remove')
     .description('remove a post from the manifest and retain its content file')
     .argument('<post>', 'stable post id or route path')
-    .action((selector: string, _options, command: Command) =>
+    .action((selector, _options, command) =>
       runPostRemove(selector, command, io, resolveDataDir))
 
-  return cli
+  return adminCli
 }
 
-export const createAdminCli = (options: CreateAdminCliOptions = {}): Command => {
+export const createAdminCli = (options: CreateAdminCliOptions = {}) => {
   const cli = new Command()
     .name('albaz-admin')
     .description('Manage Albaz blog data')
