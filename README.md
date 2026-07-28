@@ -87,7 +87,10 @@ pager: less -FRX # 也可以设为 false
 {
   "version": 1,
   "blog": {
-    "title": "My Albaz Blog"
+    "title": "My Albaz Blog",
+    "footer": {
+      "html": "<p>© 2026 Example · <a href=\"https://beian.miit.gov.cn/\">备案信息</a></p>"
+    }
   },
   "posts": [
     {
@@ -108,6 +111,8 @@ pager: less -FRX # 也可以设为 false
   ]
 }
 ```
+
+`blog.footer` 是可选的全站页脚配置，`html` 会显示在每个页面的内容下方，适合放置版权声明、备案链接等。它与 HTML 文章一样按可信内容直接渲染，不会进行 sanitization，不应写入不可信输入。
 
 `id` 是由管理端生成的不可变 UUID，用作文章的稳定内部身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
 

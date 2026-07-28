@@ -18,7 +18,12 @@ describe('PostStore', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({
         version: 1,
-        blog: { title: 'Versioned blog' },
+        blog: {
+          title: 'Versioned blog',
+          footer: {
+            html: '<p>Legal notice</p>',
+          },
+        },
         posts: [{
           id: 'post-1',
           route: { path: 'notes/hello' },
@@ -45,7 +50,12 @@ describe('PostStore', () => {
     ])
 
     expect(manifest).toMatchObject({
-      blog: { title: 'Versioned blog' },
+      blog: {
+        title: 'Versioned blog',
+        footer: {
+          html: '<p>Legal notice</p>',
+        },
+      },
     })
     expect(meta).toMatchObject({
       id: 'post-1',

@@ -40,9 +40,16 @@ export const PostRoute = z.object({
 }).passthrough()
 export type PostRoute = z.infer<typeof PostRoute>
 
-const BlogInfo = z.object({
-  title: z.string().min(1),
+export const BlogFooter = z.object({
+  html: z.string(),
 }).passthrough()
+export type BlogFooter = z.infer<typeof BlogFooter>
+
+export const BlogInfo = z.object({
+  title: z.string().min(1),
+  footer: BlogFooter.optional(),
+}).passthrough()
+export type BlogInfo = z.infer<typeof BlogInfo>
 
 export const ManifestPostV1 = z.object({
   id: z.string().min(1),

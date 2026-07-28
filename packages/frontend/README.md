@@ -25,11 +25,12 @@ frontend 会：
 1. 请求并校验 `./@albaz/runtime.json`；
 2. 请求并解析 `{dataEndpoint}/@albaz/index.json`；
 3. 把 `post.route.path` 接在 `/post` 后生成文章路由，再按相对于 `dataEndpoint` 的 `post.content.path` 请求正文；
-4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML。
+4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML；
+5. 在每个页面内容下方渲染可选的 `blog.footer.html`。
 
-manifest v1 包含博客标题，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 只接受显式 `version: 1`，不再适配无版本 `{ posts: [{ file, ... }] }` 数据。
+manifest v1 包含博客标题、可选的 HTML 页脚，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 只接受显式 `version: 1`，不再适配无版本 `{ posts: [{ file, ... }] }` 数据。
 
-Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 与转换结果当前直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿。
+Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 正文、Markdown 转换结果和 `blog.footer.html` 当前都直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿或页脚配置。
 
 runtime config 必须符合 `RuntimeConfigV1`。配置加载完成后 frontend 才创建 Fetcher、PostStore 和 Vue 应用；加载失败会在挂载节点中显示启动错误。
 

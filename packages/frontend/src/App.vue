@@ -2,11 +2,14 @@
 import { computed, provide, useTemplateRef } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 
-import { kHeaderEl } from '#util/injections'
+import Await from '#comp/utils/Await.vue'
+import { kHeaderEl, kPostStore, mustInject } from '#util/injections'
 
 const header = useTemplateRef('header')
 
 const route = useRoute()
+const blogStore = mustInject(kPostStore)
+const manifest = blogStore.getManifest()
 
 interface Crumb {
   segment: string
@@ -45,6 +48,18 @@ provide(kHeaderEl, header)
       <header ref="header"></header>
 
       <RouterView />
+
+      <Await :promise="manifest">
+        <template #default="{ data }">
+          <footer
+            v-if="data.blog.footer?.html"
+            class="blog-footer"
+            v-html="data.blog.footer.html"
+          ></footer>
+        </template>
+        <template #fallback></template>
+        <template #catch></template>
+      </Await>
     </main>
   </div>
 </template>
@@ -78,6 +93,15 @@ main {
 
 header {
   margin: 2rem 0;
+}
+
+.blog-footer {
+  margin-top: 3rem;
+  padding: 1rem 0 .5rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  font-size: .875rem;
+  text-align: center;
+  opacity: .75;
 }
 
 @media (orientation: landscape) {

@@ -23,6 +23,7 @@ pnpm add @albaz/schema
 | `MANIFEST_PATH` | 固定 manifest 路径 `@albaz/index.json` |
 | `ManifestPostV1` | 管理工具读写的 v1 wire 文章 schema，日期为字符串 |
 | `ManifestRelativePath` | `route.path` 与 `content.path` 共用的安全相对 POSIX 路径 schema |
+| `BlogInfo` / `BlogFooter` | 博客 metadata 与可选的可信 HTML 页脚 |
 | `BlogManifest` | frontend 使用的 normalized manifest，日期为 `Date` |
 | `PostMeta` | normalized 文章元数据、路由与正文引用 |
 | `PostRoute` | 相对于 frontend `/post` 路由的文章路径 |
@@ -43,7 +44,9 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 在整个 manifest 内必须各自唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
-manifest v1 的根对象、`blog`、文章、`route` 与 `content` 都允许扩展字段；`ManifestV1.parse()` 和 `parseManifest()` 会保留这些未知字段，同时继续校验所有已知字段。normalized manifest 仍会移除协议字段 `version`。
+`blog.footer` 可选；存在时必须包含字符串 `html`，用于全站声明、备案信息等可信 HTML。schema 只验证结构，不清理 HTML。
+
+manifest v1 的根对象、`blog`、`blog.footer`、文章、`route` 与 `content` 都允许扩展字段；`ManifestV1.parse()` 和 `parseManifest()` 会保留这些未知字段，同时继续校验所有已知字段。normalized manifest 仍会移除协议字段 `version`。
 
 `parseManifest()` 只接受显式 `version: 1`；缺少版本或使用未知版本都会抛出 `UnsupportedManifestVersionError`。旧 `{ posts: [{ file, ... }] }` 结构不再提供运行时适配。
 

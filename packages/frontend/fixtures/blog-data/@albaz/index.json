@@ -1,7 +1,10 @@
 {
   "version": 1,
   "blog": {
-    "title": "Albaz Frontend Fixture"
+    "title": "Albaz Frontend Fixture",
+    "footer": {
+      "html": "<p>Powered by <a href=\"https://github.com/ForkKILLET/albaz\">Albaz</a></p>"
+    }
   },
   "posts": [
     {

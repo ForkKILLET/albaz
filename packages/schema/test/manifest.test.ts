@@ -91,6 +91,10 @@ describe('ManifestV1', () => {
       extensionAtRoot: { enabled: true },
       blog: {
         title: 'Test Blog',
+        footer: {
+          html: '<p>Custom footer</p>',
+          extensionAtFooter: 'legal',
+        },
         extensionAtBlog: 'custom-theme',
       },
       posts: [{
@@ -112,6 +116,10 @@ describe('ManifestV1', () => {
     expect(parseManifest(input).manifest).toMatchObject({
       extensionAtRoot: { enabled: true },
       blog: {
+        footer: {
+          html: '<p>Custom footer</p>',
+          extensionAtFooter: 'legal',
+        },
         extensionAtBlog: 'custom-theme',
       },
       posts: [{
