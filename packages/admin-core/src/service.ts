@@ -105,16 +105,22 @@ export class AdminService {
     const snapshot = await this.getSnapshot()
     assertManifestRevision(command.expectedManifestRevision, snapshot)
 
-    if (snapshot.manifest.blog.title === command.title) {
+    const blog = { ...snapshot.manifest.blog }
+    if (command.title !== undefined) blog.title = command.title
+    if (command.footer === null) {
+      delete blog.footer
+    }
+    else if (command.footer !== undefined) {
+      blog.footer = { ...command.footer }
+    }
+
+    if (JSON.stringify(snapshot.manifest.blog) === JSON.stringify(blog)) {
       return { manifestRevision: snapshot.revision, changes: [] }
     }
 
     const manifest = validateManifest({
       ...snapshot.manifest,
-      blog: {
-        ...snapshot.manifest.blog,
-        title: command.title,
-      },
+      blog,
     })
     return this.repository.apply({
       expectedManifestRevision: snapshot.revision,

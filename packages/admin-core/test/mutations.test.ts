@@ -92,6 +92,30 @@ describe('filesystem admin mutations', () => {
     })
   })
 
+  it('sets and removes the optional HTML footer', async () => {
+    const admin = await openAdmin()
+    const before = await admin.getSnapshot()
+    const added = await admin.updateBlog({
+      expectedManifestRevision: before.revision,
+      footer: {
+        html: '<p>© Example · ICP 123</p>',
+      },
+    })
+
+    expect((await admin.getSnapshot()).manifest.blog.footer).toEqual({
+      html: '<p>© Example · ICP 123</p>',
+    })
+
+    const removed = await admin.updateBlog({
+      expectedManifestRevision: added.manifestRevision,
+      footer: null,
+    })
+    expect(removed.changes).toEqual([
+      { path: '@albaz/index.json', kind: 'modified' },
+    ])
+    expect((await admin.getSnapshot()).manifest.blog).not.toHaveProperty('footer')
+  })
+
   it('creates, updates, and removes a post without coupling route and content paths', async () => {
     const admin = await openAdmin()
     const beforeCreate = await admin.getSnapshot()

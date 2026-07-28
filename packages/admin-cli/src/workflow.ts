@@ -38,6 +38,8 @@ export interface PostEditSession {
 export interface AdminCliWorkflow {
   getPost(reference: PostReference): ReturnType<AdminService['getPost']>
   setBlogTitle(title: string): Promise<MutationResult>
+  setBlogFooter(html: string): Promise<MutationResult>
+  unsetBlogFooter(): Promise<MutationResult>
   createPost(intent: CreatePostIntent): Promise<MutationResult & { id: string }>
   updatePost(intent: UpdatePostIntent): Promise<MutationResult>
   commitPostUpdate(
@@ -76,6 +78,22 @@ export const createAdminCliWorkflow = (
     return admin.updateBlog({
       expectedManifestRevision: snapshot.revision,
       title,
+    })
+  },
+
+  async setBlogFooter(html) {
+    const snapshot = await admin.getSnapshot()
+    return admin.updateBlog({
+      expectedManifestRevision: snapshot.revision,
+      footer: { html },
+    })
+  },
+
+  async unsetBlogFooter() {
+    const snapshot = await admin.getSnapshot()
+    return admin.updateBlog({
+      expectedManifestRevision: snapshot.revision,
+      footer: null,
     })
   },
 

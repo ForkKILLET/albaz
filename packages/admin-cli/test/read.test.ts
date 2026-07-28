@@ -174,7 +174,7 @@ describe('admin CLI read commands', () => {
     expect(listed).toContain('Route: hello')
     expect(listed).not.toContain('ID:')
     await expect(runHuman('blog')).resolves.toMatch(
-      /^Blog: CLI Test\nPosts: 1\nLast updated: .+\nManifest revision: sha256:/,
+      /^Blog: CLI Test\nFooter: none\nPosts: 1\nLast updated: .+\nManifest revision: sha256:/,
     )
     const shown = await runHuman('post', 'get', 'hello')
     expect(shown).not.toContain('ID:')

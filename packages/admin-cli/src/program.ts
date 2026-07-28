@@ -147,6 +147,24 @@ const runSetBlogTitle = async (
   title,
 )
 
+const runSetBlogFooter = async (
+  html: string,
+  command: AdminOptionReader,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+) => (await import('./commands/write')).setBlogFooter(
+  await contextFor(command, io, resolveDataDir),
+  html,
+)
+
+const runUnsetBlogFooter = async (
+  command: AdminOptionReader,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+) => (await import('./commands/write')).unsetBlogFooter(
+  await contextFor(command, io, resolveDataDir),
+)
+
 const runPostCreate = async (
   options: CreatePostOptions,
   command: AdminOptionReader,
@@ -240,6 +258,23 @@ export const registerAdminCommands = <
     .argument('<title>', 'new blog title')
     .action((title, _options, command) =>
       runSetBlogTitle(title, command, io, resolveDataDir))
+
+  blogSet
+    .command('footer')
+    .description('set the trusted HTML blog footer')
+    .argument('<html>', 'trusted footer HTML')
+    .action((html, _options, command) =>
+      runSetBlogFooter(html, command, io, resolveDataDir))
+
+  const blogUnset = blog
+    .command('unset')
+    .description('remove optional blog metadata')
+
+  blogUnset
+    .command('footer')
+    .description('remove the blog footer')
+    .action((_options, command) =>
+      runUnsetBlogFooter(command, io, resolveDataDir))
 
   const post = adminCli
     .command('post')

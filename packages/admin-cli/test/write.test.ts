@@ -81,6 +81,29 @@ describe('admin CLI write commands', () => {
     })
   })
 
+  it('sets and removes trusted HTML footer metadata', async () => {
+    const html = '<p>© Example · <a href="/legal">Legal</a></p>'
+    const added = await run('blog', 'set', 'footer', html)
+
+    expect(added.changes).toEqual([
+      { path: '@albaz/index.json', kind: 'modified' },
+    ])
+    await expect(blog()).resolves.toMatchObject({
+      blog: {
+        title: 'Before',
+        footer: { html },
+        extension: true,
+      },
+    })
+
+    const removed = await run('blog', 'unset', 'footer')
+    expect(removed.changes).toEqual([
+      { path: '@albaz/index.json', kind: 'modified' },
+    ])
+    const overview = await blog()
+    expect(overview.blog).not.toHaveProperty('footer')
+  })
+
   it('describes mutations in human-readable output by default', async () => {
     output = []
 
@@ -100,10 +123,14 @@ describe('admin CLI write commands', () => {
     const blog = createAdminCli().commands.find(command => command.name() === 'blog')
     const commandNames = blog?.commands.map(command => command.name())
     const set = blog?.commands.find(command => command.name() === 'set')
+    const unset = blog?.commands.find(command => command.name() === 'unset')
 
     expect(commandNames).toContain('set')
+    expect(commandNames).toContain('unset')
     expect(commandNames).not.toContain('set-title')
-    expect(set?.commands.map(command => command.name())).toContain('title')
+    expect(set?.commands.map(command => command.name()))
+      .toEqual(expect.arrayContaining(['title', 'footer']))
+    expect(unset?.commands.map(command => command.name())).toContain('footer')
   })
 
   it('creates, updates, and removes a post while retaining its content', async () => {

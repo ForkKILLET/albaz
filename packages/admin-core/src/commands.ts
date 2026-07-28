@@ -1,10 +1,11 @@
-import type { ManifestMediaType } from '@albaz/schema'
+import type { BlogFooter, ManifestMediaType } from '@albaz/schema'
 
 import type { Revision } from './models'
 
 export interface UpdateBlogCommand {
   expectedManifestRevision: Revision
-  title: string
+  title?: string
+  footer?: BlogFooter | null
 }
 
 export interface CreatePostCommand {

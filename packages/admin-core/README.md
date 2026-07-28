@@ -51,7 +51,7 @@ await admin.updatePost({
 - `getPost()` 按完整稳定 `id` 查询，不从路由或正文路径推导；
 - validation 会检查 manifest v1、正文存在性、普通文件类型、可读性、空正文和符号链接越界；
 - 数据根目录会先 canonicalize，因此可以通过指向真实数据目录的符号链接打开。
-- `updateBlog()`、`createPost()`、`updatePost()` 与 `removePost()` 都使用乐观并发；revision 过期时抛出结构化的 `RevisionConflictError`；
+- `updateBlog()` 可独立修改标题、设置可信 HTML 页脚或用 `footer: null` 移除页脚；它与 `createPost()`、`updatePost()`、`removePost()` 都使用乐观并发，revision 过期时抛出结构化的 `RevisionConflictError`；
 - ID 和时间由 core 生成，也可在测试中注入；更新会保持 manifest 根、blog、post、route 和 content 的未知扩展字段；
 - `route.path` 可独立更新，第一版不移动 `content.path`；移除文章只移除 manifest 项并返回 `retainedContentPath`，不会删除正文；
 - mutation 返回 `changes`，只列出实际创建或修改的相对路径。Git adapter 应消费这份结果，admin-core 自身不读取 Git 状态、不暂存也不提交；

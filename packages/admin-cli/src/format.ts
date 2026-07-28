@@ -102,6 +102,11 @@ export const formatBlogOverview = (
   const colors = colorsFor(options)
   return [
     field(colors, 'Blog', colors.bold(oneLine(overview.blog.title))),
+    field(
+      colors,
+      'Footer',
+      overview.blog.footer ? colors.green('configured') : colors.dim('none'),
+    ),
     field(colors, 'Posts', colors.bold(overview.posts.count)),
     field(
       colors,

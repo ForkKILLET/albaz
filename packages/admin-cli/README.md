@@ -34,6 +34,8 @@ JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串
 
 ```sh
 albaz -d ./data blog set title 'New title'
+albaz -d ./data blog set footer '<p>© Example · ICP 123</p>'
+albaz -d ./data blog unset footer
 
 albaz -d ./data post create \
   --title 'Hello' \
@@ -66,6 +68,8 @@ albaz -d ./data post remove <route-path>
 
 文章 ID 由 `post create` 自动生成 UUID，属于不可变的内部身份。默认的人类可读列表、详情和创建结果不显示 ID；`--json` 结果保留完整 ID，供脚本、缓存和高级排障使用。CLI 不提供自定义或修改 ID 的入口。
 
+`blog set footer <html>` 设置全站可信 HTML 页脚，`blog unset footer` 移除该可选字段；HTML 参数通常应使用 shell 引号包裹。bare `blog` 的人类可读概览只显示页脚是否已配置，`--json` 返回完整 HTML。CLI 不清理该值，安全边界与 frontend 的 HTML 正文相同。
+
 `post get` 的人类可读详情和正文在 TTY 中默认交给 pager；重定向时直接写 stdout。`--pager <command>` 可以显式指定并强制使用 pager，`--no-pager` 禁用分页。pager 退出失败时会回退为直接输出；`--json` 始终直接输出 JSON，不启动 pager。
 
 不带任何 create 选项的 `post create` 默认进入交互模式。显式增加 `--interactive` 后也只询问命令行中缺少的字段；如果仍未提供 `--content-file`，CLI 会打开一份空白临时正文。已有的命令行选项会直接作为答案，因此可以组合使用，例如 `post create -i --title Draft --route-path notes/draft`。
@@ -95,7 +99,7 @@ pager: less -FRX
 
 编辑器优先级为 `--editor`、`ALBAZ_EDITOR`、用户配置、`VISUAL`、`EDITOR`、平台默认值。pager 优先级为 `--pager` / `--no-pager`、`ALBAZ_PAGER`、用户配置、`PAGER`、平台默认值（Windows 为 `more`，其他平台为 `less -FRX`）。
 
-workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。可用的 metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
+workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 目前通过 `blog set title`、`blog set footer` 和 `blog unset footer` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

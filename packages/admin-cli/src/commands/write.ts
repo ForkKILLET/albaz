@@ -23,6 +23,33 @@ export const setBlogTitle = async (
   )
 }
 
+export const setBlogFooter = async (
+  context: CommandContext,
+  html: string,
+): Promise<void> => {
+  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const result = await createAdminCliWorkflow(admin).setBlogFooter(html)
+  context.write(
+    result,
+    formatMutation('Blog footer updated', result, {
+      color: context.color,
+    }),
+  )
+}
+
+export const unsetBlogFooter = async (
+  context: CommandContext,
+): Promise<void> => {
+  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const result = await createAdminCliWorkflow(admin).unsetBlogFooter()
+  context.write(
+    result,
+    formatMutation('Blog footer removed', result, {
+      color: context.color,
+    }),
+  )
+}
+
 export const removePost = async (
   context: CommandContext,
   reference: PostReference,
