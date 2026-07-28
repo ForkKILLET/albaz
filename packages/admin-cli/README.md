@@ -66,6 +66,8 @@ albaz -d ./data post remove <route-path>
 
 文章 ID 由 `post create` 自动生成 UUID，属于不可变的内部身份。默认的人类可读列表、详情和创建结果不显示 ID；`--json` 结果保留完整 ID，供脚本、缓存和高级排障使用。CLI 不提供自定义或修改 ID 的入口。
 
+`post get` 的人类可读详情和正文在 TTY 中默认交给 pager；重定向时直接写 stdout。`--pager <command>` 可以显式指定并强制使用 pager，`--no-pager` 禁用分页。pager 退出失败时会回退为直接输出；`--json` 始终直接输出 JSON，不启动 pager。
+
 不带任何 create 选项的 `post create` 默认进入交互模式。显式增加 `--interactive` 后也只询问命令行中缺少的字段；如果仍未提供 `--content-file`，CLI 会打开一份空白临时正文。已有的命令行选项会直接作为答案，因此可以组合使用，例如 `post create -i --title Draft --route-path notes/draft`。
 
 一旦提供任一 create 选项但没有 `--interactive`，命令就按非交互模式处理，并要求显式提供 title、route path、content path、content file 和 media type。这能避免自动化脚本因为漏写参数而挂起等待输入。

@@ -1,5 +1,6 @@
 import { openFileSystemAdmin } from '@albaz/admin-core'
 
+import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
 import {
@@ -9,8 +10,14 @@ import {
   formatValidation,
 } from '../format'
 import type { BlogOverview } from '../format'
+import type { PagerRunner } from '../pager'
+import { resolvePager, runPager } from '../pager'
 import type { PostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
+
+export interface GetPostOptions {
+  pager?: string | boolean
+}
 
 export const validateBlog = async (context: CommandContext): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
@@ -66,8 +73,37 @@ export const listPosts = async (context: CommandContext): Promise<void> => {
 export const getPost = async (
   context: CommandContext,
   reference: PostReference,
+  options: GetPostOptions,
+  pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const post = await createAdminCliWorkflow(admin).getPost(reference)
-  context.write(post, formatPost(post, { color: context.color }))
+  const humanReadable = formatPost(post, { color: context.color })
+  if (context.json) {
+    context.write(post, humanReadable)
+    return
+  }
+
+  const forcePager = typeof options.pager === 'string'
+  if (options.pager !== false && (context.isTTY || forcePager)) {
+    const userConfig = await loadUserConfig()
+    const pager = resolvePager(options.pager, userConfig.pager)
+    if (! pager) {
+      context.write(post, humanReadable)
+      return
+    }
+    try {
+      await pagerRunner(
+        pager,
+        humanReadable.endsWith('\n')
+          ? humanReadable
+          : `${humanReadable}\n`,
+      )
+      return
+    }
+    catch {
+      // Reading succeeded, so fall back to direct output.
+    }
+  }
+  context.write(post, humanReadable)
 }

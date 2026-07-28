@@ -12,6 +12,7 @@ import type {
 } from './commands/update'
 import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
+import type { GetPostOptions } from './commands/read'
 import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
 import type { PostReference } from './reference'
@@ -108,12 +109,16 @@ const runPostList = async (
 
 const runPostGet = async (
   reference: PostReference,
+  options: GetPostOptions,
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  pagerRunner?: PagerRunner,
 ) => (await import('./commands/read')).getPost(
   await contextFor(command, io, resolveDataDir),
   reference,
+  options,
+  pagerRunner,
 )
 
 const runPostEdit = async (
@@ -247,12 +252,16 @@ export const registerAdminCommands = <
     .description('print one post and its content')
     .argument('[route-path]', 'current public route path')
     .addOption(postIdOption())
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print directly without a pager')
     .action((routePath, options, command) =>
       runPostGet(
         postReferenceFromCli(routePath, options.id),
+        options,
         command,
         io,
         resolveDataDir,
+        pagerRunner,
       ))
 
   post

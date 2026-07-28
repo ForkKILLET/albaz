@@ -2,10 +2,11 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AdminCliIo } from '../src/context'
 import { AdminCliError } from '../src/errors'
+import type { PagerRunner } from '../src/pager'
 import { createAdminCli } from '../src/program'
 
 const NOW = '2026-07-23T00:00:00.000Z'
@@ -44,9 +45,11 @@ describe('admin CLI read commands', () => {
       }],
     }, null, 2)}\n`)
     await fs.writeFile(path.join(tempDir, 'content/hello.md'), '# Hello\n')
+    vi.stubEnv('ALBAZ_USER_CONFIG', path.join(tempDir, 'user-config.yaml'))
   })
 
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await fs.rm(tempDir, { recursive: true, force: true })
   })
 
@@ -178,6 +181,98 @@ describe('admin CLI read commands', () => {
     expect(shown).toMatch(
       /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
     )
+  })
+
+  it('uses the configured pager for human-readable content on a TTY', async () => {
+    io.isTTY = true
+    await fs.writeFile(process.env.ALBAZ_USER_CONFIG!, 'pager: configured-pager\n')
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({ io, pagerRunner }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'get', 'hello',
+    ])
+
+    expect(output).toEqual([])
+    expect(pagerRunner).toHaveBeenCalledWith(
+      'configured-pager',
+      expect.stringMatching(
+        /^Hello\nRoute: hello[\s\S]*\nContent:\n# Hello\n$/,
+      ),
+    )
+  })
+
+  it('forces an explicit pager when stdout is not a TTY', async () => {
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({ io, pagerRunner }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'get', 'hello',
+      '--pager', 'custom-pager --flag',
+    ])
+
+    expect(output).toEqual([])
+    expect(pagerRunner).toHaveBeenCalledWith(
+      'custom-pager --flag',
+      expect.stringContaining('Content:\n# Hello\n'),
+    )
+  })
+
+  it('can disable the pager explicitly on a TTY', async () => {
+    io.isTTY = true
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({ io, pagerRunner }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'get', 'hello',
+      '--no-pager',
+    ])
+
+    expect(pagerRunner).not.toHaveBeenCalled()
+    expect(output.join('')).toContain('Content:\n# Hello\n')
+  })
+
+  it('does not invoke a pager for JSON output', async () => {
+    const pagerRunner = vi.fn<PagerRunner>()
+
+    await createAdminCli({ io, pagerRunner }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      '--json',
+      'post', 'get', 'hello',
+      '--pager', 'custom-pager',
+    ])
+
+    expect(pagerRunner).not.toHaveBeenCalled()
+    expect(JSON.parse(output.join(''))).toMatchObject({
+      post: { route: { path: 'hello' } },
+      content: { text: '# Hello\n' },
+    })
+  })
+
+  it('falls back to direct output when the pager fails', async () => {
+    io.isTTY = true
+
+    await createAdminCli({
+      io,
+      pagerRunner: async () => {
+        throw new Error('pager failed')
+      },
+    }).parseAsync([
+      'node',
+      'albaz-admin',
+      '--data-dir', tempDir,
+      'post', 'get', 'hello',
+    ])
+
+    expect(output.join('')).toContain('Content:\n# Hello\n')
   })
 
   it('can resolve a default data directory supplied by its host CLI', async () => {

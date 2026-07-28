@@ -63,7 +63,7 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 `post get/edit/update/remove` 的位置参数只接受当前 `route.path`；稳定 ID 必须显式写成 `--id <id>`。两种形式不能混用，位置参数也不会回退为裸 ID。route 修改后应使用新 route，稳定 ID 不受影响。文章 ID 由 create 自动生成，默认的人类可读输出会隐藏它，`--json` 仍保留完整值。
 
-不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。不带 update 选项的 `post update <post>` 默认打开上下键 metadata 菜单，回车选择字段，完成多项编辑后统一保存或取消；`--interactive` 可与预填选项组合。`post edit` 成功后显示 unified diff；TTY 默认使用 pager，也可用 `--pager <command>` 或 `--no-pager` 控制。editor/pager 属于用户工具偏好，存放在 `$XDG_CONFIG_HOME/albaz/config.yaml`（默认 `~/.config/albaz/config.yaml`），不放进项目配置或博客 manifest；完整格式和优先级见 [`@albaz/admin-cli`](../admin-cli)。
+不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。不带 update 选项的 `post update <post>` 默认打开上下键 metadata 菜单，回车选择字段，完成多项编辑后统一保存或取消；`--interactive` 可与预填选项组合。`post get` 的详情与正文、`post edit` 成功后的 unified diff 在 TTY 中默认使用 pager，也可用 `--pager <command>` 或 `--no-pager` 控制；重定向与 JSON 输出不自动分页。editor/pager 属于用户工具偏好，存放在 `$XDG_CONFIG_HOME/albaz/config.yaml`（默认 `~/.config/albaz/config.yaml`），不放进项目配置或博客 manifest；完整格式和优先级见 [`@albaz/admin-cli`](../admin-cli)。
 
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 
