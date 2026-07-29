@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -12,6 +12,7 @@ import {
   TransactionRecoveryError,
 } from '../errors'
 import type { FileChange, MutationResult, RepositoryMutation } from '../models'
+import { revisionOf } from '../revision'
 import { resolveDataPathForWrite, resolveExistingDataPath } from './paths'
 
 export const TRANSACTIONS_PATH = '@albaz/.transactions'
@@ -41,9 +42,6 @@ interface TransactionJournal {
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
-
-export const revisionOf = (bytes: Uint8Array): string =>
-  `sha256:${createHash('sha256').update(bytes).digest('hex')}`
 
 const pathExists = async (target: string): Promise<boolean> => {
   try {
@@ -376,6 +374,19 @@ export const persistMutation = async (
       mutation.expectedManifestRevision,
       actualManifestRevision,
     )
+  }
+
+  for (const check of mutation.contentChecks ?? []) {
+    const target = await resolveDataPathForWrite(dataRoot, check.path)
+    const actualRevision = await currentRevision(target)
+    if (actualRevision !== check.expectedRevision) {
+      throw new RevisionConflictError(
+        'content',
+        check.path,
+        check.expectedRevision,
+        actualRevision,
+      )
+    }
   }
 
   let contentTarget: string | undefined

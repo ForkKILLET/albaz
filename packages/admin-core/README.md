@@ -15,6 +15,7 @@ const admin = await openFileSystemAdmin({ dataDir: '/path/to/blog-data' })
 const snapshot = await admin.getSnapshot()
 const post = await admin.getPost('stable-post-id')
 const report = await admin.validate()
+const status = await admin.getContentStatus()
 ```
 
 写入必须携带最近一次读取到的 revision：
@@ -45,11 +46,19 @@ await admin.updatePost({
     content: { text: '# Updated\n' },
   },
 })
+
+const beforeSync = await admin.getSnapshot()
+await admin.syncContent({
+  expectedManifestRevision: beforeSync.revision,
+})
 ```
 
 - revision 是 manifest 或正文原始字节的 SHA-256；
+- `content.revision` 持久化管理端最后确认的正文 hash；新建和正文更新会自动写入；
+- `getContentStatus()` 比较持久化 revision 与文件实际 revision，区分 clean、未初始化、外部修改和读取失败；
+- `syncContent()` 可同步全部文章或指定 `ids`。首次初始化 revision 不改变 `updatedAt`，确认外部修改时才更新时间；无变化时不写 manifest；
 - `getPost()` 按完整稳定 `id` 查询，不从路由或正文路径推导；
-- validation 会检查 manifest v1、正文存在性、普通文件类型、可读性、空正文和符号链接越界；
+- validation 会检查 manifest v1、正文存在性、普通文件类型、可读性、空正文、符号链接越界，以及缺失或不匹配的正文 revision；revision 问题当前作为 warning 报告；
 - 数据根目录会先 canonicalize，因此可以通过指向真实数据目录的符号链接打开。
 - `updateBlog()` 可独立修改标题、设置可信 HTML 页脚或用 `footer: null` 移除页脚；它与 `createPost()`、`updatePost()`、`removePost()` 都使用乐观并发，revision 过期时抛出结构化的 `RevisionConflictError`；
 - ID 和时间由 core 生成，也可在测试中注入；更新会保持 manifest 根、blog、post、route 和 content 的未知扩展字段；

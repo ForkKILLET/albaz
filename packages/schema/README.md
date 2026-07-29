@@ -27,7 +27,8 @@ pnpm add @albaz/schema
 | `BlogManifest` | frontend 使用的 normalized manifest，日期为 `Date` |
 | `PostMeta` | normalized 文章元数据、路由与正文引用 |
 | `PostRoute` | 相对于 frontend `/post` 路由的文章路径 |
-| `PostContentReference` | 正文相对路径和 MIME 类型 |
+| `ContentRevision` | 可持久化的 SHA-256 正文 revision |
+| `PostContentReference` | 正文相对路径、MIME 类型和可选 revision |
 | `parseManifest` | 校验 manifest v1 并转换为 normalized model |
 
 每个 schema 都有同名 TypeScript 类型：
@@ -42,7 +43,7 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 `ManifestV1` 的 `createdAt` 和 `updatedAt` 必须是包含时区的 ISO 日期时间。`parseManifest` 会将它们转换成 `Date`，并返回来源版本。
 
-每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 在整个 manifest 内必须各自唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
+每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`content.revision` 是可选的 `sha256:<64 hex>`，记录管理端最后确认的正文原始字节；缺失表示尚未初始化。`id`、`route.path` 和 `content.path` 在整个 manifest 内必须各自唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
 `blog.footer` 可选；存在时必须包含字符串 `html`，用于全站声明、备案信息等可信 HTML。schema 只验证结构，不清理 HTML。
 

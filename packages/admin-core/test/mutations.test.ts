@@ -144,7 +144,10 @@ describe('filesystem admin mutations', () => {
       post: {
         id: 'generated-id',
         route: { path: 'journal/created' },
-        content: { path: 'entries/generated.md' },
+        content: {
+          path: 'entries/generated.md',
+          revision: createdPost.content.revision,
+        },
         createdAt: WRITE_TIME,
         updatedAt: WRITE_TIME,
       },
@@ -180,6 +183,7 @@ describe('filesystem admin mutations', () => {
         content: {
           path: 'entries/generated.md',
           mediaType: 'text/html',
+          revision: updatedPost.content.revision,
         },
       },
       content: { text: '<h1>Updated</h1>\n' },

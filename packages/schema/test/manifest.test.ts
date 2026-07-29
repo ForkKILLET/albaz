@@ -59,6 +59,25 @@ describe('ManifestV1', () => {
     expect(ManifestPostV1.parse(createPostV1())).toEqual(createPostV1())
   })
 
+  it('accepts an optional SHA-256 content revision and rejects malformed values', () => {
+    const revision = `sha256:${'a'.repeat(64)}`
+    expect(ManifestPostV1.parse(createPostV1({
+      content: {
+        path: 'posts/hello-world.md',
+        mediaType: 'text/markdown',
+        revision,
+      },
+    })).content.revision).toBe(revision)
+
+    expect(() => ManifestPostV1.parse(createPostV1({
+      content: {
+        path: 'posts/hello-world.md',
+        mediaType: 'text/markdown',
+        revision: 'sha256:not-a-digest',
+      },
+    }))).toThrow()
+  })
+
   it('validates wire dates and normalizes them to Date values', () => {
     const input = createManifestV1()
     const wire = ManifestV1.parse(input)

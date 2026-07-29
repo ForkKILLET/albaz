@@ -25,8 +25,8 @@ import {
   hasPendingTransactions,
   persistMutation,
   recoverTransactions,
-  revisionOf,
 } from './transactions'
+import { revisionOf } from '../revision'
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
@@ -177,6 +177,24 @@ export class FileSystemBlogRepository implements BlogRepository {
             severity: 'warning',
             code: 'content_empty',
             message: `Post content is empty: ${post.content.path}`,
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+        if (post.content.revision === undefined) {
+          issues.push({
+            severity: 'warning',
+            code: 'content_revision_missing',
+            message: `Post content revision is not initialized: ${post.content.path}`,
+            path: post.content.path,
+            postId: post.id,
+          })
+        }
+        else if (post.content.revision !== content.revision) {
+          issues.push({
+            severity: 'warning',
+            code: 'content_revision_mismatch',
+            message: `Post content has changed outside Albaz: ${post.content.path}`,
             path: post.content.path,
             postId: post.id,
           })

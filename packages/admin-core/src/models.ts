@@ -41,10 +41,55 @@ export interface ContentWrite {
   expectedRevision: Revision | null
 }
 
+export interface ContentRevisionCheck {
+  path: string
+  expectedRevision: Revision
+}
+
 export interface RepositoryMutation {
   expectedManifestRevision: Revision
   manifest: ManifestV1
   content?: ContentWrite
+  contentChecks?: ContentRevisionCheck[]
+}
+
+export type PostContentState =
+  | 'clean'
+  | 'uninitialized'
+  | 'modified'
+  | 'missing'
+  | 'unreadable'
+  | 'outside-data-root'
+
+export interface PostContentStatus {
+  id: string
+  routePath: string
+  contentPath: string
+  recordedRevision: Revision | null
+  actualRevision: Revision | null
+  state: PostContentState
+  message?: string
+}
+
+export interface ContentStatusReport {
+  clean: boolean
+  manifestRevision: Revision
+  posts: PostContentStatus[]
+}
+
+export type ContentSyncState = 'clean' | 'initialized' | 'updated'
+
+export interface ContentSyncEntry {
+  id: string
+  routePath: string
+  contentPath: string
+  previousRevision: Revision | null
+  revision: Revision
+  state: ContentSyncState
+}
+
+export interface ContentSyncResult extends MutationResult {
+  posts: ContentSyncEntry[]
 }
 
 export type ValidationSeverity = 'error' | 'warning'
@@ -59,6 +104,8 @@ export type ValidationIssueCode =
   | 'content_not_file'
   | 'content_outside_data_root'
   | 'content_empty'
+  | 'content_revision_missing'
+  | 'content_revision_mismatch'
 
 export interface ValidationIssue {
   severity: ValidationSeverity

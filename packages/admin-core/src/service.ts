@@ -6,24 +6,32 @@ import type { ManifestPostV1 } from '@albaz/schema'
 import type {
   CreatePostCommand,
   RemovePostCommand,
+  SyncContentCommand,
   UpdateBlogCommand,
   UpdatePostCommand,
 } from './commands'
 import {
   InvalidCommandError,
+  ContentReadError,
   ManifestValidationError,
+  PathOutsideDataRootError,
   PostNotFoundError,
   RevisionConflictError,
 } from './errors'
 import type {
   BlogSnapshot,
+  ContentStatusReport,
+  ContentSyncEntry,
+  ContentSyncResult,
   MutationResult,
+  PostContentStatus,
   PostSnapshot,
   RemovePostResult,
   ValidationIssue,
   ValidationReport,
 } from './models'
 import type { BlogRepository } from './repository'
+import { revisionOf } from './revision'
 
 export interface AdminServiceOptions {
   repository: BlogRepository
@@ -67,6 +75,16 @@ const findPost = (manifest: ManifestV1, id: string): ManifestPostV1 => {
   return post
 }
 
+const selectedPosts = (
+  manifest: ManifestV1,
+  ids: readonly string[] | undefined,
+): ManifestPostV1[] => {
+  if (ids === undefined) return manifest.posts
+  const selected = new Set(ids)
+  for (const id of selected) findPost(manifest, id)
+  return manifest.posts.filter(post => selected.has(post.id))
+}
+
 export class AdminService {
   readonly repository: BlogRepository
   readonly now: () => Date
@@ -99,6 +117,129 @@ export class AdminService {
 
   validate(): Promise<ValidationReport> {
     return this.repository.validate()
+  }
+
+  async getContentStatus(
+    ids?: readonly string[],
+  ): Promise<ContentStatusReport> {
+    const snapshot = await this.getSnapshot()
+    const posts: PostContentStatus[] = []
+
+    for (const post of selectedPosts(snapshot.manifest, ids)) {
+      const base = {
+        id: post.id,
+        routePath: post.route.path,
+        contentPath: post.content.path,
+        recordedRevision: post.content.revision ?? null,
+      }
+      try {
+        const content = await this.repository.readContent(post.content.path)
+        posts.push({
+          ...base,
+          actualRevision: content.revision,
+          state: post.content.revision === undefined
+            ? 'uninitialized'
+            : post.content.revision === content.revision
+              ? 'clean'
+              : 'modified',
+        })
+      }
+      catch (error) {
+        if (error instanceof PathOutsideDataRootError) {
+          posts.push({
+            ...base,
+            actualRevision: null,
+            state: 'outside-data-root',
+            message: error.message,
+          })
+        }
+        else if (error instanceof ContentReadError) {
+          posts.push({
+            ...base,
+            actualRevision: null,
+            state: error.reason === 'missing' ? 'missing' : 'unreadable',
+            message: error.message,
+          })
+        }
+        else {
+          posts.push({
+            ...base,
+            actualRevision: null,
+            state: 'unreadable',
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
+    }
+
+    return {
+      clean: posts.every(post => post.state === 'clean'),
+      manifestRevision: snapshot.revision,
+      posts,
+    }
+  }
+
+  async syncContent(command: SyncContentCommand): Promise<ContentSyncResult> {
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expectedManifestRevision, snapshot)
+    const selected = selectedPosts(snapshot.manifest, command.ids)
+    const selectedIds = new Set(selected.map(post => post.id))
+    const entries: ContentSyncEntry[] = []
+    const replacements = new Map<string, ManifestPostV1>()
+    const contentChecks = []
+    const now = this.now().toISOString()
+
+    for (const post of selected) {
+      const content = await this.repository.readContent(post.content.path)
+      const previousRevision = post.content.revision ?? null
+      const state = previousRevision === null
+        ? 'initialized'
+        : previousRevision === content.revision
+          ? 'clean'
+          : 'updated'
+      entries.push({
+        id: post.id,
+        routePath: post.route.path,
+        contentPath: post.content.path,
+        previousRevision,
+        revision: content.revision,
+        state,
+      })
+      if (state === 'clean') continue
+
+      replacements.set(post.id, {
+        ...post,
+        updatedAt: state === 'updated' ? now : post.updatedAt,
+        content: {
+          ...post.content,
+          revision: content.revision,
+        },
+      })
+      contentChecks.push({
+        path: post.content.path,
+        expectedRevision: content.revision,
+      })
+    }
+
+    if (! replacements.size) {
+      return {
+        manifestRevision: snapshot.revision,
+        changes: [],
+        posts: entries,
+      }
+    }
+
+    const manifest = validateManifest({
+      ...snapshot.manifest,
+      posts: snapshot.manifest.posts.map(post =>
+        selectedIds.has(post.id) ? replacements.get(post.id) ?? post : post),
+    })
+    const result = await this.repository.apply({
+      expectedManifestRevision: snapshot.revision,
+      manifest,
+      contentChecks,
+    })
+    return { ...result, posts: entries }
   }
 
   async updateBlog(command: UpdateBlogCommand): Promise<MutationResult> {
@@ -145,6 +286,7 @@ export class AdminService {
       content: {
         path: command.content.path,
         mediaType: command.content.mediaType,
+        revision: revisionOf(command.content.text),
       },
     }
     const manifest = validateManifest({
@@ -208,8 +350,17 @@ export class AdminService {
       summary: command.patch.summary ?? current.summary,
       tags: command.patch.tags === undefined ? current.tags : [...command.patch.tags],
       content: command.patch.content?.mediaType === undefined
-        ? current.content
-        : { ...current.content, mediaType: command.patch.content.mediaType },
+        ? command.patch.content
+          ? {
+              ...current.content,
+              revision: revisionOf(command.patch.content.text),
+            }
+          : current.content
+        : {
+            ...current.content,
+            mediaType: command.patch.content.mediaType,
+            revision: revisionOf(command.patch.content.text),
+          },
     }
     const postChanged = JSON.stringify(nextPost) !== JSON.stringify(current)
     if (! postChanged && ! contentChanged) {

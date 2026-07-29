@@ -29,9 +29,15 @@ export const ManifestRelativePath = z.string().superRefine((value, ctx) => {
 export const ManifestMediaType = z.enum(['text/markdown', 'text/html'])
 export type ManifestMediaType = z.infer<typeof ManifestMediaType>
 
+export const ContentRevision = z
+  .string()
+  .regex(/^sha256:[a-f0-9]{64}$/)
+export type ContentRevision = z.infer<typeof ContentRevision>
+
 export const PostContentReference = z.object({
   path: ManifestRelativePath,
   mediaType: ManifestMediaType,
+  revision: ContentRevision.optional(),
 }).passthrough()
 export type PostContentReference = z.infer<typeof PostContentReference>
 
