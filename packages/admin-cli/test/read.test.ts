@@ -158,6 +158,23 @@ describe('admin CLI read commands', () => {
     })
   })
 
+  it('selects post metadata fields for JSON get output', async () => {
+    await expect(runJson(
+      'post', 'get', 'hello',
+      '--fields', 'title,summary',
+    )).resolves.toEqual({
+      post: {
+        title: 'Hello',
+        summary: '',
+      },
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      content: {
+        text: '# Hello\n',
+        revision: expect.stringMatching(/^sha256:/),
+      },
+    })
+  })
+
   it('keeps route and id references in separate namespaces', async () => {
     const manifestPath = path.join(tempDir, '@albaz/index.json')
     const manifest = JSON.parse(
@@ -207,9 +224,24 @@ describe('admin CLI read commands', () => {
     )
     const shown = await runHuman('post', 'get', 'hello')
     expect(shown).not.toContain('ID:')
+    expect(shown).toContain('Summary: none')
     expect(shown).toMatch(
       /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
     )
+  })
+
+  it('selects visible metadata fields in human-readable get output', async () => {
+    const shown = await runHuman(
+      'post', 'get', 'hello',
+      '--fields', 'summary,tags',
+      '--no-pager',
+    )
+
+    expect(shown).toMatch(/^Summary: none\nTags: test\n/)
+    expect(shown).not.toMatch(/^Hello\n/)
+    expect(shown).not.toContain('Route:')
+    expect(shown).not.toContain('Content path:')
+    expect(shown).toContain('Content:\n# Hello\n')
   })
 
   it('selects visible fields in human-readable post lists', async () => {
@@ -243,7 +275,7 @@ describe('admin CLI read commands', () => {
     expect(pagerRunner).toHaveBeenCalledWith(
       'configured-pager',
       expect.stringMatching(
-        /^Hello\nRoute: hello[\s\S]*\nContent:\n# Hello\n$/,
+        /^Hello\nSummary: none\nRoute: hello[\s\S]*\nContent:\n# Hello\n$/,
       ),
     )
   })

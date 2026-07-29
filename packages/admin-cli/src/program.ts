@@ -20,7 +20,7 @@ import { postReferenceFromCli } from './reference'
 import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
-export { POST_LIST_FIELDS } from './post-fields'
+export { POST_FIELDS } from './post-fields'
 export type {
   SelectChoice,
   SelectRequest,
@@ -30,6 +30,7 @@ export type {
 interface AdminOptionReader {
   optsWithGlobals(): {
     dataDir?: string
+    fields?: string
     json?: boolean
   }
 }
@@ -120,7 +121,10 @@ const runPostGet = async (
 ) => (await import('./commands/read')).getPost(
   await contextFor(command, io, resolveDataDir),
   reference,
-  options,
+  {
+    ...options,
+    fields: command.optsWithGlobals().fields,
+  },
   pagerRunner,
 )
 
@@ -296,6 +300,7 @@ export const registerAdminCommands = <
     .addOption(postIdOption())
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print directly without a pager')
+    .configureHelp({ showGlobalOptions: true })
     .action((routePath, options, command) =>
       runPostGet(
         postReferenceFromCli(routePath, options.id),

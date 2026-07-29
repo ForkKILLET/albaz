@@ -63,7 +63,7 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 博客标题使用 `blog set title` 管理；可信 HTML 页脚使用 `blog set footer '<p>…</p>'` 设置，并可通过 `blog unset footer` 移除。bare `blog` 的文本概览只报告页脚是否配置，`--json` 返回完整 metadata。
 
-bare `post` 的文本列表默认包含 title、summary、route、content、updatedAt 和 tags。可通过 `-f, --fields title,summary,tags` 选择字段；显式选择同样会裁剪 JSON 中的文章对象，count 与 manifest revision 不受影响，未指定时 JSON 保持完整。字段值支持按逗号分段补全。
+bare `post` 的文本列表默认包含 title、summary、route、content、updatedAt 和 tags；`post get` 默认显示除 ID 外的全部 metadata，包括 summary。两者都可通过 `-f, --fields title,summary,tags` 选择字段；显式选择同样会裁剪 JSON 中的文章 metadata，列表 count/revision 以及 get 的 revision/正文不受影响，未指定时 JSON 保持完整。字段值支持按逗号分段补全。
 
 `post get/edit/update/remove` 的位置参数只接受当前 `route.path`；稳定 ID 必须显式写成 `--id <id>`。两种形式不能混用，位置参数也不会回退为裸 ID。route 修改后应使用新 route，稳定 ID 不受影响。文章 ID 由 create 自动生成，默认的人类可读输出会隐藏它，`--json` 仍保留完整值。
 

@@ -2,7 +2,7 @@ import { Argument, Command, Option } from '@commander-js/extra-typings'
 import type { OptionValues } from '@commander-js/extra-typings'
 import {
   listPostSelectorCompletions,
-  POST_LIST_FIELDS,
+  POST_FIELDS,
   registerAdminCommands,
 } from '@albaz/admin-cli'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
@@ -146,7 +146,7 @@ const completeOptionValue: OptionCompletionProvider = ({
       .split(',')
       .filter(Boolean),
   )
-  const descriptions: Record<(typeof POST_LIST_FIELDS)[number], string> = {
+  const descriptions: Record<(typeof POST_FIELDS)[number], string> = {
     id: 'stable post id',
     title: 'post title',
     summary: 'post summary',
@@ -156,7 +156,7 @@ const completeOptionValue: OptionCompletionProvider = ({
     updatedAt: 'last update time',
     tags: 'post tags',
   }
-  return POST_LIST_FIELDS
+  return POST_FIELDS
     .filter(field => ! selected.has(field) && field.startsWith(partial))
     .map(field => ({
       group: 'value',

@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  DEFAULT_POST_GET_FIELDS,
   DEFAULT_POST_LIST_FIELDS,
-  parsePostListFields,
+  parsePostFields,
 } from '../src/post-fields'
 
-describe('post list fields', () => {
+describe('post fields', () => {
   it('leaves an omitted selection distinguishable from the human defaults', () => {
-    expect(parsePostListFields(undefined)).toBeUndefined()
+    expect(parsePostFields(undefined)).toBeUndefined()
+    expect(DEFAULT_POST_GET_FIELDS).toContain('summary')
     expect(DEFAULT_POST_LIST_FIELDS).toContain('summary')
   })
 
   it('parses, trims, deduplicates, and preserves field order', () => {
-    expect(parsePostListFields('summary, title,summary,tags')).toEqual([
+    expect(parsePostFields('summary, title,summary,tags')).toEqual([
       'summary',
       'title',
       'tags',
@@ -20,7 +22,7 @@ describe('post list fields', () => {
   })
 
   it('rejects empty or unknown fields with available choices', () => {
-    expect(() => parsePostListFields('title,,author')).toThrowError(
+    expect(() => parsePostFields('title,,author')).toThrowError(
       expect.objectContaining({
         code: 'post_fields_invalid',
         invalidFields: ['', 'author'],

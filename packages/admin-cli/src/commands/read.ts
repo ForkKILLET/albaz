@@ -12,11 +12,12 @@ import {
 import type { BlogOverview } from '../format'
 import type { PagerRunner } from '../pager'
 import { resolvePager, runPager } from '../pager'
-import { parsePostListFields } from '../post-fields'
+import { parsePostFields } from '../post-fields'
 import type { PostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
 export interface GetPostOptions {
+  fields?: string
   pager?: string | boolean
 }
 
@@ -66,7 +67,7 @@ export const listPosts = async (
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const snapshot = await admin.getSnapshot()
-  const fields = parsePostListFields(options.fields)
+  const fields = parsePostFields(options.fields)
   const result = {
     count: snapshot.manifest.posts.length,
     manifestRevision: snapshot.revision,
@@ -92,10 +93,22 @@ export const getPost = async (
   pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const post = await createAdminCliWorkflow(admin).getPost(reference)
-  const humanReadable = formatPost(post, { color: context.color })
+  const snapshot = await createAdminCliWorkflow(admin).getPost(reference)
+  const fields = parsePostFields(options.fields)
+  const result = fields
+    ? {
+        ...snapshot,
+        post: Object.fromEntries(
+          fields.map(field => [field, snapshot.post[field]]),
+        ),
+      }
+    : snapshot
+  const humanReadable = formatPost(snapshot, {
+    color: context.color,
+    fields,
+  })
   if (context.json) {
-    context.write(post, humanReadable)
+    context.write(result, humanReadable)
     return
   }
 
@@ -104,7 +117,7 @@ export const getPost = async (
     const userConfig = await loadUserConfig()
     const pager = resolvePager(options.pager, userConfig.pager)
     if (! pager) {
-      context.write(post, humanReadable)
+      context.write(result, humanReadable)
       return
     }
     try {
@@ -120,5 +133,5 @@ export const getPost = async (
       // Reading succeeded, so fall back to direct output.
     }
   }
-  context.write(post, humanReadable)
+  context.write(result, humanReadable)
 }

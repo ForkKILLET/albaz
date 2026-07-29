@@ -8,9 +8,10 @@ import type {
 import pc from 'picocolors'
 
 import {
+  DEFAULT_POST_GET_FIELDS,
   DEFAULT_POST_LIST_FIELDS,
 } from './post-fields'
-import type { PostListField } from './post-fields'
+import type { PostField } from './post-fields'
 
 type ManifestPost = BlogSnapshot['manifest']['posts'][number]
 
@@ -30,7 +31,11 @@ export interface HumanFormatOptions {
 }
 
 export interface PostListFormatOptions extends HumanFormatOptions {
-  fields?: readonly PostListField[]
+  fields?: readonly PostField[]
+}
+
+export interface PostFormatOptions extends HumanFormatOptions {
+  fields?: readonly PostField[]
 }
 
 export interface PostCreatePreview {
@@ -173,22 +178,44 @@ export const formatPostList = (
 
 export const formatPost = (
   snapshot: PostSnapshot,
-  options?: HumanFormatOptions,
+  options?: PostFormatOptions,
 ): string => {
   const { post, content } = snapshot
   const colors = colorsFor(options)
+  const fields = options?.fields ?? DEFAULT_POST_GET_FIELDS
+  const metadata = fields.flatMap(selected => {
+    switch (selected) {
+      case 'id':
+        return [field(colors, 'ID', colors.cyan(post.id))]
+      case 'title':
+        return [colors.bold(oneLine(post.title) || '(untitled)')]
+      case 'summary':
+        return [field(
+          colors,
+          'Summary',
+          oneLine(post.summary) || colors.dim('none'),
+        )]
+      case 'route':
+        return [field(colors, 'Route', colors.blue(post.route.path))]
+      case 'content':
+        return [
+          field(colors, 'Content path', post.content.path),
+          field(colors, 'Media type', post.content.mediaType),
+        ]
+      case 'createdAt':
+        return [field(colors, 'Created', formatDate(post.createdAt, options))]
+      case 'updatedAt':
+        return [field(colors, 'Updated', formatDate(post.updatedAt, options))]
+      case 'tags':
+        return [field(
+          colors,
+          'Tags',
+          post.tags.length ? colors.magenta(post.tags.join(', ')) : 'none',
+        )]
+    }
+  })
   return [
-    colors.bold(oneLine(post.title) || '(untitled)'),
-    field(colors, 'Route', colors.blue(post.route.path)),
-    field(colors, 'Content path', post.content.path),
-    field(colors, 'Media type', post.content.mediaType),
-    field(colors, 'Created', formatDate(post.createdAt, options)),
-    field(colors, 'Updated', formatDate(post.updatedAt, options)),
-    field(
-      colors,
-      'Tags',
-      post.tags.length ? colors.magenta(post.tags.join(', ')) : 'none',
-    ),
+    ...metadata,
     field(
       colors,
       'Manifest revision',

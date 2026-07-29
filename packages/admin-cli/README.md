@@ -14,11 +14,12 @@ albaz --data-dir ./data blog
 albaz --data-dir ./data post
 albaz --data-dir ./data post --fields title,summary,tags
 albaz --data-dir ./data post get <route-path>
+albaz --data-dir ./data post get <route-path> --fields title,summary
 albaz --data-dir ./data post edit <route-path>
 albaz --data-dir ./data post get --id <stable-id>
 ```
 
-不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata，文本默认显示 title、summary、route、content、updatedAt 和 tags。`-f, --fields <fields>` 接受逗号分隔的 `id`、`title`、`summary`、`route`、`content`、`createdAt`、`updatedAt`、`tags`，用于调整列表密度，例如 `albaz post -f title,summary,tags`。显式选择会同时裁剪 `--json` 中每篇文章的对象；列表 `count` 与 `manifestRevision` 始终保留。未指定 fields 时 JSON 继续返回完整文章对象。未知或空字段会返回 `post_fields_invalid`。
+不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata，文本默认显示 title、summary、route、content、updatedAt 和 tags。`post get` 默认显示除 ID 外的全部 metadata，包括 summary。两者的 `-f, --fields <fields>` 都接受逗号分隔的 `id`、`title`、`summary`、`route`、`content`、`createdAt`、`updatedAt`、`tags`。例如 `albaz post -f title,summary,tags` 或 `albaz post get hello --fields title,summary`。显式选择会同时裁剪 `--json` 中相应的文章 metadata；列表 `count` 与 `manifestRevision` 始终保留，get 的 manifest/content revision 和正文也始终保留。未指定 fields 时 JSON 继续返回完整文章对象。未知或空字段会返回 `post_fields_invalid`。
 
 shell completion 会补全 `--fields` 当前逗号分段，并跳过已经选过的字段。
 
