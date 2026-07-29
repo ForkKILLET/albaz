@@ -59,6 +59,7 @@ await admin.syncContent({
 - `syncContent()` 可同步全部文章或指定 `ids`。首次初始化 revision 不改变 `updatedAt`，确认外部修改时才更新时间；无变化时不写 manifest；
 - `getPost()` 按完整稳定 `id` 查询，不从路由或正文路径推导；
 - validation 会检查 manifest v1、正文存在性、普通文件类型、可读性、空正文、符号链接越界，以及缺失或不匹配的正文 revision；revision 问题当前作为 warning 报告；
+- Markdown 的 inline link 和 reference link 使用 `@albaz/schema` 的共享规则相对 `content.path` 解析。指向已有文章 `content.path` 的链接有效；无法解析或越出数据根的相对链接，以及指向不存在的 `.md`、`.markdown`、`.htm`、`.html` 目标，会作为 warning 报告。图片和其他扩展名按静态资源处理，不要求出现在 manifest；
 - 数据根目录会先 canonicalize，因此可以通过指向真实数据目录的符号链接打开。
 - `updateBlog()` 可独立修改标题、设置可信 HTML 页脚或用 `footer: null` 移除页脚；它与 `createPost()`、`updatePost()`、`removePost()` 都使用乐观并发，revision 过期时抛出结构化的 `RevisionConflictError`；
 - ID 和时间由 core 生成，也可在测试中注入；更新会保持 manifest 根、blog、post、route 和 content 的未知扩展字段；

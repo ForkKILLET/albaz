@@ -106,6 +106,8 @@ export type ValidationIssueCode =
   | 'content_empty'
   | 'content_revision_missing'
   | 'content_revision_mismatch'
+  | 'content_link_invalid'
+  | 'content_post_link_missing'
 
 export interface ValidationIssue {
   severity: ValidationSeverity

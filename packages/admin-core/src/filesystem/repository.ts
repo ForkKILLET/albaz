@@ -1,7 +1,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
+import {
+  MANIFEST_PATH,
+  ManifestV1,
+  resolveContentLink,
+} from '@albaz/schema'
 
 import {
   ContentReadError,
@@ -27,6 +31,7 @@ import {
   recoverTransactions,
 } from './transactions'
 import { revisionOf } from '../revision'
+import { extractMarkdownLinks } from '../markdown'
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
@@ -41,6 +46,8 @@ const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[
     message: issue.message,
     path: issue.path.map(String).join('.'),
   }))
+
+const postContentExtensionPattern = /\.(?:html?|markdown|md)$/i
 
 export interface OpenFileSystemRepositoryOptions {
   dataDir: string
@@ -169,6 +176,10 @@ export class FileSystemBlogRepository implements BlogRepository {
       return { valid: false, issues }
     }
 
+    const postsByContentPath = new Map(
+      snapshot.manifest.posts.map(post => [post.content.path, post]),
+    )
+
     for (const post of snapshot.manifest.posts) {
       try {
         const content = await this.readContent(post.content.path)
@@ -198,6 +209,38 @@ export class FileSystemBlogRepository implements BlogRepository {
             path: post.content.path,
             postId: post.id,
           })
+        }
+        if (post.content.mediaType === 'text/markdown') {
+          for (const link of extractMarkdownLinks(content.text)) {
+            const resolved = resolveContentLink(
+              link.href,
+              post.content.path,
+              postsByContentPath,
+            )
+            const location = link.line === undefined ? '' : ` at line ${link.line}`
+            if (resolved.kind === 'invalid') {
+              issues.push({
+                severity: 'warning',
+                code: 'content_link_invalid',
+                message: `Invalid relative Markdown link${location}: ${link.href}`,
+                path: post.content.path,
+                postId: post.id,
+              })
+            }
+            else if (
+              resolved.kind === 'relative'
+              && ! resolved.post
+              && postContentExtensionPattern.test(resolved.contentPath)
+            ) {
+              issues.push({
+                severity: 'warning',
+                code: 'content_post_link_missing',
+                message: `Relative Markdown link does not reference a post${location}: ${link.href}`,
+                path: post.content.path,
+                postId: post.id,
+              })
+            }
+          }
         }
       }
       catch (error) {
