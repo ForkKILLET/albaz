@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RUNTIME_CONFIG_PATH } from '@albaz/schema'
 import { build } from '../src/commands/build'
@@ -65,5 +65,39 @@ describe('build runtime config', () => {
       version: 1,
       dataEndpoint: 'https://custom.example/data/',
     })
+  })
+
+  it('refuses unsynchronized local content before starting Vite', async () => {
+    await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
+    await fs.mkdir(path.join(tempDir, 'data/content'), { recursive: true })
+    await fs.writeFile(
+      path.join(tempDir, 'data/@albaz/index.json'),
+      `${JSON.stringify({
+        version: 1,
+        blog: { title: 'Build Gate' },
+        posts: [{
+          id: 'post-id',
+          route: { path: 'post' },
+          title: 'Post',
+          summary: '',
+          createdAt: '2026-07-23T00:00:00.000Z',
+          updatedAt: '2026-07-23T00:00:00.000Z',
+          tags: [],
+          content: {
+            path: 'content/post.md',
+            mediaType: 'text/markdown',
+          },
+        }],
+      })}\n`,
+    )
+    await fs.writeFile(path.join(tempDir, 'data/content/post.md'), '# Post\n')
+    await fs.writeFile(
+      path.join(tempDir, 'albaz.config.yaml'),
+      'data:\n  endpoint: ./data\n  localDir: ./data\n',
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(build()).rejects.toThrow(/content is not synchronized/)
+    await expect(fs.access(path.join(tempDir, 'output'))).rejects.toThrow()
   })
 })

@@ -8,6 +8,7 @@ import { getDistDir } from '../utils/distDir'
 import { safeStat } from '../utils/utils'
 import { logger } from '../utils/logger'
 import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
+import { assertContentSynchronized } from '../utils/content'
 
 export interface ExportOptions {
   configFile?: string
@@ -15,6 +16,8 @@ export interface ExportOptions {
 
 export const exportSite = async ({ configFile }: ExportOptions = {}) => {
   const configLoader = createProjectConfigLoader({ configFile })
+  const config = await configLoader.load()
+  await assertContentSynchronized(config.data.localDir)
   const distDir = await getDistDir({ distMode: 'prebuilt' })
 
   const stat = await safeStat('./dist')
@@ -45,7 +48,6 @@ export const exportSite = async ({ configFile }: ExportOptions = {}) => {
   })
 
   await logger.task('writing runtime config', async () => {
-    const config = await configLoader.load()
     await writeRuntimeConfig('./dist', createRuntimeConfig({
       dataEndpoint: config.data.endpoint,
     }))

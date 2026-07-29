@@ -118,4 +118,49 @@ describe('dev server', () => {
       await service.close()
     }
   })
+
+  it('warns about unsynchronized local content without blocking dev', async () => {
+    await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
+    await fs.mkdir(path.join(tempDir, 'data/content'), { recursive: true })
+    await fs.writeFile(
+      path.join(tempDir, 'data/@albaz/index.json'),
+      `${JSON.stringify({
+        version: 1,
+        blog: { title: 'Dev Warning' },
+        posts: [{
+          id: 'post-id',
+          route: { path: 'post' },
+          title: 'Post',
+          summary: '',
+          createdAt: '2026-07-23T00:00:00.000Z',
+          updatedAt: '2026-07-23T00:00:00.000Z',
+          tags: [],
+          content: {
+            path: 'content/post.md',
+            mediaType: 'text/markdown',
+          },
+        }],
+      })}\n`,
+    )
+    await fs.writeFile(path.join(tempDir, 'data/content/post.md'), '# Post\n')
+    await fs.writeFile(
+      path.join(tempDir, 'albaz.config.yaml'),
+      'data:\n  endpoint: ./data\n  localDir: ./data\n',
+    )
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const service = await startDevServer({
+      host: '127.0.0.1',
+      port: 0,
+      dataMode: 'direct',
+    })
+    try {
+      expect(consoleError.mock.calls.flat().join('\n'))
+        .toContain('content is not synchronized')
+      expect(service.server.listening).toBe(true)
+    }
+    finally {
+      await service.close()
+    }
+  })
 })

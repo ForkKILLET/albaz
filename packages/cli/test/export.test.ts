@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RUNTIME_CONFIG_PATH } from '@albaz/schema'
 import { exportSite } from '../src/commands/export'
@@ -68,5 +68,40 @@ describe('export runtime config', () => {
       version: 1,
       dataEndpoint: 'https://example.test/exported-data/',
     })
+  })
+
+  it('checks local content before replacing an existing dist', async () => {
+    await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
+    await fs.writeFile(
+      path.join(tempDir, 'data/@albaz/index.json'),
+      `${JSON.stringify({
+        version: 1,
+        blog: { title: 'Export Gate' },
+        posts: [{
+          id: 'missing-post',
+          route: { path: 'missing' },
+          title: 'Missing',
+          summary: '',
+          createdAt: '2026-07-23T00:00:00.000Z',
+          updatedAt: '2026-07-23T00:00:00.000Z',
+          tags: [],
+          content: {
+            path: 'missing.md',
+            mediaType: 'text/markdown',
+          },
+        }],
+      })}\n`,
+    )
+    await fs.writeFile(
+      path.join(tempDir, 'albaz.config.yaml'),
+      'data:\n  endpoint: ./data\n  localDir: ./data\n',
+    )
+    await fs.mkdir(path.join(tempDir, 'dist'))
+    await fs.writeFile(path.join(tempDir, 'dist/keep.txt'), 'keep')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(exportSite()).rejects.toThrow(/content is not synchronized/)
+    await expect(fs.readFile(path.join(tempDir, 'dist/keep.txt'), 'utf8'))
+      .resolves.toBe('keep')
   })
 })

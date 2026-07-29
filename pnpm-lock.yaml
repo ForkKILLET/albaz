@@ -85,6 +85,9 @@ importers:
       '@albaz/admin-cli':
         specifier: workspace:^
         version: link:../admin-cli
+      '@albaz/admin-core':
+        specifier: workspace:^
+        version: link:../admin-core
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema

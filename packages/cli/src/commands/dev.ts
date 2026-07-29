@@ -8,6 +8,7 @@ import type { ServeOptions } from '../utils/serve'
 import { resolveViteConfigPath } from '../utils/utils'
 import { logger, viteLogger } from '../utils/logger'
 import { waitForServerShutdown } from '../utils/shutdown'
+import { warnIfContentUnsynchronized } from '../utils/content'
 
 export interface DevOptions extends ServeOptions {
   configFile?: string
@@ -40,6 +41,8 @@ export async function startDevServer(options: DevOptions) {
   if (! await resolveViteConfigPath()) {
     logger.fatal(`missing Vite config file`)
   }
+  const config = await configLoader.load()
+  await warnIfContentUnsynchronized(options.dataDir ?? config.data.localDir)
 
   const viteServer = await Vite.createServer({
     server: {
