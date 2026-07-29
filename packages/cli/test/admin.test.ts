@@ -71,6 +71,8 @@ describe('flat admin commands', () => {
       'build',
       'preview',
       'export',
+      'status',
+      'sync',
       'validate',
       'blog',
       'post',
@@ -80,6 +82,7 @@ describe('flat admin commands', () => {
     expect(blog?.commands.map(command => command.name())).not.toContain('show')
     expect(post?.commands.map(command => command.name())).not.toContain('list')
     expect(post?.commands.map(command => command.name())).toContain('edit')
+    expect(post?.commands.map(command => command.name())).toContain('sync')
   })
 
   it('executes the shared post commands through albaz', async () => {

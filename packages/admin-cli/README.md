@@ -10,11 +10,14 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 
 ```sh
 albaz --data-dir ./data validate
+albaz --data-dir ./data status
+albaz --data-dir ./data sync
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
 albaz --data-dir ./data post --fields title,summary,tags
 albaz --data-dir ./data post get <route-path>
 albaz --data-dir ./data post get <route-path> --fields title,summary
+albaz --data-dir ./data post sync <route-path>
 albaz --data-dir ./data post edit <route-path>
 albaz --data-dir ./data post get --id <stable-id>
 ```
@@ -22,6 +25,16 @@ albaz --data-dir ./data post get --id <stable-id>
 不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata，文本默认显示 title、summary、route、content、updatedAt 和 tags。`post get` 默认显示除 ID 外的全部 metadata，包括 summary。两者的 `-f, --fields <fields>` 都接受逗号分隔的 `id`、`title`、`summary`、`route`、`content`、`createdAt`、`updatedAt`、`tags`。例如 `albaz post -f title,summary,tags` 或 `albaz post get hello --fields title,summary`。显式选择会同时裁剪 `--json` 中相应的文章 metadata；列表 `count` 与 `manifestRevision` 始终保留，get 的 manifest/content revision 和正文也始终保留。未指定 fields 时 JSON 继续返回完整文章对象。未知或空字段会返回 `post_fields_invalid`。
 
 shell completion 会补全 `--fields` 当前逗号分段，并跳过已经选过的字段。
+
+直接使用编辑器修改正文文件是受支持的工作流：
+
+```sh
+$EDITOR data/content/hello.md
+albaz status
+albaz sync
+```
+
+`status` 比较 manifest 中持久化的 `content.revision` 与文件实际 SHA-256，只读且 dirty 时仍正常退出；人类输出只列出待处理文章，`--json` 返回全部文章及两个 revision。`sync` 确认全部当前正文，`post sync <route-path>` 或 `post sync --id <stable-id>` 只确认一篇。首次为旧数据初始化 revision 不改变 `updatedAt`；确认外部修改时才更新时间。重复同步不会写 manifest。
 
 `--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
 
@@ -70,7 +83,7 @@ albaz -d ./data post update <route-path> \
 albaz -d ./data post remove <route-path>
 ```
 
-`post get/edit/update/remove` 的位置参数只表示当前 `route.path`。需要按稳定身份调用时使用显式的 `--id <id>`，例如 `albaz post edit --id 857d62aa-…`；位置参数与 `--id` 不能同时提供，也不会把未命中的 route 当成裸 ID 再尝试。route 改名后位置参数应使用新 route，稳定 ID 不受影响。
+`post get/edit/update/remove/sync` 的位置参数只表示当前 `route.path`。需要按稳定身份调用时使用显式的 `--id <id>`，例如 `albaz post edit --id 857d62aa-…`；位置参数与 `--id` 不能同时提供，也不会把未命中的 route 当成裸 ID 再尝试。route 改名后位置参数应使用新 route，稳定 ID 不受影响。
 
 文章 ID 由 `post create` 自动生成 UUID，属于不可变的内部身份。默认的人类可读列表、详情和创建结果不显示 ID；`--json` 结果保留完整 ID，供脚本、缓存和高级排障使用。CLI 不提供自定义或修改 ID 的入口。
 

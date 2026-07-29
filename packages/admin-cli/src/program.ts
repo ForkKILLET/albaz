@@ -212,6 +212,24 @@ const runPostRemove = async (
   reference,
 )
 
+const runContentStatus = async (
+  command: AdminOptionReader,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+) => (await import('./commands/sync')).showContentStatus(
+  await contextFor(command, io, resolveDataDir),
+)
+
+const runContentSync = async (
+  reference: PostReference | undefined,
+  command: AdminOptionReader,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+) => (await import('./commands/sync')).syncContent(
+  await contextFor(command, io, resolveDataDir),
+  reference,
+)
+
 const mediaTypeOption = () => new Option(
   '--media-type <type>',
   'content media type',
@@ -248,6 +266,18 @@ export const registerAdminCommands = <
     .description('validate the manifest and referenced content')
     .action((_options, command) =>
       runValidate(command, io, resolveDataDir))
+
+  adminCli
+    .command('status')
+    .description('show content synchronization status')
+    .action((_options, command) =>
+      runContentStatus(command, io, resolveDataDir))
+
+  adminCli
+    .command('sync')
+    .description('record current content revisions')
+    .action((_options, command) =>
+      runContentSync(undefined, command, io, resolveDataDir))
 
   const blog = adminCli
     .command('blog')
@@ -385,6 +415,19 @@ export const registerAdminCommands = <
     .addOption(postIdOption())
     .action((routePath, options, command) =>
       runPostRemove(
+        postReferenceFromCli(routePath, options.id),
+        command,
+        io,
+        resolveDataDir,
+      ))
+
+  post
+    .command('sync')
+    .description('record the current revision of one post content file')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .action((routePath, options, command) =>
+      runContentSync(
         postReferenceFromCli(routePath, options.id),
         command,
         io,

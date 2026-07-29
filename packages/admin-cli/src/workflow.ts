@@ -1,5 +1,7 @@
 import type {
   AdminService,
+  ContentStatusReport,
+  ContentSyncResult,
   CreatePostCommand,
   MutationResult,
   PostSnapshot,
@@ -36,6 +38,8 @@ export interface PostEditSession {
 }
 
 export interface AdminCliWorkflow {
+  getContentStatus(reference?: PostReference): Promise<ContentStatusReport>
+  syncContent(reference?: PostReference): Promise<ContentSyncResult>
   getPost(reference: PostReference): ReturnType<AdminService['getPost']>
   setBlogTitle(title: string): Promise<MutationResult>
   setBlogFooter(html: string): Promise<MutationResult>
@@ -68,6 +72,24 @@ const resolvePostId = (
 export const createAdminCliWorkflow = (
   admin: AdminService,
 ): AdminCliWorkflow => ({
+  async getContentStatus(reference) {
+    if (! reference) return admin.getContentStatus()
+    const snapshot = await admin.getSnapshot()
+    return admin.getContentStatus([
+      resolvePostId(snapshot.manifest, reference),
+    ])
+  },
+
+  async syncContent(reference) {
+    const snapshot = await admin.getSnapshot()
+    return admin.syncContent({
+      expectedManifestRevision: snapshot.revision,
+      ...(reference
+        ? { ids: [resolvePostId(snapshot.manifest, reference)] }
+        : {}),
+    })
+  },
+
   async getPost(reference) {
     const snapshot = await admin.getSnapshot()
     return admin.getPost(resolvePostId(snapshot.manifest, reference))

@@ -1,5 +1,7 @@
 import type {
   BlogSnapshot,
+  ContentStatusReport,
+  ContentSyncResult,
   MutationResult,
   PostSnapshot,
   RemovePostResult,
@@ -307,6 +309,92 @@ const changedFiles = (
       }),
     ]
   : [field(colors, 'Changes', colors.dim('none'))]
+
+const contentState = (
+  state: ContentStatusReport['posts'][number]['state'],
+  colors: Colors,
+): string => {
+  switch (state) {
+    case 'clean':
+      return colors.green(state)
+    case 'modified':
+    case 'uninitialized':
+      return colors.yellow(state)
+    case 'missing':
+    case 'outside-data-root':
+    case 'unreadable':
+      return colors.red(state)
+  }
+}
+
+export const formatContentStatus = (
+  report: ContentStatusReport,
+  options?: HumanFormatOptions,
+): string => {
+  const colors = colorsFor(options)
+  const pending = report.posts.filter(post => post.state !== 'clean')
+  return [
+    field(
+      colors,
+      'Content',
+      report.clean ? colors.green('clean') : colors.yellow('changes pending'),
+    ),
+    field(colors, 'Posts', colors.bold(report.posts.length)),
+    field(
+      colors,
+      'Pending',
+      pending.length ? colors.yellow(pending.length) : colors.green(0),
+    ),
+    field(
+      colors,
+      'Manifest revision',
+      colors.dim(report.manifestRevision),
+    ),
+    ...(pending.length
+      ? [
+          '',
+          pending.map(post => [
+            `${colors.cyan('-')} ${colors.bold(post.routePath)}`,
+            `  ${field(colors, 'State', contentState(post.state, colors))}`,
+            `  ${field(colors, 'Content', post.contentPath)}`,
+            ...(post.message
+              ? [`  ${field(colors, 'Message', oneLine(post.message))}`]
+              : []),
+          ].join('\n')).join('\n\n'),
+        ]
+      : []),
+  ].join('\n')
+}
+
+export const formatContentSync = (
+  result: ContentSyncResult,
+  options?: HumanFormatOptions,
+): string => {
+  const colors = colorsFor(options)
+  const changedPosts = result.posts.filter(post => post.state !== 'clean')
+  return [
+    changedPosts.length
+      ? colors.green(colors.bold(`Content synchronized: ${changedPosts.length}`))
+      : colors.green(colors.bold('Content already synchronized')),
+    field(
+      colors,
+      'Manifest revision',
+      colors.dim(result.manifestRevision),
+    ),
+    ...(changedPosts.length
+      ? [
+          colors.bold('Posts:'),
+          ...changedPosts.map(post => {
+            const state = post.state === 'initialized'
+              ? colors.cyan(post.state)
+              : colors.yellow(post.state)
+            return `  ${colors.cyan('-')} ${post.routePath}: ${state}`
+          }),
+        ]
+      : []),
+    ...changedFiles(result, colors),
+  ].join('\n')
+}
 
 export const formatMutation = (
   summary: string,
