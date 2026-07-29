@@ -64,6 +64,7 @@ describe('PostStore', () => {
     expect(content).toEqual({
       text: '# Hello',
       mediaType: 'text/markdown',
+      post: meta,
     })
     expect(contentAgain).toBe(content)
     await store.getPostContent('notes/hello')

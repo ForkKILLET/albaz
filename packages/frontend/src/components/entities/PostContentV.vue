@@ -13,7 +13,7 @@ defineProps<{
       <div v-html="content.text" class="html"></div>
     </template>
     <template v-else>
-      <Markdown :source="content.text" />
+      <Markdown :source="content.text" :post="content.post" />
     </template>
   </div>
 </template>

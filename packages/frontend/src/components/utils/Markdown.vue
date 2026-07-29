@@ -1,33 +1,67 @@
 <script setup lang="ts">
+import type { PostMeta } from '@albaz/schema'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
 import Await from '#comp/utils/Await.vue'
+import { kPostStore, mustInject } from '#util/injections'
+import { renderMarkdown } from '#util/markdown'
 
-import { unified } from 'unified'
-import remarkParse from 'remark-parse'
-import remarkEmoji from 'remark-emoji'
-import remarkRehype from 'remark-rehype'
-import rehypeStringify from 'rehype-stringify'
-
-defineProps<{
+const props = defineProps<{
   source: string
+  post: PostMeta
 }>()
 
-const render = (source: string) => unified()
-  .use(remarkParse)
-  .use(remarkEmoji)
-  .use(remarkRehype)
-  .use(rehypeStringify)
-  .process(source)
-  .then(String)
+const route = useRoute()
+const router = useRouter()
+const blogStore = mustInject(kPostStore)
+const htmlRoot = ref<HTMLElement | null>(null)
+
+const postRouteHref = (routePath: string, suffix: string): string => (
+  router.resolve(`/post/${routePath}${suffix}`).href
+)
+
+const rendered = computed(() => renderMarkdown(
+  props.source,
+  (href, kind) => blogStore.resolveContentHref(
+    props.post,
+    href,
+    kind,
+    postRouteHref,
+  ),
+))
+
+const scrollToRouteFragment = async () => {
+  if (! route.hash || ! htmlRoot.value) {
+    return
+  }
+
+  await nextTick()
+  let fragment = route.hash.slice(1)
+  try {
+    fragment = decodeURIComponent(fragment)
+  }
+  catch {
+    return
+  }
+
+  const target = Array.from(htmlRoot.value.querySelectorAll<HTMLElement>('[id]'))
+    .find(element => element.id === fragment)
+  target?.scrollIntoView()
+}
+
+watch(htmlRoot, scrollToRouteFragment, { flush: 'post' })
+watch(() => route.hash, scrollToRouteFragment, { flush: 'post' })
 </script>
 
 <template>
-  <Await :promise="render(source)">
+  <Await :promise="rendered">
     <template #fallback>
       <pre>{{ source }}</pre>
     </template>
 
     <template #="{ data: html }">
-      <div v-html="html" class="html"></div>
+      <div ref="htmlRoot" v-html="html" class="html"></div>
     </template>
   </Await>
 </template>
