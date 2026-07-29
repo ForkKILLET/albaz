@@ -32,7 +32,7 @@ manifest v1 包含博客标题、可选的 HTML 页脚，以及稳定的文章 `
 
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 正文、Markdown 转换结果和 `blog.footer.html` 当前都直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿或页脚配置。
 
-Markdown 中的相对链接以当前文章的 `content.path` 所在目录为基准。链接规范化后若与另一篇文章的 `content.path` 完全匹配，frontend 会将其转换为目标文章的 hash-router URL；其余相对链接和所有图片 URL 则指向 `dataEndpoint` 下的静态资源。这样 `[下一篇](../notes/next.md)` 在编辑器中仍可直接跳转，而文章可独立修改 `route.path`。外部 URL 和根相对 URL保持原样。
+Markdown 中的相对链接以当前文章的 `content.path` 所在目录为基准。链接规范化后若与另一篇文章的 `content.path` 完全匹配，frontend 会将其转换为目标文章的 hash-router URL；其余相对链接和所有图片 URL 则指向 `dataEndpoint` 下的静态资源。这样 `[下一篇](../notes/next.md)` 在编辑器中仍可直接跳转，而文章可独立修改 `route.path`。外部 URL 和根相对 URL 保持原样。
 
 标题会生成稳定的 fragment id；`[本节](#heading)` 会被改写为当前文章的 router URL，并在异步正文渲染完成后滚动到目标标题。文章间链接也可携带 fragment，例如 `[安装](../guides/albaz.md#安装)`。
 

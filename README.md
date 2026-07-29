@@ -120,6 +120,19 @@ manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同�
 
 frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知版本都会报错。当前还没有从 frontmatter 自动生成索引或迁移旧 manifest 的命令。
 
+### Markdown 链接
+
+文章之间直接使用标准 Markdown 相对链接，不引入 Albaz 专有语法。相对路径以当前文章的 `content.path` 所在目录为基准；若规范化后的目标与另一篇文章的 `content.path` 完全匹配，frontend 会跳转到该文章的 `route.path`：
+
+```md
+[下一篇](../notes/next.md)
+[安装说明](../guides/albaz.md#安装)
+```
+
+因此这些链接在 VS Code 等文件编辑器中也能按正文目录工作，同时不要求公开 route 与文件路径一致。同页 `#fragment` 会兼容 hash router，Markdown 标题会自动生成 fragment id。未匹配文章的相对链接以及所有图片链接按 `dataEndpoint` 下的静态资源处理；外部 URL 和根相对 URL 保持原样。
+
+`albaz validate` 使用同一解析规则。无效或越出数据根的相对链接，以及指向不存在文章的 `.md`、`.markdown`、`.htm`、`.html` 链接会产生 warning；普通附件和图片目前不检查文件是否存在。
+
 ## CLI
 
 | 命令 | 当前行为 |
