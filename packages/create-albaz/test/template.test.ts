@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 
 import { describe, expect, it } from 'vitest'
@@ -5,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { renderDataManifestTemplate } from '../src/template'
 
 const manifestTemplateUrl = new URL('../templates/data/@albaz/index.json', import.meta.url)
+const contentTemplateUrl = new URL('../templates/data/hello-world.md', import.meta.url)
 const configTemplateUrl = new URL('../templates/prebuilt/albaz.config.yaml', import.meta.url)
 
 describe('create-albaz templates', () => {
@@ -36,6 +38,7 @@ describe('create-albaz templates', () => {
           content: {
             path: 'hello-world.md',
             mediaType: 'text/markdown',
+            revision: 'sha256:c9ec4a7b542052f48073c4f94a2380c28bb42dd4f2f37802fbcd8ce531a629ae',
           },
           createdAt: now,
           updatedAt: now,
@@ -57,5 +60,17 @@ describe('create-albaz templates', () => {
     expect(config).not.toContain('__BLOG_NAME__')
     expect(config).not.toContain('blogTitle')
     expect(config).not.toContain('dataDir')
+  })
+
+  it('keeps the example content revision synchronized with its bytes', async () => {
+    const [manifest, content] = await Promise.all([
+      fs.readFile(manifestTemplateUrl, 'utf8').then(JSON.parse),
+      fs.readFile(contentTemplateUrl),
+    ])
+    const revision = `sha256:${
+      createHash('sha256').update(content).digest('hex')
+    }`
+
+    expect(manifest.posts[0].content.revision).toBe(revision)
   })
 })

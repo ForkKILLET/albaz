@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 
 import { MANIFEST_PATH, parseManifest } from '@albaz/schema'
@@ -17,8 +18,11 @@ describe('development blog fixture', () => {
     expect(parsed.manifest.posts).not.toHaveLength(0)
 
     for (const post of parsed.manifest.posts) {
-      const content = await fs.readFile(new URL(post.content.path, fixtureRoot), 'utf8')
-      expect(content.trim()).not.toBe('')
+      const content = await fs.readFile(new URL(post.content.path, fixtureRoot))
+      expect(content.toString('utf8').trim()).not.toBe('')
+      expect(post.content.revision).toBe(
+        `sha256:${createHash('sha256').update(content).digest('hex')}`,
+      )
     }
   })
 })

@@ -13,7 +13,8 @@
       "summary": "My first post in Albaz",
       "content": {
         "path": "hello-world.md",
-        "mediaType": "text/markdown"
+        "mediaType": "text/markdown",
+        "revision": "sha256:c9ec4a7b542052f48073c4f94a2380c28bb42dd4f2f37802fbcd8ce531a629ae"
       },
       "createdAt": "__NOW__",
       "updatedAt": "__NOW__",

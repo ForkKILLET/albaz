@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,8 +39,14 @@ describe.skipIf(realDataDir === null)('external blog data', () => {
 
     for (const post of parsed.manifest.posts) {
       const contentFile = path.join(realDataDir, post.content.path)
-      const content = await fs.readFile(contentFile, 'utf8')
-      expect(content.trim(), `empty content for post ${post.id}`).not.toBe('')
+      const content = await fs.readFile(contentFile)
+      expect(
+        content.toString('utf8').trim(),
+        `empty content for post ${post.id}`,
+      ).not.toBe('')
+      expect(post.content.revision).toBe(
+        `sha256:${createHash('sha256').update(content).digest('hex')}`,
+      )
     }
   })
 })

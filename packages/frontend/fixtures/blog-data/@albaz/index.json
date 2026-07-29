@@ -22,7 +22,8 @@
       ],
       "content": {
         "path": "posts/welcome.md",
-        "mediaType": "text/markdown"
+        "mediaType": "text/markdown",
+        "revision": "sha256:c06afe433b45bbcbcec7df5025bcc315bdc2dbcdc638f473cf7979052e8b5b04"
       }
     }
   ]
