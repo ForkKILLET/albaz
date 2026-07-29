@@ -172,8 +172,21 @@ export type ArgumentCompletionProvider = (
   | readonly CompletionCandidate[]
   | Promise<readonly CompletionCandidate[]>
 
+export interface OptionCompletionContext {
+  option: Option
+  command: CommandUnknownOpts
+  current: string
+}
+
+export type OptionCompletionProvider = (
+  context: OptionCompletionContext,
+) =>
+  | readonly CompletionCandidate[]
+  | Promise<readonly CompletionCandidate[]>
+
 export interface CompletionCandidateOptions {
   completeArgument?: ArgumentCompletionProvider
+  completeOption?: OptionCompletionProvider
 }
 
 const unique = (
@@ -194,16 +207,25 @@ export const completionCandidates = async (
   program: CommandUnknownOpts,
   cursorIndex: number,
   words: readonly string[],
-  { completeArgument }: CompletionCandidateOptions = {},
+  {
+    completeArgument,
+    completeOption,
+  }: CompletionCandidateOptions = {},
 ): Promise<CompletionCandidate[]> => {
   const current = words[cursorIndex] ?? ''
   const completed = words.slice(1, Math.max(1, cursorIndex))
   const state = completionState(program, completed)
 
   if (state.valueOption && ! current.startsWith('-')) {
-    return (state.valueOption.argChoices ?? [])
+    const choices = (state.valueOption.argChoices ?? [])
       .filter(candidate => candidate.startsWith(current))
-      .map(value => ({ value, group: 'value' }))
+      .map(value => ({ value, group: 'value' as const }))
+    if (choices.length) return choices
+    return [...await completeOption?.({
+      option: state.valueOption,
+      command: state.command,
+      current,
+    }) ?? []]
   }
 
   const argument = state.command.registeredArguments[

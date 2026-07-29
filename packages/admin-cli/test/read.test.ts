@@ -98,12 +98,40 @@ describe('admin CLI read commands', () => {
 
     const listed = await runJson('post')
     expect(listed).toMatchObject({
+      count: 1,
       manifestRevision: expect.stringMatching(/^sha256:/),
       posts: [{
         id: 'notes/hello.md',
         route: { path: 'hello' },
         content: { path: 'content/hello.md' },
       }],
+    })
+  })
+
+  it('selects post fields explicitly for JSON output', async () => {
+    await expect(runJson(
+      'post',
+      '--fields',
+      'title,summary,route',
+    )).resolves.toEqual({
+      count: 1,
+      manifestRevision: expect.stringMatching(/^sha256:/),
+      posts: [{
+        title: 'Hello',
+        summary: '',
+        route: { path: 'hello' },
+      }],
+    })
+  })
+
+  it('rejects unknown post list fields', async () => {
+    await expect(runJson(
+      'post',
+      '--fields',
+      'title,author',
+    )).rejects.toMatchObject({
+      code: 'post_fields_invalid',
+      invalidFields: ['author'],
     })
   })
 
@@ -171,6 +199,7 @@ describe('admin CLI read commands', () => {
 
   it('uses human-readable output by default', async () => {
     const listed = await runHuman('post')
+    expect(listed).toContain('Summary: none')
     expect(listed).toContain('Route: hello')
     expect(listed).not.toContain('ID:')
     await expect(runHuman('blog')).resolves.toMatch(
@@ -181,6 +210,21 @@ describe('admin CLI read commands', () => {
     expect(shown).toMatch(
       /Content revision: sha256:[^\n]+\n\nContent:\n# Hello\n$/,
     )
+  })
+
+  it('selects visible fields in human-readable post lists', async () => {
+    const listed = await runHuman(
+      'post',
+      '--fields',
+      'summary,tags',
+    )
+
+    expect(listed).toContain('- Summary: none')
+    expect(listed).toContain('Tags: test')
+    expect(listed).not.toContain('Hello')
+    expect(listed).not.toContain('Route:')
+    expect(listed).not.toContain('Content:')
+    expect(listed).not.toContain('Updated:')
   })
 
   it('uses the configured pager for human-readable content on a TTY', async () => {

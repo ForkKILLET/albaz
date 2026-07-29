@@ -12,11 +12,16 @@ import {
 import type { BlogOverview } from '../format'
 import type { PagerRunner } from '../pager'
 import { resolvePager, runPager } from '../pager'
+import { parsePostListFields } from '../post-fields'
 import type { PostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
 export interface GetPostOptions {
   pager?: string | boolean
+}
+
+export interface ListPostsOptions {
+  fields?: string
 }
 
 export const validateBlog = async (context: CommandContext): Promise<void> => {
@@ -55,17 +60,27 @@ export const showBlogOverview = async (
   )
 }
 
-export const listPosts = async (context: CommandContext): Promise<void> => {
+export const listPosts = async (
+  context: CommandContext,
+  options: ListPostsOptions,
+): Promise<void> => {
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
   const snapshot = await admin.getSnapshot()
+  const fields = parsePostListFields(options.fields)
   const result = {
+    count: snapshot.manifest.posts.length,
     manifestRevision: snapshot.revision,
-    posts: snapshot.manifest.posts,
+    posts: fields
+      ? snapshot.manifest.posts.map(post => Object.fromEntries(
+          fields.map(field => [field, post[field]]),
+        ))
+      : snapshot.manifest.posts,
   }
   context.write(
     result,
     formatPostList(snapshot.manifest.posts, snapshot.revision, {
       color: context.color,
+      fields,
     }),
   )
 }

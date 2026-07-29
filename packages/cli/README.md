@@ -63,6 +63,8 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 博客标题使用 `blog set title` 管理；可信 HTML 页脚使用 `blog set footer '<p>…</p>'` 设置，并可通过 `blog unset footer` 移除。bare `blog` 的文本概览只报告页脚是否配置，`--json` 返回完整 metadata。
 
+bare `post` 的文本列表默认包含 title、summary、route、content、updatedAt 和 tags。可通过 `-f, --fields title,summary,tags` 选择字段；显式选择同样会裁剪 JSON 中的文章对象，count 与 manifest revision 不受影响，未指定时 JSON 保持完整。字段值支持按逗号分段补全。
+
 `post get/edit/update/remove` 的位置参数只接受当前 `route.path`；稳定 ID 必须显式写成 `--id <id>`。两种形式不能混用，位置参数也不会回退为裸 ID。route 修改后应使用新 route，稳定 ID 不受影响。文章 ID 由 create 自动生成，默认的人类可读输出会隐藏它，`--json` 仍保留完整值。
 
 不带 create 选项的 `post create` 默认进入交互模式；`post create --interactive` 还可以在预先提供部分字段时只询问其余 metadata，并在没有 `--content-file` 时打开编辑器。不带 update 选项的 `post update <post>` 默认打开上下键 metadata 菜单，回车选择字段，完成多项编辑后统一保存或取消；`--interactive` 可与预填选项组合。`post get` 的详情与正文、`post edit` 成功后的 unified diff 在 TTY 中默认使用 pager，也可用 `--pager <command>` 或 `--no-pager` 控制；重定向与 JSON 输出不自动分页。editor/pager 属于用户工具偏好，存放在 `$XDG_CONFIG_HOME/albaz/config.yaml`（默认 `~/.config/albaz/config.yaml`），不放进项目配置或博客 manifest；完整格式和优先级见 [`@albaz/admin-cli`](../admin-cli)。

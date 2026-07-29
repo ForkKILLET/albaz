@@ -12,12 +12,17 @@ Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修�
 albaz --data-dir ./data validate
 albaz --data-dir ./data blog
 albaz --data-dir ./data post
+albaz --data-dir ./data post --fields title,summary,tags
 albaz --data-dir ./data post get <route-path>
 albaz --data-dir ./data post edit <route-path>
 albaz --data-dir ./data post get --id <stable-id>
 ```
 
-不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata。`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
+不带子命令的 `blog` 输出博客 metadata、文章数量、最近更新时间和 manifest revision；不带子命令的 `post` 列出文章 metadata，文本默认显示 title、summary、route、content、updatedAt 和 tags。`-f, --fields <fields>` 接受逗号分隔的 `id`、`title`、`summary`、`route`、`content`、`createdAt`、`updatedAt`、`tags`，用于调整列表密度，例如 `albaz post -f title,summary,tags`。显式选择会同时裁剪 `--json` 中每篇文章的对象；列表 `count` 与 `manifestRevision` 始终保留。未指定 fields 时 JSON 继续返回完整文章对象。未知或空字段会返回 `post_fields_invalid`。
+
+shell completion 会补全 `--fields` 当前逗号分段，并跳过已经选过的字段。
+
+`--json` 下 blog 概览返回完整的 `blog` 对象、`posts.count`、`posts.lastUpdatedAt` 和 `manifestRevision`。
 
 终端支持颜色时，标题、状态、路径和变更类型会自动高亮；交互创建的标题与字段提示沿用同一套强调层级，校验错误以红色显示。metadata 输入完成后还会在 stderr 显示一份 `post get` 风格的预览，其中最终采用的标题、route 和 tags 使用相同的值高亮；stdout 即使在 `--json` 下仍保持纯净。日期按当前 locale 与时区显示。可通过 `NO_COLOR` 或 `FORCE_COLOR` 环境变量覆盖颜色检测。
 

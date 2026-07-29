@@ -7,6 +7,11 @@ import type {
 } from '@albaz/admin-core'
 import pc from 'picocolors'
 
+import {
+  DEFAULT_POST_LIST_FIELDS,
+} from './post-fields'
+import type { PostListField } from './post-fields'
+
 type ManifestPost = BlogSnapshot['manifest']['posts'][number]
 
 export interface BlogOverview {
@@ -22,6 +27,10 @@ export interface HumanFormatOptions {
   color?: boolean
   locale?: Intl.LocalesArgument
   timeZone?: string
+}
+
+export interface PostListFormatOptions extends HumanFormatOptions {
+  fields?: readonly PostListField[]
 }
 
 export interface PostCreatePreview {
@@ -60,30 +69,63 @@ const formatDate = (
 
 const postSummary = (
   post: ManifestPost,
-  options?: HumanFormatOptions,
+  options?: PostListFormatOptions,
 ): string => {
   const colors = colorsFor(options)
+  const fields = options?.fields ?? DEFAULT_POST_LIST_FIELDS
+  const details = fields.flatMap(selected => {
+    switch (selected) {
+      case 'id':
+        return [field(colors, 'ID', colors.cyan(post.id))]
+      case 'title':
+        return []
+      case 'summary':
+        return [field(
+          colors,
+          'Summary',
+          oneLine(post.summary) || colors.dim('none'),
+        )]
+      case 'route':
+        return [field(colors, 'Route', colors.blue(post.route.path))]
+      case 'content':
+        return [field(
+          colors,
+          'Content',
+          `${post.content.path} (${post.content.mediaType})`,
+        )]
+      case 'createdAt':
+        return [field(colors, 'Created', formatDate(post.createdAt, options))]
+      case 'updatedAt':
+        return [field(colors, 'Updated', formatDate(post.updatedAt, options))]
+      case 'tags':
+        return [field(
+          colors,
+          'Tags',
+          post.tags.length ? colors.magenta(post.tags.join(', ')) : 'none',
+        )]
+    }
+  })
+  const title = fields.includes('title')
+    ? colors.bold(oneLine(post.title) || '(untitled)')
+    : undefined
+  const [firstDetail, ...remainingDetails] = details
+
+  if (title) {
+    return [
+      `${colors.cyan('-')} ${title}`,
+      ...details.map(detail => `  ${detail}`),
+    ].join('\n')
+  }
   return [
-    `${colors.cyan('-')} ${colors.bold(oneLine(post.title) || '(untitled)')}`,
-    `  ${field(colors, 'Route', colors.blue(post.route.path))}`,
-    `  ${field(
-      colors,
-      'Content',
-      `${post.content.path} (${post.content.mediaType})`,
-    )}`,
-    `  ${field(colors, 'Updated', formatDate(post.updatedAt, options))}`,
-    `  ${field(
-      colors,
-      'Tags',
-      post.tags.length ? colors.magenta(post.tags.join(', ')) : 'none',
-    )}`,
+    `${colors.cyan('-')} ${firstDetail}`,
+    ...remainingDetails.map(detail => `  ${detail}`),
   ].join('\n')
 }
 
 const postList = (
   posts: readonly ManifestPost[],
   manifestRevision: string,
-  options?: HumanFormatOptions,
+  options?: PostListFormatOptions,
 ): string => {
   const colors = colorsFor(options)
   return [
@@ -126,7 +168,7 @@ export const formatBlogOverview = (
 export const formatPostList = (
   posts: readonly ManifestPost[],
   manifestRevision: string,
-  options?: HumanFormatOptions,
+  options?: PostListFormatOptions,
 ): string => postList(posts, manifestRevision, options)
 
 export const formatPost = (

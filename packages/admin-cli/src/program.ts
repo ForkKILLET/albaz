@@ -12,7 +12,7 @@ import type {
 } from './commands/update'
 import type { CreatePostOptions } from './commands/create'
 import type { EditPostOptions, EditorRunner } from './commands/edit'
-import type { GetPostOptions } from './commands/read'
+import type { GetPostOptions, ListPostsOptions } from './commands/read'
 import type { PagerRunner } from './pager'
 import type { PromptRunner } from './prompt'
 import type { PostReference } from './reference'
@@ -20,6 +20,7 @@ import { postReferenceFromCli } from './reference'
 import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
+export { POST_LIST_FIELDS } from './post-fields'
 export type {
   SelectChoice,
   SelectRequest,
@@ -100,11 +101,13 @@ const runBlogOverview = async (
 )
 
 const runPostList = async (
+  options: ListPostsOptions,
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
 ) => (await import('./commands/read')).listPosts(
   await contextFor(command, io, resolveDataDir),
+  options,
 )
 
 const runPostGet = async (
@@ -279,8 +282,12 @@ export const registerAdminCommands = <
   const post = adminCli
     .command('post')
     .description('inspect and mutate posts')
-    .action((_options, command) =>
-      runPostList(command, io, resolveDataDir))
+    .option(
+      '-f, --fields <fields>',
+      'post fields to display, separated by commas',
+    )
+    .action((options, command) =>
+      runPostList(options, command, io, resolveDataDir))
 
   post
     .command('get')

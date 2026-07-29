@@ -133,6 +133,29 @@ describe('CLI shell completion', () => {
     )
   })
 
+  it('completes comma-separated post list fields', async () => {
+    let output = ''
+    const cli = createCli({
+      writeOutput: text => { output += text },
+    })
+
+    await cli.parseAsync([
+      'node',
+      'albaz',
+      '__complete',
+      '--',
+      '3',
+      'albaz',
+      'post',
+      '--fields',
+      'title,su',
+    ])
+
+    expect(output).toBe(
+      'title,summary\tvalue\ttitle,summary -- post summary\n',
+    )
+  })
+
   it('completes post selectors by route path with titles', async () => {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-completion-'))
     let output = ''

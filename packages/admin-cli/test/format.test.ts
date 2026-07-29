@@ -48,6 +48,7 @@ describe('human-readable admin output', () => {
       timeZone: 'UTC',
     })
 
+    expect(output).toContain('Summary: none')
     expect(output).toContain('Updated: Jul 23, 2026, 12:00:00 AM UTC')
     expect(output).toContain('Route: hello')
     expect(output).not.toContain('ID:')

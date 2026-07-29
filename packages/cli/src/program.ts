@@ -2,6 +2,7 @@ import { Argument, Command, Option } from '@commander-js/extra-typings'
 import type { OptionValues } from '@commander-js/extra-typings'
 import {
   listPostSelectorCompletions,
+  POST_LIST_FIELDS,
   registerAdminCommands,
 } from '@albaz/admin-cli'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
@@ -14,7 +15,10 @@ import {
   formatCompletionCandidates,
   generateCompletionScript,
 } from './completion'
-import type { ArgumentCompletionProvider } from './completion'
+import type {
+  ArgumentCompletionProvider,
+  OptionCompletionProvider,
+} from './completion'
 
 type GlobalOptions = {
   config?: string
@@ -127,6 +131,40 @@ const completePostArgument = (
   }
 }
 
+const completeOptionValue: OptionCompletionProvider = ({
+  option,
+  current,
+}) => {
+  if (option.long !== '--fields') return []
+
+  const commaIndex = current.lastIndexOf(',')
+  const prefix = commaIndex < 0 ? '' : current.slice(0, commaIndex + 1)
+  const partial = current.slice(commaIndex + 1)
+  const selected = new Set(
+    current
+      .slice(0, Math.max(0, commaIndex))
+      .split(',')
+      .filter(Boolean),
+  )
+  const descriptions: Record<(typeof POST_LIST_FIELDS)[number], string> = {
+    id: 'stable post id',
+    title: 'post title',
+    summary: 'post summary',
+    route: 'public route',
+    content: 'content reference',
+    createdAt: 'creation time',
+    updatedAt: 'last update time',
+    tags: 'post tags',
+  }
+  return POST_LIST_FIELDS
+    .filter(field => ! selected.has(field) && field.startsWith(partial))
+    .map(field => ({
+      group: 'value',
+      value: `${prefix}${field}`,
+      description: descriptions[field],
+    }))
+}
+
 const hostOption = () => new Option('--host <host>', 'hostname')
   .default('localhost')
 
@@ -217,6 +255,7 @@ export const createCli = ({
       if (! Number.isSafeInteger(index) || index < 0) return
       const candidates = await completionCandidates(adminCli, index, words, {
         completeArgument: completePostArgument(words, index),
+        completeOption: completeOptionValue,
       })
       if (candidates.length) {
         writeOutput(formatCompletionCandidates(candidates))
