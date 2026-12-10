@@ -11,4 +11,5 @@ export interface BlogRepository {
   readContent(contentPath: string): Promise<ContentSnapshot>
   validate(): Promise<ValidationReport>
   apply(mutation: RepositoryMutation): Promise<MutationResult>
+  assertNewContentPath?(contentPath: string): Promise<void>
 }

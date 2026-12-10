@@ -120,6 +120,8 @@ pager: less -FRX
 
 workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 目前通过 `blog set title`、`blog set footer` 和 `blog unset footer` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
+`post move <route-path> --to <content-path>` 移动正文并自动维护 Markdown 引用，保留公开路由与 ID。`--dry-run` 预览 change set 和 diff，不写文件；支持 `--id`、`--pager`、`--no-pager`。目标不能存在，受影响正文须先同步。HTML 只允许同目录改名。
+
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 
 本包导出 `registerAdminCommands()`，由 `@albaz/cli` 注册同一组命令；`createAdminCli()` 和 `albaz-admin` binary 是只安装本包时的独立薄入口，行为与上述命令一致。

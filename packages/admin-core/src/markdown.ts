@@ -1,6 +1,9 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
+import { parse, postprocess, preprocess } from 'micromark'
+import { resolveContentLink } from '@albaz/schema'
+import path from 'node:path'
 
 export interface MarkdownLink {
   href: string
@@ -66,4 +69,41 @@ export const extractMarkdownLinks = (source: string): MarkdownLink[] => {
   })
 
   return links
+}
+
+/** Patch destination tokens only, retaining labels, titles and formatting. */
+export const rewriteMovedLinks = (source: string, from: string, to: string, oldTarget: string, newTarget: string) => {
+  const tree = unified().use(remarkParse).parse(source)
+  const nodes: { start: number, end: number, url: string }[] = []
+  visit(tree, node => {
+    if ((node.type === 'link' || node.type === 'image' || node.type === 'definition') && node.position) {
+      nodes.push({ start: node.position.start.offset!, end: node.position.end.offset!, url: (node as { type: string, url: string }).url })
+    }
+  })
+  const tokens = postprocess(parse().document().write(preprocess()(source, undefined, true)))
+  const edits: { start: number, end: number, text: string }[] = []
+  const warnings: string[] = []
+  for (const [event, token] of tokens) {
+    if (event !== 'enter' || ! ['resourceDestinationString', 'definitionDestinationString'].includes(token.type)) continue
+    const { offset: start } = token.start
+    const { offset: end } = token.end
+    const node = nodes.filter(node => node.start <= start && node.end >= end)
+      .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0]
+    if (! node) continue
+    const resolved = resolveContentLink(node.url, from, new Map())
+    if (resolved.kind === 'invalid' && from !== to) {
+      warnings.push(`Invalid relative link at line ${token.start.line}: ${node.url}`)
+      continue
+    }
+    if (resolved.kind !== 'relative') continue
+    const target = resolved.contentPath === oldTarget ? newTarget : resolved.contentPath
+    const unchanged = resolveContentLink(node.url, to, new Map())
+    if (unchanged.kind === 'relative' && unchanged.contentPath === target) continue
+    const relative = path.posix.relative(path.posix.dirname(to), target)
+    const encoded = relative.split('/').map(segment => encodeURIComponent(segment).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/')
+    edits.push({ start, end, text: (encoded || './') + resolved.suffix.replace(/[\\()<>\s]/g, c => encodeURIComponent(c).replace(/[()]/g, p => `%${p.charCodeAt(0).toString(16)}`)) })
+  }
+  let text = source
+  for (const edit of edits.reverse()) text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+  return { text, rewrittenLinks: edits.length, warnings }
 }

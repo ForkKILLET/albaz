@@ -68,7 +68,7 @@ await admin.syncContent({
 - 写入在 `@albaz/.admin.lock` 下串行化，以 manifest 最后替换作为 commit marker。`@albaz/.transactions` 保存短暂事务记录，进程中断后会在下次打开时保守恢复；遇到无法判定的外部修改会拒绝覆盖并抛出 `TransactionRecoveryError`；
 - 普通只读打开不会创建锁或事务文件。所有写入/恢复测试只使用临时目录，真实数据回归严格只读。
 
-`updatePost()` 的 `content` patch 只包含正文文本和可选 media type，不接受新路径。后续若支持正文移动，应单独设计带源/目标 revision 的命令，不能把它隐含在普通更新里。
+`updatePost()` 的 `content` patch 不接受新路径。正文移动使用 `planPostContentMove(id, destinationPath)` 和 `movePostContent(plan)`，以 manifest 和所有扫描过的 Markdown 正文 revision 作为并发条件。移动与链接重写通过多文件事务执行，保留 ID、route 和时间戳，并返回包含删除路径的 change set。目标必须不存在；HTML 暂只支持同目录改名。Markdown 只替换链接目标 token，不重新序列化正文；附件文件本身不会移动。
 
 ## 仓库开发
 

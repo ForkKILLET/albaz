@@ -18,7 +18,7 @@ export interface PostSnapshot {
   content: ContentSnapshot
 }
 
-export type FileChangeKind = 'created' | 'modified'
+export type FileChangeKind = 'created' | 'modified' | 'deleted'
 
 export interface FileChange {
   path: string
@@ -50,6 +50,7 @@ export interface RepositoryMutation {
   expectedManifestRevision: Revision
   manifest: ManifestV1
   content?: ContentWrite
+  contentWrites?: Array<ContentWrite | { path: string, text: null, expectedRevision: Revision }>
   contentChecks?: ContentRevisionCheck[]
 }
 

@@ -9,6 +9,7 @@ import {
 
 import {
   ContentReadError,
+  ContentAlreadyExistsError,
   DataRootError,
   ManifestReadError,
   ManifestValidationError,
@@ -24,7 +25,7 @@ import type {
 } from '../models'
 import type { BlogRepository } from '../repository'
 import { withWriteLock } from './lock'
-import { resolveExistingDataPath } from './paths'
+import { resolveDataPathForWrite, resolveExistingDataPath } from './paths'
 import {
   hasPendingTransactions,
   persistMutation,
@@ -282,6 +283,17 @@ export class FileSystemBlogRepository implements BlogRepository {
     return {
       valid: ! issues.some(issue => issue.severity === 'error'),
       issues,
+    }
+  }
+
+  async assertNewContentPath(contentPath: string): Promise<void> {
+    const target = await resolveDataPathForWrite(this.dataRoot, contentPath)
+    try {
+      await fs.lstat(target)
+      throw new ContentAlreadyExistsError(contentPath)
+    }
+    catch (error) {
+      if (! isNodeError(error) || error.code !== 'ENOENT') throw error
     }
   }
 

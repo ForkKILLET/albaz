@@ -409,6 +409,21 @@ export const registerAdminCommands = <
       ))
 
   post
+    .command('move')
+    .description('move content and maintain Markdown links')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .requiredOption('--to <path>', 'new content path under the data directory')
+    .option('--dry-run', 'show changes without writing files')
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print the diff directly')
+    .action(async (routePath, options, command) =>
+      (await import('./commands/move')).movePost(
+        await contextFor(command, io, resolveDataDir),
+        postReferenceFromCli(routePath, options.id), options, pagerRunner,
+      ))
+
+  post
     .command('remove')
     .description('remove a post from the manifest and retain its content file')
     .argument('[route-path]', 'current public route path')

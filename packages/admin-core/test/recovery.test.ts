@@ -196,6 +196,30 @@ describe('filesystem transaction recovery', () => {
       .toBe('External edit')
   })
 
+  it.each([false, true])('recovers a multi-file move (committed=%s)', async committed => {
+    const id = 'move'
+    const dir = path.join(tempDir, '@albaz/.transactions', id)
+    const newPath = path.join(tempDir, 'content/new.md')
+    const nextManifest = serialize(manifest('Moved'))
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, '1.backup'), initialContent)
+    await fs.writeFile(path.join(dir, 'transaction.json'), JSON.stringify({
+      version: 2, id,
+      manifest: { path: '@albaz/index.json', stagedPath: '@albaz/.index.json.albaz-move.tmp', expectedRevision: revisionOf(initialManifest), nextRevision: revisionOf(nextManifest) },
+      contents: [
+        { path: 'content/new.md', stagedPath: 'content/.new.md.albaz-move.tmp', expectedRevision: null, nextRevision: revisionOf(initialContent), operation: 'create' },
+        { path: 'content/post.md', stagedPath: 'content/.post.md.albaz-move.tmp', expectedRevision: revisionOf(initialContent), nextRevision: null, operation: 'delete', backupPath: '@albaz/.transactions/move/1.backup', mode: 0o644 },
+      ],
+    }))
+    await fs.writeFile(newPath, initialContent)
+    await fs.unlink(contentPath)
+    if (committed) await fs.writeFile(manifestPath, nextManifest)
+    await openFileSystemAdmin({ dataDir: tempDir })
+    await expect(fs.readFile(committed ? newPath : contentPath, 'utf8')).resolves.toBe(initialContent)
+    await expect(fs.access(committed ? contentPath : newPath)).rejects.toThrow()
+    await expect(fs.access(dir)).rejects.toThrow()
+  })
+
   it('does not create lock or transaction files during an ordinary read-only open', async () => {
     const before = await fs.readdir(path.join(tempDir, '@albaz'))
     const admin = await openFileSystemAdmin({ dataDir: tempDir })

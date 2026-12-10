@@ -65,6 +65,17 @@ describe('admin CLI write commands', () => {
   const blog = () => run('blog')
   const posts = () => run('post')
 
+  it('previews and moves a content file using route or explicit ID', async () => {
+    await run('sync')
+    const preview = await run('post', 'move', 'existing', '--to', 'new/file.md', '--dry-run')
+    expect(preview).toMatchObject({ dryRun: true, plan: { sourcePath: 'content/existing.md', destinationPath: 'new/file.md' } })
+    await expect(fs.access(path.join(tempDir, 'new/file.md'))).rejects.toThrow()
+    const result = await run('post', 'move', '--id', 'existing-id', '--to', 'new/file.md')
+    expect(result).toMatchObject({ dryRun: false, moves: [{ from: 'content/existing.md', to: 'new/file.md' }] })
+    await expect(fs.readFile(path.join(tempDir, 'new/file.md'), 'utf8')).resolves.toBe('# Existing\n')
+    await expect(fs.access(path.join(tempDir, 'content/existing.md'))).rejects.toThrow()
+  })
+
   it('sets the blog title without exposing the manifest revision', async () => {
     const result = await run(
       'blog',

@@ -32,6 +32,7 @@ import type {
 } from './models'
 import type { BlogRepository } from './repository'
 import { revisionOf } from './revision'
+import { executeMove, planMove, type ContentMovePlan } from './move'
 
 export interface AdminServiceOptions {
   repository: BlogRepository
@@ -117,6 +118,14 @@ export class AdminService {
 
   validate(): Promise<ValidationReport> {
     return this.repository.validate()
+  }
+
+  planPostContentMove(id: string, destinationPath: string): Promise<ContentMovePlan> {
+    return planMove(this.repository, id, destinationPath)
+  }
+
+  movePostContent(plan: ContentMovePlan) {
+    return executeMove(this.repository, plan)
   }
 
   async getContentStatus(

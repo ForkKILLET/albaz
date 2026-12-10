@@ -3,10 +3,11 @@ import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { MANIFEST_PATH } from '@albaz/schema'
+import { MANIFEST_PATH, ManifestRelativePath } from '@albaz/schema'
 
 import {
   ContentAlreadyExistsError,
+  InvalidCommandError,
   MutationFailedError,
   RevisionConflictError,
   TransactionRecoveryError,
@@ -29,16 +30,21 @@ interface JournalContentResource {
   stagedPath: string
   backupPath?: string
   expectedRevision: string | null
-  nextRevision: string
-  operation: 'create' | 'update'
+  nextRevision: string | null
+  operation: 'create' | 'update' | 'delete'
+  mode?: number
 }
 
 interface TransactionJournal {
-  version: 1
+  version: 1 | 2
   id: string
   manifest: JournalResource
   content?: JournalContentResource
+  contents?: JournalContentResource[]
 }
+
+const resourcesOf = (journal: TransactionJournal): JournalContentResource[] =>
+  journal.contents ?? (journal.content ? [journal.content] : [])
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
@@ -63,8 +69,8 @@ const stagedPathFor = (relativePath: string, id: string): string => {
 const transactionPathFor = (id: string): string =>
   path.posix.join(TRANSACTIONS_PATH, id)
 
-const backupPathFor = (id: string): string =>
-  path.posix.join(transactionPathFor(id), 'content.backup')
+const backupPathFor = (id: string, index?: number): string =>
+  path.posix.join(transactionPathFor(id), index === undefined ? 'content.backup' : `${index}.backup`)
 
 const journalPathFor = (id: string): string =>
   path.posix.join(transactionPathFor(id), 'transaction.json')
@@ -122,7 +128,7 @@ const cleanupTransaction = async (
 ): Promise<void> => {
   await Promise.all([
     removeRelativeFile(dataRoot, journal.manifest.stagedPath),
-    journal.content && removeRelativeFile(dataRoot, journal.content.stagedPath),
+    ...resourcesOf(journal).map(content => removeRelativeFile(dataRoot, content.stagedPath)),
   ])
   const transactionPath = await resolveDataPathForWrite(
     dataRoot,
@@ -151,7 +157,7 @@ const parseJournal = (
   if (
     typeof input !== 'object'
     || input === null
-    || Reflect.get(input, 'version') !== 1
+    || ! [1, 2].includes(Reflect.get(input, 'version'))
     || Reflect.get(input, 'id') !== transactionId
     || ! /^[a-zA-Z0-9-]+$/.test(transactionId)
   ) return fail()
@@ -166,8 +172,13 @@ const parseJournal = (
     || typeof Reflect.get(manifest, 'nextRevision') !== 'string'
   ) return fail()
 
-  const content = Reflect.get(input, 'content')
-  if (content !== undefined) {
+  const version = Reflect.get(input, 'version')
+  const contents = version === 1
+    ? (Reflect.get(input, 'content') === undefined ? [] : [Reflect.get(input, 'content')])
+    : Reflect.get(input, 'contents')
+  if (! Array.isArray(contents)) return fail()
+  const paths = new Set<string>()
+  for (const [index, content] of contents.entries()) {
     if (
       typeof content !== 'object'
       || content === null
@@ -176,21 +187,25 @@ const parseJournal = (
         String(Reflect.get(content, 'path')),
         transactionId,
       )
-      || typeof Reflect.get(content, 'nextRevision') !== 'string'
-      || ! ['create', 'update'].includes(String(Reflect.get(content, 'operation')))
+      || ! ManifestRelativePath.safeParse(Reflect.get(content, 'path')).success
+      || ! ['create', 'update', ...(version === 2 ? ['delete'] : [])].includes(String(Reflect.get(content, 'operation')))
     ) return fail()
 
     const operation = Reflect.get(content, 'operation')
+    const resourcePath = String(Reflect.get(content, 'path'))
+    if (resourcePath === '@albaz' || resourcePath.startsWith('@albaz/') || paths.has(resourcePath)) return fail()
+    paths.add(resourcePath)
+    if (operation === 'delete' ? Reflect.get(content, 'nextRevision') !== null : typeof Reflect.get(content, 'nextRevision') !== 'string') return fail()
     const expectedRevision = Reflect.get(content, 'expectedRevision')
     const backupPath = Reflect.get(content, 'backupPath')
     if (
       operation === 'create'
         ? expectedRevision !== null || backupPath !== undefined
-        : typeof expectedRevision !== 'string' || backupPath !== backupPathFor(transactionId)
+        : typeof expectedRevision !== 'string' || backupPath !== backupPathFor(transactionId, version === 1 ? undefined : index)
     ) return fail()
   }
 
-  return input as TransactionJournal
+  return { version, id: transactionId, manifest, contents } as TransactionJournal
 }
 
 const readJournal = async (
@@ -214,28 +229,29 @@ const assertCommittedContent = async (
   dataRoot: string,
   journal: TransactionJournal,
 ): Promise<void> => {
-  if (! journal.content) return
-  const target = await resolveDataPathForWrite(dataRoot, journal.content.path)
-  const actualRevision = await currentRevision(target)
-  if (actualRevision !== journal.content.nextRevision) {
-    throw new TransactionRecoveryError(
-      journal.id,
-      `committed content has revision ${String(actualRevision)}`,
-    )
+  for (const content of resourcesOf(journal)) {
+    const target = await resolveDataPathForWrite(dataRoot, content.path)
+    const actualRevision = await currentRevision(target)
+    if (actualRevision !== content.nextRevision) {
+      throw new TransactionRecoveryError(
+        journal.id,
+        `committed content ${content.path} has revision ${String(actualRevision)}`,
+      )
+    }
   }
 }
 
 const rollbackContent = async (
   dataRoot: string,
   journal: TransactionJournal,
+  content: JournalContentResource,
 ): Promise<void> => {
-  if (! journal.content) return
-  const target = await resolveDataPathForWrite(dataRoot, journal.content.path)
+  const target = await resolveDataPathForWrite(dataRoot, content.path)
   const actualRevision = await currentRevision(target)
 
-  if (journal.content.operation === 'create') {
+  if (content.operation === 'create') {
     if (actualRevision === null) return
-    if (actualRevision !== journal.content.nextRevision) {
+    if (actualRevision !== content.nextRevision) {
       throw new TransactionRecoveryError(
         journal.id,
         `new content has unexpected revision ${actualRevision}`,
@@ -245,20 +261,26 @@ const rollbackContent = async (
     return
   }
 
-  if (actualRevision === journal.content.expectedRevision) return
-  if (actualRevision !== journal.content.nextRevision || ! journal.content.backupPath) {
+  if (actualRevision === content.expectedRevision) return
+  if (actualRevision !== content.nextRevision || ! content.backupPath) {
     throw new TransactionRecoveryError(
       journal.id,
       `updated content has unexpected revision ${String(actualRevision)}`,
     )
   }
 
-  const backupPath = await resolveExistingDataPath(dataRoot, journal.content.backupPath)
+  const backupPath = await resolveExistingDataPath(dataRoot, content.backupPath)
   const backup = await fs.readFile(backupPath)
-  if (revisionOf(backup) !== journal.content.expectedRevision) {
+  if (revisionOf(backup) !== content.expectedRevision) {
     throw new TransactionRecoveryError(journal.id, 'content backup has an invalid revision')
   }
-  await replaceAtomically(target, backup)
+  if (content.operation === 'delete') {
+    const staged = await resolveDataPathForWrite(dataRoot, content.stagedPath)
+    await fs.rm(staged, { force: true })
+    await writeDurably(staged, backup, 'wx', content.mode)
+    await fs.link(staged, target)
+  }
+  else await replaceAtomically(target, backup)
 }
 
 const recoverTransaction = async (
@@ -272,7 +294,9 @@ const recoverTransaction = async (
     await assertCommittedContent(dataRoot, journal)
   }
   else if (manifestRevision === journal.manifest.expectedRevision) {
-    await rollbackContent(dataRoot, journal)
+    for (const content of resourcesOf(journal).slice().reverse()) {
+      await rollbackContent(dataRoot, journal, content)
+    }
   }
   else {
     throw new TransactionRecoveryError(
@@ -333,16 +357,19 @@ export const recoverTransactions = async (dataRoot: string): Promise<void> => {
 const writeJournal = async (
   dataRoot: string,
   journal: TransactionJournal,
-  previousContent: Uint8Array | undefined,
+  previousContents: (Uint8Array | undefined)[],
 ): Promise<void> => {
   const transactionPath = await resolveDataPathForWrite(
     dataRoot,
     transactionPathFor(journal.id),
   )
   await fs.mkdir(transactionPath, { recursive: true })
-  if (journal.content?.backupPath && previousContent) {
-    const backupPath = await resolveDataPathForWrite(dataRoot, journal.content.backupPath)
-    await writeDurably(backupPath, previousContent)
+  for (const [index, content] of resourcesOf(journal).entries()) {
+    const previousContent = previousContents[index]
+    if (content.backupPath && previousContent) {
+      const backupPath = await resolveDataPathForWrite(dataRoot, content.backupPath)
+      await writeDurably(backupPath, previousContent)
+    }
   }
 
   const journalPath = await resolveDataPathForWrite(dataRoot, journalPathFor(journal.id))
@@ -389,45 +416,63 @@ export const persistMutation = async (
     }
   }
 
-  let contentTarget: string | undefined
-  let contentBytes: Uint8Array | undefined
-  let previousContent: Uint8Array | undefined
-  let contentCreated = false
-  let contentMode = 0o666
-  if (mutation.content) {
-    contentTarget = await resolveDataPathForWrite(dataRoot, mutation.content.path)
-    contentBytes = Buffer.from(mutation.content.text)
+  const id = randomUUID()
+  const writes = [...(mutation.content ? [mutation.content] : []), ...mutation.contentWrites ?? []]
+  const targets = new Set<string>()
+  const prepared = []
+  for (const [index, write] of writes.entries()) {
+    if (! ManifestRelativePath.safeParse(write.path).success || write.path === '@albaz' || write.path.startsWith('@albaz/')) {
+      throw new InvalidCommandError(`Invalid content write path: ${write.path}`)
+    }
+    const contentTarget = await resolveDataPathForWrite(dataRoot, write.path)
+    if (targets.has(contentTarget) || contentTarget === manifestTarget) throw new InvalidCommandError(`Duplicate content write: ${write.path}`)
+    targets.add(contentTarget)
+    // Moving/deleting a symlink would otherwise delete its resolved target.
+    if (mutation.contentWrites && contentTarget !== path.resolve(dataRoot, write.path)) throw new InvalidCommandError(`Cannot move or rewrite symlinked content: ${write.path}`)
+    const contentBytes = write.text === null ? null : Buffer.from(write.text)
+    let previousContent: Uint8Array | undefined
+    let contentMode = 0o666
+    let contentCreated = false
     const exists = await pathExists(contentTarget)
-    if (mutation.content.expectedRevision === null) {
-      if (exists) throw new ContentAlreadyExistsError(mutation.content.path)
+    if (write.expectedRevision === null) {
+      if (exists) throw new ContentAlreadyExistsError(write.path)
       contentCreated = true
     }
     else {
       if (! exists) {
         throw new RevisionConflictError(
           'content',
-          mutation.content.path,
-          mutation.content.expectedRevision,
+          write.path,
+          write.expectedRevision,
           null,
         )
       }
       previousContent = await fs.readFile(contentTarget)
       contentMode = (await fs.stat(contentTarget)).mode & 0o777
       const actualContentRevision = revisionOf(previousContent)
-      if (actualContentRevision !== mutation.content.expectedRevision) {
+      if (actualContentRevision !== write.expectedRevision) {
         throw new RevisionConflictError(
           'content',
-          mutation.content.path,
-          mutation.content.expectedRevision,
+          write.path,
+          write.expectedRevision,
           actualContentRevision,
         )
       }
     }
+    const resource: JournalContentResource = {
+      path: write.path,
+      stagedPath: stagedPathFor(write.path, id),
+      backupPath: contentCreated ? undefined : backupPathFor(id, index),
+      expectedRevision: write.expectedRevision,
+      nextRevision: contentBytes === null ? null : revisionOf(contentBytes),
+      operation: contentBytes === null ? 'delete' : contentCreated ? 'create' : 'update',
+      mode: contentMode,
+    }
+    prepared.push({ resource, contentTarget, contentBytes, previousContent, contentMode })
   }
 
-  const id = randomUUID()
   const journal: TransactionJournal = {
-    version: 1,
+    version: 2,
     id,
     manifest: {
       path: MANIFEST_PATH,
@@ -435,29 +480,28 @@ export const persistMutation = async (
       expectedRevision: actualManifestRevision,
       nextRevision: revisionOf(manifestBytes),
     },
-    content: mutation.content && contentBytes
-      ? {
-          path: mutation.content.path,
-          stagedPath: stagedPathFor(mutation.content.path, id),
-          backupPath: contentCreated ? undefined : backupPathFor(id),
-          expectedRevision: mutation.content.expectedRevision,
-          nextRevision: revisionOf(contentBytes),
-          operation: contentCreated ? 'create' : 'update',
-        }
-      : undefined,
+    contents: prepared.map(entry => entry.resource),
   }
 
   let journalWritten = false
   try {
-    await writeJournal(dataRoot, journal, previousContent)
+    await writeJournal(dataRoot, journal, prepared.map(entry => entry.previousContent))
     journalWritten = true
 
     const stagedManifest = await resolveDataPathForWrite(dataRoot, journal.manifest.stagedPath)
     await writeDurably(stagedManifest, manifestBytes, 'wx', manifestMode)
-    if (journal.content && contentBytes && contentTarget) {
-      const stagedContent = await resolveDataPathForWrite(dataRoot, journal.content.stagedPath)
+    for (const { resource, contentBytes, contentMode } of prepared) {
+      if (contentBytes === null) continue
+      const stagedContent = await resolveDataPathForWrite(dataRoot, resource.stagedPath)
       await writeDurably(stagedContent, contentBytes, 'wx', contentMode)
-      if (contentCreated) {
+    }
+    for (const { resource, contentTarget } of prepared) {
+      if (resource.operation === 'delete') {
+        await fs.unlink(contentTarget)
+        continue
+      }
+      const stagedContent = await resolveDataPathForWrite(dataRoot, resource.stagedPath)
+      if (resource.operation === 'create') {
         await fs.link(stagedContent, contentTarget)
         await fs.rm(stagedContent)
       }
@@ -497,15 +541,15 @@ export const persistMutation = async (
   }
 
   const changes: FileChange[] = [{ path: MANIFEST_PATH, kind: 'modified' }]
-  if (mutation.content && contentBytes) {
+  for (const { resource } of prepared) {
     changes.push({
-      path: mutation.content.path,
-      kind: contentCreated ? 'created' : 'modified',
+      path: resource.path,
+      kind: resource.operation === 'create' ? 'created' : resource.operation === 'delete' ? 'deleted' : 'modified',
     })
   }
   return {
     manifestRevision: journal.manifest.nextRevision,
-    contentRevision: journal.content?.nextRevision,
+    contentRevision: mutation.content ? prepared[0]?.resource.nextRevision ?? undefined : undefined,
     changes,
   }
 }
