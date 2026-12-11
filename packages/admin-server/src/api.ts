@@ -1,0 +1,142 @@
+import type { IncomingMessage } from 'node:http'
+
+import {
+  compareBlogs, comparePost, createAdminService, createPublicationCheck, HttpBlogReader,
+  openFileSystemRepository, preparePublication, waitForPublication, PostNotFoundError,
+} from '@albaz/admin-core'
+import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
+import { GitAdapter, GitAdapterError, GitPublishAdapter, withGitCommit } from '@albaz/admin-git'
+import type { GitPublishOptions } from '@albaz/admin-git'
+import {
+  AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost,
+  AdminSyncContent, AdminUpdateBlog, AdminUpdatePost,
+} from '@albaz/schema'
+import type { AdminCapabilities } from '@albaz/schema'
+
+import { HttpError } from './errors'
+import { decodeId, readJson, readLimit } from './request'
+
+export interface AdminApiOptions {
+  dataDir: string
+  autoCommit?: boolean
+  commitMessage?: string
+  resolveDeployment?: ResolveDeploymentEndpoint
+  publication?: GitPublishOptions
+}
+
+export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
+  const openGit = () => GitAdapter.open(options.dataDir)
+  const mutation = async (request: { commit?: boolean, message?: string }, message: string, sync = false) => {
+    if (! (request.commit ?? (request.message !== undefined || options.autoCommit === true))) return admin
+    return createAdminService({
+      repository: withGitCommit(admin.repository, await openGit(), request.message ?? options.commitMessage ?? message, sync),
+    })
+  }
+  const remoteReader = async () => {
+    const signal = AbortSignal.timeout(15_000)
+    let endpoint: string | undefined
+    try { endpoint = await options.resolveDeployment?.(signal) }
+    catch (cause) {
+      throw new HttpError(502, 'deployment_unavailable', cause instanceof Error ? cause.message : String(cause))
+    }
+    if (! endpoint) throw new HttpError(409, 'deployment_not_configured', 'No deployed data endpoint configured')
+    return new HttpBlogReader(endpoint, fetch, signal)
+  }
+  const capabilities = async (): Promise<AdminCapabilities> => {
+    const git = await openGit().then(() => true, cause => {
+      if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return false
+      throw cause
+    })
+    return { autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, publish: git && !! options.publication }
+  }
+  const publication = async () => {
+    if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
+    const adapter = new GitPublishAdapter(await openGit(), options.publication)
+    const { plan, warnings } = await preparePublication(admin, adapter)
+    const { reader, ...preview } = plan
+    const check = createPublicationCheck(reader, options.resolveDeployment ?? (() => undefined))
+    return { adapter, plan, preview, warnings, check }
+  }
+
+  return async (request: IncomingMessage, url: URL): Promise<unknown> => {
+    const method = request.method
+    const route = url.pathname
+    switch (`${method} ${route}`) {
+      case 'GET /api/v1/capabilities': return capabilities()
+      case 'GET /api/v1/snapshot': return admin.getSnapshot()
+      case 'GET /api/v1/validate': return admin.validate()
+      case 'GET /api/v1/status': return admin.getContentStatus()
+      case 'PATCH /api/v1/blog': {
+        const { commit, message, ...command } = await readJson(request, AdminUpdateBlog)
+        return (await mutation({ commit, message }, 'albaz: update blog')).updateBlog(command)
+      }
+      case 'POST /api/v1/posts': {
+        const { commit, message, ...command } = await readJson(request, AdminCreatePost)
+        return (await mutation({ commit, message }, `albaz: create ${command.routePath}`)).createPost(command)
+      }
+      case 'POST /api/v1/sync': {
+        const { commit, message, ...command } = await readJson(request, AdminSyncContent)
+        return (await mutation({ commit, message }, 'albaz: synchronize content', true)).syncContent(command)
+      }
+      case 'GET /api/v1/git/status': return (await openGit()).status()
+      case 'GET /api/v1/git/log': return { commits: await (await openGit()).log(readLimit(url)) }
+      case 'GET /api/v1/deployment': return compareBlogs(admin.repository, await remoteReader(), { verify: url.searchParams.get('verify') === 'true' })
+      case 'POST /api/v1/publish/plan': {
+        const { preview, warnings, check } = await publication()
+        return { plan: preview, warnings, deployment: await check(AbortSignal.timeout(15_000)) }
+      }
+      case 'POST /api/v1/publish': {
+        const command = await readJson(request, AdminPublish)
+        const { adapter, plan, preview, warnings, check } = await publication()
+        const { expected } = command
+        if (expected.target !== plan.target || expected.revision !== plan.revision || expected.remoteRevision !== plan.remoteRevision || expected.sourceBranch !== plan.sourceBranch) {
+          throw new HttpError(409, 'git_publish_plan_stale', 'Publication changed; prepare a new plan')
+        }
+        if (command.wait && (await check(AbortSignal.timeout(15_000))).state === 'not-configured') throw new HttpError(409, 'deployment_not_configured', 'Waiting requires a deployed data endpoint')
+        const result = await adapter.publish(plan)
+        const deployment = command.wait ? await waitForPublication(check, command.timeout * 1000) : await check(AbortSignal.timeout(15_000))
+        return { ...result, plan: preview, warnings, deployment }
+      }
+    }
+
+    const match = /^\/api\/v1\/posts\/([^/]+)(?:\/(log|diff|move|move\/plan))?$/.exec(route)
+    if (match) {
+      const id = decodeId(match[1])
+      switch (`${method} ${match[2] ?? ''}`) {
+        case 'GET ': return admin.getPost(id)
+        case 'PATCH ': {
+          const { commit, message, ...command } = await readJson(request, AdminUpdatePost)
+          return (await mutation({ commit, message }, `albaz: update ${id}`)).updatePost({ id, ...command })
+        }
+        case 'DELETE ': {
+          const { commit, message, ...command } = await readJson(request, AdminRemovePost)
+          return (await mutation({ commit, message }, `albaz: remove ${id}`)).removePost({ id, ...command })
+        }
+        case 'POST move/plan': {
+          const { destinationPath } = await readJson(request, AdminPlanMove)
+          return admin.planPostContentMove(id, destinationPath)
+        }
+        case 'POST move': {
+          const { commit, message, ...expected } = await readJson(request, AdminMoveContent)
+          return (await mutation({ commit, message }, `albaz: move ${id} to ${expected.destinationPath}`)).movePostContent({ id, ...expected })
+        }
+        case 'GET log': return { id, commits: await (await openGit()).postLog(id, readLimit(url)) }
+        case 'GET diff': {
+          const ref = url.searchParams.get('ref')
+          const git = ref !== null ? await openGit() : undefined
+          const revision = git && ref !== null ? await git.resolveRef(ref) : undefined
+          const reader = git && revision ? await git.reader(revision) : await remoteReader()
+          const result = await comparePost(admin.repository, reader, id)
+          if (! result.local && ! result.remote) throw new PostNotFoundError(id)
+          return { ...result, ref: revision }
+        }
+      }
+    }
+    throw new HttpError(404, 'not_found', 'Unknown admin API endpoint')
+  }
+}
+
+export const openAdminApi = async (options: AdminApiOptions) => {
+  const repository = await openFileSystemRepository({ dataDir: options.dataDir })
+  return createAdminApi(createAdminService({ repository }), { ...options, dataDir: repository.dataRoot })
+}

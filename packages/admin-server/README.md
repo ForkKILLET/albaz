@@ -1,0 +1,73 @@
+# @albaz/admin-server
+
+Local HTTP bridge between browser-based administration and [admin-core](../admin-core) / [admin-git](../admin-git). No shell commands or arbitrary data-directory access are exposed. The server is independent of the CLI and of the future admin frontend.
+
+## Starting
+
+```ts
+import { startAdminServer } from '@albaz/admin-server'
+
+const service = await startAdminServer({ dataDir: './data', port: 1802 })
+console.log(service.url, service.token)
+// await service.close()
+```
+
+The server binds only to IPv4 loopback (`127.0.0.1`). Each start creates a session token. All API requests require `Authorization: Bearer <token>`; the server checks Host and Origin and does not provide cross-origin access. Responses are not cached. The public root URL only provides an informational text response. This is a local, single-user service, not a remote hosting/authentication solution.
+
+Options include `autoCommit` (default false), `commitMessage`, `resolveDeployment(signal?)` (resolve the configured online data endpoint), and `publication: { remote?, branch? }` (enable Git publication with the configured target).
+
+## API v1
+
+All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL-encoded as a single segment. JSON request bodies must use `Content-Type: application/json` and are limited to 4 MiB. Successful responses are the corresponding core/adapter result, without an envelope. The request schemas are exported by `@albaz/schema`; response types can be imported type-only from admin-core and admin-git.
+
+| Method | Path | Request / response |
+| --- | --- | --- |
+| GET | `/capabilities` | Git, auto-commit, deployment and publication availability |
+| GET | `/snapshot` | `BlogSnapshot`: manifest and revision |
+| GET | `/posts/:id` | `PostSnapshot`: metadata, manifest revision and content |
+| GET | `/validate` | `ValidationReport` |
+| GET | `/status` | `ContentStatusReport` |
+| PATCH | `/blog` | `AdminUpdateBlog` → mutation result |
+| POST | `/posts` | `AdminCreatePost` → mutation result and new ID |
+| PATCH | `/posts/:id` | `AdminUpdatePost` → mutation result |
+| DELETE | `/posts/:id` | `AdminRemovePost` → removal result (retains content file) |
+| POST | `/sync` | `AdminSyncContent` → content sync result |
+| POST | `/posts/:id/move/plan` | `AdminPlanMove` → content move plan |
+| POST | `/posts/:id/move` | `AdminMoveContent` → content move result |
+| GET | `/git/status` | Local Git status |
+| GET | `/git/log?limit=30` | `{ commits }` |
+| GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
+| GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false |
+| GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
+| GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |
+| POST | `/publish/plan` | No body; validated Git plan, warnings and deployment status |
+| POST | `/publish` | `AdminPublish` → publication result, plan, warnings and deployment status |
+
+### Mutations
+
+The client retains revisions from its reads. For example, after obtaining a post snapshot:
+
+```json
+{
+  "expected": {
+    "manifestRevision": "<snapshot.manifestRevision>",
+    "contentRevision": "<snapshot.content.revision>"
+  },
+  "patch": {
+    "title": "New title",
+    "content": { "text": "# Edited article" }
+  }
+}
+```
+
+Send this to `PATCH /posts/:id`. Metadata-only changes do not require the content revision. Creation, removal, blog edits and sync use `expectedManifestRevision`. Sync optionally accepts an array of stable IDs. To execute a move, send the plan's `destinationPath`, `manifestRevision`, and `contentRevisions` to the move endpoint; the server recalculates all actual writes.
+
+Mutations support optional `commit: boolean` and `message: string` to override the configured auto-commit behavior. An explicit message enables committing unless `commit: false` is set. A successful commit appears in the mutation result as `gitCommit`.
+
+### Publication
+
+First request a plan. Only when the user confirms it, send the plan's `target`, `revision`, `remoteRevision`, and `sourceBranch` in the `expected` object of the publication request. If the prepared plan no longer matches, the server refuses to push. Optional `wait: true` waits for online deployment (timeout in seconds, default 60, maximum 300). Push success and deployment confirmation are separate; an online timeout does not undo publication.
+
+### Errors
+
+Errors follow `{ error: { code, message, details? } }`. Request errors use 400 (or 413/415); missing authentication 401; disallowed origin 403; missing post or route 404; revision conflicts and Git preconditions 409; domain validation failures 422; unavailable online endpoint discovery 502. Unexpected or persistence failures use 500. A `git_commit_failed` response includes the successfully saved mutation in `details.result` and affected paths in `details.paths`. Clients should refresh after a conflict or partial failure, never silently overwrite using a new revision.

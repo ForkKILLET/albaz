@@ -117,6 +117,34 @@ importers:
         specifier: ^7.2.2
         version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
 
+  packages/admin-server:
+    dependencies:
+      '@albaz/admin-core':
+        specifier: workspace:^
+        version: link:../admin-core
+      '@albaz/admin-git':
+        specifier: workspace:^
+        version: link:../admin-git
+      '@albaz/schema':
+        specifier: workspace:^
+        version: link:../schema
+      zod:
+        specifier: ^4.1.12
+        version: 4.1.12
+    devDependencies:
+      '@types/node':
+        specifier: ^20.19.0
+        version: 20.19.43
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      unplugin-dts:
+        specifier: ^1.0.3
+        version: 1.0.3(@microsoft/api-extractor@7.55.0(@types/node@20.19.43))(@vue/language-core@3.3.7)(esbuild@0.25.12)(rollup@4.53.1)(typescript@6.0.3)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
+      vite:
+        specifier: ^7.2.2
+        version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
+
   packages/cli:
     dependencies:
       '@albaz/admin-cli':
@@ -2656,6 +2684,10 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.3
 
+  fdir@6.5.0(picomatch@4.0.5):
+    optionalDependencies:
+      picomatch: 4.0.5
+
   figures@6.1.0:
     dependencies:
       is-unicode-supported: 2.1.0
@@ -3478,8 +3510,8 @@ snapshots:
   vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1):
     dependencies:
       esbuild: 0.25.12
-      fdir: 6.5.0(picomatch@4.0.3)
-      picomatch: 4.0.3
+      fdir: 6.5.0(picomatch@4.0.5)
+      picomatch: 4.0.5
       postcss: 8.5.6
       rollup: 4.53.1
       tinyglobby: 0.2.15

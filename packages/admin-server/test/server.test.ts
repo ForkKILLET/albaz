@@ -1,0 +1,180 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { revisionOf } from '@albaz/admin-core'
+import { startAdminServer } from '../src'
+import type { AdminServer, StartAdminServerOptions } from '../src'
+
+const now = '2026-07-30T00:00:00Z'
+const id = 'old/post-id'
+const postPath = `/posts/${encodeURIComponent(id)}`
+const original = '# Hello\n'
+const other = '[Hello](hello.md)\n'
+
+describe('local admin HTTP API', () => {
+  let root: string
+  let data: string
+  let service: AdminServer
+  let remoteServer: http.Server | undefined
+  const manifest = {
+    version: 1, blog: { title: 'Blog' }, posts: [
+      { id, route: { path: 'hello' }, title: 'Hello', summary: '', tags: [], createdAt: now, updatedAt: now, content: { path: 'notes/hello.md', mediaType: 'text/markdown', revision: revisionOf(original) } },
+      { id: 'other-id', route: { path: 'other' }, title: 'Other', summary: '', tags: [], createdAt: now, updatedAt: now, content: { path: 'notes/other.md', mediaType: 'text/markdown', revision: revisionOf(other) } },
+    ],
+  }
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
+  const start = async (options: Partial<StartAdminServerOptions> = {}) => {
+    if (service) await service.close()
+    service = await startAdminServer({ dataDir: data, port: 0, ...options })
+  }
+  const request = async (route: string, method = 'GET', body?: unknown, headers?: Record<string, string>) => {
+    const response = await fetch(service.url + '/api/v1' + route, {
+      method,
+      headers: { Authorization: `Bearer ${service.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: response.status, headers: response.headers, body: await response.json() }
+  }
+  const snapshot = async () => (await request('/snapshot')).body
+  const initGit = () => {
+    git(data, 'init', '-q', '-b', 'main')
+    git(data, 'config', 'user.name', 'Albaz Test')
+    git(data, 'config', 'user.email', 'test@example.test')
+    git(data, 'config', 'commit.gpgsign', 'false')
+    git(data, 'config', 'core.hooksPath', path.join(root, 'hooks'))
+    git(data, 'add', '.')
+    git(data, 'commit', '-qm', 'Initial blog')
+  }
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-admin-server-'))
+    data = path.join(root, 'data')
+    await fs.mkdir(path.join(data, '@albaz'), { recursive: true })
+    await fs.mkdir(path.join(data, 'notes'))
+    await fs.writeFile(path.join(data, '@albaz/index.json'), JSON.stringify(manifest))
+    await fs.writeFile(path.join(data, 'notes/hello.md'), original)
+    await fs.writeFile(path.join(data, 'notes/other.md'), other)
+    await start()
+  })
+  afterEach(async () => {
+    await service?.close()
+    if (remoteServer) {
+      await new Promise<void>((resolve, reject) => remoteServer!.close(error => error ? reject(error) : resolve()))
+      remoteServer = undefined
+    }
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  it('requires the session token and rejects requests from another origin or host', async () => {
+    expect(service.server.address()).toMatchObject({ address: '127.0.0.1' })
+    const unauthorized = await request('/snapshot', 'GET', undefined, { Authorization: '' })
+    expect(unauthorized).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } })
+    expect(unauthorized.headers.get('cache-control')).toBe('no-store')
+    expect((await request('/snapshot', 'GET', undefined, { Origin: 'https://example.test' })).status).toBe(403)
+    const wrongHost = await new Promise<number | undefined>((resolve, reject) => {
+      http.get(service.url + '/api/v1/snapshot', { headers: { Host: 'example.test', Authorization: `Bearer ${service.token}` } }, response => {
+        response.resume()
+        resolve(response.statusCode)
+      }).on('error', reject)
+    })
+    expect(wrongHost).toBe(403)
+    expect(await request('/snapshot', 'GET', undefined, { Origin: service.url })).toMatchObject({ status: 200, body: { manifest } })
+    expect((await request('/capabilities')).body).toEqual({ git: false, autoCommit: false, deployment: false, publish: false })
+    expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')
+  })
+
+  it('reads snapshots and performs blog/post mutations using stable IDs and revisions', async () => {
+    const initial = await snapshot()
+    const blog = await request('/blog', 'PATCH', { expectedManifestRevision: initial.revision, title: 'New title', footer: { html: '<p>Footer</p>' } })
+    expect(blog.status).toBe(200)
+    const stale = await request('/blog', 'PATCH', { expectedManifestRevision: initial.revision, title: 'Stale' })
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'revision_conflict', details: { expectedRevision: initial.revision, actualRevision: blog.body.manifestRevision } } } })
+    const post = (await request(postPath)).body
+    expect(post).toMatchObject({ post: { id }, content: { text: original } })
+    const update = await request(postPath, 'PATCH', { expected: { manifestRevision: post.manifestRevision, contentRevision: post.content.revision }, patch: { title: 'Renamed', routePath: 'renamed', content: { text: 'Edited' } } })
+    expect(update).toMatchObject({ status: 200, body: { contentRevision: revisionOf('Edited') } })
+    expect((await request(postPath)).body.post).toMatchObject({ id, title: 'Renamed', route: { path: 'renamed' } })
+    expect((await request('/posts/renamed')).status).toBe(404)
+    const create = await request('/posts', 'POST', { expectedManifestRevision: update.body.manifestRevision, title: 'New', summary: '', tags: ['tag'], routePath: 'new', content: { path: 'new/folder/article.md', mediaType: 'text/markdown', text: 'New article' } })
+    expect(create.status).toBe(200)
+    const remove = await request(`/posts/${create.body.id}`, 'DELETE', { expectedManifestRevision: create.body.manifestRevision })
+    expect(remove).toMatchObject({ status: 200, body: { retainedContentPath: 'new/folder/article.md' } })
+    expect(await fs.readFile(path.join(data, 'new/folder/article.md'), 'utf8')).toBe('New article')
+    expect((await request('/validate')).body.valid).toBe(true)
+  })
+
+  it('rejects malformed commands without mutating data', async () => {
+    const before = await snapshot()
+    expect(await request('/blog', 'PATCH', { expectedManifestRevision: before.revision, extra: true })).toMatchObject({ status: 400, body: { error: { code: 'invalid_request' } } })
+    expect(await request('/blog', 'PATCH', { expectedManifestRevision: before.revision }, { 'Content-Type': 'text/plain' })).toMatchObject({ status: 415, body: { error: { code: 'json_required' } } })
+    const malformed = await fetch(service.url + '/api/v1/blog', { method: 'PATCH', headers: { Authorization: `Bearer ${service.token}`, 'Content-Type': 'application/json' }, body: '{' })
+    expect(malformed.status).toBe(400)
+    expect((await request('/blog', 'PATCH', { expectedManifestRevision: before.revision, title: 'x'.repeat(4 * 1024 * 1024) })).status).toBe(413)
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('detects external edits, syncs and executes a reviewed content move', async () => {
+    const before = await snapshot()
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Changed\n')
+    expect((await request('/status')).body).toMatchObject({ clean: false, posts: [{ id, state: 'modified' }, { state: 'clean' }] })
+    const sync = await request('/sync', 'POST', { expectedManifestRevision: before.revision, ids: [id] })
+    expect(sync).toMatchObject({ status: 200, body: { posts: [{ id, state: 'updated' }] } })
+    const first = (await request(postPath + '/move/plan', 'POST', { destinationPath: 'moved/hello.md' })).body
+    const expectation = { destinationPath: first.destinationPath, manifestRevision: first.manifestRevision, contentRevisions: first.contentRevisions }
+    expect(first.affectedPosts).toContainEqual(expect.objectContaining({ id: 'other-id', after: '[Hello](../moved/hello.md)\n' }))
+    await fs.writeFile(path.join(data, 'notes/other.md'), other + '\n')
+    expect((await request(postPath + '/move', 'POST', expectation)).status).toBeGreaterThanOrEqual(400)
+    await fs.writeFile(path.join(data, 'notes/other.md'), other)
+    expect((await request(postPath + '/move', 'POST', expectation)).status).toBe(200)
+    expect(await fs.readFile(path.join(data, 'moved/hello.md'), 'utf8')).toBe('# Changed\n')
+    expect(await fs.readFile(path.join(data, 'notes/other.md'), 'utf8')).toBe('[Hello](../moved/hello.md)\n')
+  })
+
+  it('reuses Git auto-commit, history and comparison', async () => {
+    initGit()
+    await start({ autoCommit: true })
+    expect((await request('/capabilities')).body).toMatchObject({ git: true, autoCommit: true })
+    const post = (await request(postPath)).body
+    const update = await request(postPath, 'PATCH', { expected: { manifestRevision: post.manifestRevision }, patch: { title: 'Git title' }, message: 'Update title' })
+    expect(update).toMatchObject({ status: 200, body: { gitCommit: { state: 'committed', message: 'Update title' } } })
+    expect((await request('/git/status')).body.clean).toBe(true)
+    expect((await request('/git/log?limit=1')).body.commits).toEqual([expect.objectContaining({ subject: 'Update title' })])
+    expect((await request(postPath + '/log')).body.commits[0]).toMatchObject({ changes: expect.arrayContaining(['title']) })
+    expect((await request(postPath + '/diff?ref=HEAD~1')).body).toMatchObject({ local: { post: { title: 'Git title' } }, remote: { post: { title: 'Hello' } }, differences: expect.arrayContaining(['title']) })
+  })
+
+  it('compares deployed data and pushes only an explicitly confirmed Git plan', async () => {
+    initGit()
+    const remote = path.join(root, 'remote.git')
+    await fs.mkdir(remote)
+    git(remote, 'init', '--bare', '-q', '-b', 'main')
+    git(data, 'remote', 'add', 'origin', remote)
+    git(data, 'push', '-qu', 'origin', 'main')
+    const initial = git(remote, 'rev-parse', 'main')
+    remoteServer = http.createServer((req, res) => {
+      if (req.url === '/@albaz/index.json') res.end(JSON.stringify(manifest))
+      else res.end(req.url === '/notes/hello.md' ? original : other)
+    })
+    await new Promise<void>(resolve => remoteServer!.listen(0, '127.0.0.1', resolve))
+    const address = remoteServer.address()
+    if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
+    await start({ autoCommit: true, publication: {}, resolveDeployment: () => `http://127.0.0.1:${address.port}/` })
+    const before = await snapshot()
+    await request('/blog', 'PATCH', { expectedManifestRevision: before.revision, title: 'Published title' })
+    const preview = await request('/publish/plan', 'POST')
+    expect(preview).toMatchObject({ status: 200, body: { plan: { target: 'origin/main', remoteRevision: initial }, deployment: { state: 'pending' } } })
+    expect(preview.body.plan).not.toHaveProperty('reader')
+    expect(git(remote, 'rev-parse', 'main')).toBe(initial)
+    const { target, revision, remoteRevision, sourceBranch } = preview.body.plan
+    const expected = { target, revision, remoteRevision, sourceBranch }
+    expect((await request('/publish', 'POST', { expected: { ...expected, revision: initial } })).status).toBe(409)
+    expect(git(remote, 'rev-parse', 'main')).toBe(initial)
+    expect(await request('/publish', 'POST', { expected })).toMatchObject({ status: 200, body: { state: 'published', revision, deployment: { state: 'pending' } } })
+    expect(git(remote, 'rev-parse', 'main')).toBe(revision)
+    expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'published' } }, { deployment: { state: 'published' } }] })
+  })
+})

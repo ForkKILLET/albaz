@@ -1,4 +1,5 @@
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
+import type { VersionCommitResult } from './adapters'
 
 export type Revision = string
 
@@ -29,6 +30,7 @@ export interface MutationResult {
   manifestRevision: Revision
   contentRevision?: Revision
   changes: FileChange[]
+  gitCommit?: VersionCommitResult
 }
 
 export interface RemovePostResult extends MutationResult {
