@@ -1,6 +1,6 @@
 # @albaz/admin-cli
 
-Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修改 manifest v1 数据，不包含 HTTP 服务、浏览器 UI 或 Git 策略。
+Albaz 本地管理命令注册包。它通过 `@albaz/admin-core` 读取和修改 manifest v1 数据，提供交互工作流及可选的 Git 管理，不包含 HTTP 服务或浏览器 UI。
 
 推荐安装 `@albaz/cli` 并使用统一的 `albaz` binary；管理命令直接平铺，不增加 `admin` 命名空间：
 
@@ -132,6 +132,21 @@ albaz post diff notes/hello
 ```
 
 `-d` 是 `--deployed` 的短选项；数据目录使用 `-D, --data-dir`。统一 CLI 从项目配置解析线上 endpoint；独立 `albaz-admin` 使用 `--endpoint <url>`，统一 CLI 也支持该覆盖项。比较按稳定 ID 配对，包括 `published`、`changed`、`unpublished`、`remote-only` 与 `unknown`。列表默认使用线上 manifest 声明的正文 revision（缺失时下载正文）；`--verify` 下载并验证全部相关正文。`post diff` 下载实际正文并展示从线上到本地的 metadata 和正文 diff。所有比较均只读；不查询 Git 或部署任务，不会发布数据。
+
+### Git 管理
+
+```sh
+albaz status -g
+albaz log -n 10
+albaz post log notes/hello
+albaz post diff notes/hello --ref HEAD~1
+albaz post edit notes/hello --commit
+albaz post sync notes/hello --message 'Update hello'
+```
+
+`-g, --git` 在本地同步报告之外展示数据仓库的分支、HEAD、upstream、ahead/behind 和工作区变化；ahead/behind 取最后一次 fetch 的本地 tracking ref，不主动访问远端。历史查询基于当前分支 first-parent，`post log` 从 manifest v1 开始按稳定 ID 比较 metadata 和正文 Git blob，因此正文移动或 route 改名不丢失历史。`post diff --ref` 使用该版本的 manifest 和正文对比本地；不带 `--ref` 则仍比较线上部署版本。移除的文章可用 `post log --id` 查询。
+
+写命令默认不提交。统一 CLI 的项目配置可设置 `git.autoCommit: true`；`--commit` 显式启用，`--no-commit` 显式关闭，`--message <message>` 自定义消息并启用提交（除非显式关闭）。所有成功的实际数据写入都可提交；取消、dry-run 或无变化不产生 commit。Git adapter 从 canonical data root 发现 repository，只暂存并提交本次 change set 中的文件。已有未提交修改的受影响文件会阻止操作；其他文件（包括已经暂存的文件）保留原状。`sync --commit` 还会提交本次确认的未暂存正文修改。若 Git 提交失败，数据不会回滚，错误 `git_commit_failed` 附带保存结果及文件路径，用户可手动处理 Git。Git hook、用户身份及签名配置沿用本机 Git。任何命令都不会自动 push、pull 或 fetch。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

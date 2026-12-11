@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { revisionOf } from '@albaz/admin-core'
@@ -116,6 +117,24 @@ describe('flat admin commands', () => {
       expect(status.deployment).toMatchObject({ counts: { changed: 1 } })
     }
     finally { vi.unstubAllGlobals() }
+  })
+
+  it('uses the project Git auto-commit preference with an explicit opt-out', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-C', tempDir, ...args], { encoding: 'utf8' }).trimEnd()
+    git('init', '-q', '-b', 'main')
+    git('config', 'user.name', 'Albaz Test')
+    git('config', 'user.email', 'test@example.test')
+    git('config', 'commit.gpgsign', 'false')
+    git('config', 'core.hooksPath', path.join(tempDir, '.git/hooks'))
+    const config = path.join(tempDir, 'albaz.config.json')
+    await fs.writeFile(config, JSON.stringify({ git: { autoCommit: true } }))
+    git('add', '.')
+    git('commit', '-qm', 'Initial')
+    const result = await run('--config', config, 'blog', 'set', 'title', 'Committed')
+    expect(result.gitCommit).toMatchObject({ state: 'committed', paths: ['@albaz/index.json'] })
+    const head = git('rev-parse', 'HEAD')
+    await run('--config', config, 'blog', 'set', 'title', 'Local', '--no-commit')
+    expect(git('rev-parse', 'HEAD')).toBe(head)
   })
 
   it('shows resource overviews without a subcommand', async () => {

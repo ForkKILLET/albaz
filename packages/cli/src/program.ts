@@ -85,6 +85,13 @@ const resolveProjectDeployment = async (command: UnknownOptionReader) => {
   return /^https?:\/\//i.test(project.data.endpoint) ? project.data.endpoint : undefined
 }
 
+const resolveProjectCommit = async (command: UnknownOptionReader) => {
+  const { createProjectConfigLoader } = await import('./config/loader')
+  const { config } = command.optsWithGlobals()
+  const project = await createProjectConfigLoader({ configFile: typeof config === 'string' ? config : undefined }).load()
+  return project.git?.autoCommit
+}
+
 const completionOptionValue = (
   words: readonly string[],
   cursorIndex: number,
@@ -246,6 +253,7 @@ export const createCli = ({
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
     resolveDeployment: admin?.resolveDeployment ?? resolveProjectDeployment,
+    resolveCommit: admin?.resolveCommit ?? resolveProjectCommit,
   })
 
   cli

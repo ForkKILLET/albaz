@@ -7,6 +7,8 @@ import type {
 import { version } from '../package.json'
 import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
+import { AdminCliError } from './errors'
+import type { GitCommitResult } from './git'
 import type {
   UpdatePostOptions,
 } from './commands/update'
@@ -21,6 +23,8 @@ import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
 export { POST_FIELDS } from './post-fields'
+export { GitAdapter } from './git'
+export type { GitStatus, GitCommit, GitCommitResult } from './git'
 export type {
   SelectChoice,
   SelectRequest,
@@ -32,6 +36,8 @@ interface AdminOptionReader {
     dataDir?: string
     fields?: string
     json?: boolean
+    commit?: boolean
+    message?: string
   }
 }
 
@@ -43,10 +49,13 @@ export type DataDirResolver = (
   command: UnknownOptionReader,
 ) => string | undefined | Promise<string | undefined>
 
+export type CommitResolver = (command: UnknownOptionReader) => boolean | undefined | Promise<boolean | undefined>
+
 export interface RegisterAdminCommandsOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
   resolveDeployment?: DataDirResolver
+  resolveCommit?: CommitResolver
   editorRunner?: EditorRunner
   pagerRunner?: PagerRunner
   promptRunner?: PromptRunner
@@ -61,7 +70,10 @@ export type RegisteredAdminCommand<
   GlobalOpts extends OptionValues,
 > = Command<
   Args,
-  InferOptions<Opts, '-j, --json', undefined, undefined, false>,
+  InferOptions<InferOptions<InferOptions<
+    InferOptions<Opts, '-j, --json', undefined, undefined, false>,
+    '--commit', undefined, undefined, false>,
+    '--no-commit', undefined, undefined, false>, '--message <message>', undefined, undefined, false>,
   GlobalOpts
 >
 
@@ -69,20 +81,26 @@ const contextFor = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ): Promise<CommandContext> => {
-  const { dataDir, json } = command.optsWithGlobals()
+  const { dataDir, json, commit, message } = command.optsWithGlobals()
   return {
     dataDir: dataDir ?? await resolveDataDir?.(command) ?? '.',
     json: json ?? false,
     color: io.color ?? false,
     isTTY: io.isTTY ?? false,
+    shouldCommit: async () => commit ?? (message !== undefined || (await resolveCommit?.(command) ?? false)),
+    commitMessage: message,
     writeText: text => io.writeOutput(text),
     writeError: text => io.writeError(text),
-    write: (value, humanReadable) => io.writeOutput(
-      json
-        ? `${JSON.stringify(value, null, 2)}\n`
-        : `${humanReadable.replace(/\n*$/, '')}\n`,
-    ),
+    write: (value, humanReadable) => {
+      const mutation = value as { gitCommit?: GitCommitResult } | null
+      const gitCommit = mutation?.gitCommit
+      const summary = gitCommit?.state === 'committed'
+        ? `\nGit commit: ${gitCommit.hash?.slice(0, 12)} ${gitCommit.message}`
+        : gitCommit ? '\nGit commit: no changes' : ''
+      io.writeOutput(json ? `${JSON.stringify(value, null, 2)}\n` : `${humanReadable.replace(/\n*$/, '')}${summary}\n`)
+    },
   }
 }
 
@@ -137,8 +155,9 @@ const runPostEdit = async (
   resolveDataDir?: DataDirResolver,
   editorRunner?: EditorRunner,
   pagerRunner?: PagerRunner,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/edit')).editPost(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   reference,
   options,
   editorRunner,
@@ -150,8 +169,9 @@ const runSetBlogTitle = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/write')).setBlogTitle(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   title,
 )
 
@@ -160,8 +180,9 @@ const runSetBlogFooter = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/write')).setBlogFooter(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   html,
 )
 
@@ -169,8 +190,9 @@ const runUnsetBlogFooter = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/write')).unsetBlogFooter(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
 )
 
 const runPostCreate = async (
@@ -180,8 +202,9 @@ const runPostCreate = async (
   resolveDataDir?: DataDirResolver,
   promptRunner?: PromptRunner,
   editorRunner?: EditorRunner,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/create')).createPost(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   options,
   promptRunner,
   editorRunner,
@@ -195,8 +218,9 @@ const runPostUpdate = async (
   resolveDataDir?: DataDirResolver,
   promptRunner?: PromptRunner,
   selectRunner?: SelectRunner,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/update')).updatePost(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   reference,
   options,
   promptRunner,
@@ -208,8 +232,9 @@ const runPostRemove = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/write')).removePost(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   reference,
 )
 
@@ -226,8 +251,9 @@ const runContentSync = async (
   command: AdminOptionReader,
   io: AdminCliIo,
   resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
 ) => (await import('./commands/sync')).syncContent(
-  await contextFor(command, io, resolveDataDir),
+  await contextFor(command, io, resolveDataDir, resolveCommit),
   reference,
 )
 
@@ -253,6 +279,7 @@ export const registerAdminCommands = <
     io = nodeIo,
     resolveDataDir,
     resolveDeployment,
+    resolveCommit,
     editorRunner,
     pagerRunner,
     promptRunner,
@@ -262,6 +289,9 @@ export const registerAdminCommands = <
   const adminCli = cli.addOption(
     new Option('-j, --json', 'output machine-readable JSON'),
   )
+    .option('--commit', 'commit successful data mutations to Git')
+    .option('--no-commit', 'do not commit data mutations')
+    .option('--message <message>', 'Git commit message (implies --commit)')
 
   adminCli
     .command('validate')
@@ -275,17 +305,36 @@ export const registerAdminCommands = <
     .option('-d, --deployed', 'compare with the deployed data')
     .option('--endpoint <url>', 'deployed data endpoint')
     .option('--verify', 'verify actual remote content revisions')
+    .option('-g, --git', 'show Git working tree and branch status')
     .action(async (options, command) => {
+      if (options.git) {
+        const { showGitStatus } = await import('./commands/git')
+        if (options.deployed || options.endpoint || options.verify) {
+          throw new AdminCliError('status_option_conflict', 'Use --git or --deployed for this query, not both')
+        }
+        return showGitStatus(await contextFor(command, io, resolveDataDir))
+      }
       if (! options.deployed && ! options.endpoint && ! options.verify) return runContentStatus(command, io, resolveDataDir)
       const { deploymentStatus } = await import('./commands/deployment')
       await deploymentStatus(await contextFor(command, io, resolveDataDir), options, () => resolveDeployment?.(command))
     })
 
   adminCli
+    .command('log')
+    .description('show Git history of the data directory')
+    .option('-n, --limit <count>', 'maximum number of commits', '20')
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print directly')
+    .action(async (options, command) => {
+      const { showGitLog, parseLimit } = await import('./commands/git')
+      return showGitLog(await contextFor(command, io, resolveDataDir), { ...options, limit: parseLimit(options.limit) }, pagerRunner)
+    })
+
+  adminCli
     .command('sync')
     .description('record current content revisions')
     .action((_options, command) =>
-      runContentSync(undefined, command, io, resolveDataDir))
+      runContentSync(undefined, command, io, resolveDataDir, resolveCommit))
 
   const blog = adminCli
     .command('blog')
@@ -302,14 +351,14 @@ export const registerAdminCommands = <
     .description('change the blog title')
     .argument('<title>', 'new blog title')
     .action((title, _options, command) =>
-      runSetBlogTitle(title, command, io, resolveDataDir))
+      runSetBlogTitle(title, command, io, resolveDataDir, resolveCommit))
 
   blogSet
     .command('footer')
     .description('set the trusted HTML blog footer')
     .argument('<html>', 'trusted footer HTML')
     .action((html, _options, command) =>
-      runSetBlogFooter(html, command, io, resolveDataDir))
+      runSetBlogFooter(html, command, io, resolveDataDir, resolveCommit))
 
   const blogUnset = blog
     .command('unset')
@@ -319,7 +368,7 @@ export const registerAdminCommands = <
     .command('footer')
     .description('remove the blog footer')
     .action((_options, command) =>
-      runUnsetBlogFooter(command, io, resolveDataDir))
+      runUnsetBlogFooter(command, io, resolveDataDir, resolveCommit))
 
   const post = adminCli
     .command('post')
@@ -340,14 +389,33 @@ export const registerAdminCommands = <
 
   post
     .command('diff')
-    .description('show differences from the deployed post')
+    .description('show differences from the deployed or committed post')
     .argument('[route-path]', 'current public route path')
     .addOption(postIdOption())
     .option('--endpoint <url>', 'deployed data endpoint')
+    .option('--ref <ref>', 'compare against a local Git commit or ref')
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print directly without a pager')
-    .action(async (routePath, options, command) =>
-      (await import('./commands/deployment')).diffDeployedPost(await contextFor(command, io, resolveDataDir), postReferenceFromCli(routePath, options.id), options, () => resolveDeployment?.(command), pagerRunner))
+    .action(async (routePath, options, command) => {
+      const context = await contextFor(command, io, resolveDataDir)
+      const reference = postReferenceFromCli(routePath, options.id)
+      if (options.ref !== undefined && options.endpoint !== undefined) throw new AdminCliError('diff_option_conflict', 'Use --ref or --endpoint, not both')
+      if (options.ref !== undefined) return (await import('./commands/git')).diffGitPost(context, reference, { ...options, ref: options.ref }, pagerRunner)
+      return (await import('./commands/deployment')).diffDeployedPost(context, reference, options, () => resolveDeployment?.(command), pagerRunner)
+    })
+
+  post
+    .command('log')
+    .description('show Git history of a post by its stable ID')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .option('-n, --limit <count>', 'maximum number of commits', '20')
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print directly')
+    .action(async (routePath, options, command) => {
+      const { showPostLog, parseLimit } = await import('./commands/git')
+      return showPostLog(await contextFor(command, io, resolveDataDir), postReferenceFromCli(routePath, options.id), { ...options, limit: parseLimit(options.limit) }, pagerRunner)
+    })
 
   post
     .command('get')
@@ -385,6 +453,7 @@ export const registerAdminCommands = <
         resolveDataDir,
         editorRunner,
         pagerRunner,
+        resolveCommit,
       ))
 
   post
@@ -408,6 +477,7 @@ export const registerAdminCommands = <
         resolveDataDir,
         promptRunner,
         editorRunner,
+        resolveCommit,
       ))
 
   post
@@ -432,6 +502,7 @@ export const registerAdminCommands = <
         resolveDataDir,
         promptRunner,
         selectRunner,
+        resolveCommit,
       ))
 
   post
@@ -445,7 +516,7 @@ export const registerAdminCommands = <
     .option('--no-pager', 'print the diff directly')
     .action(async (routePath, options, command) =>
       (await import('./commands/move')).movePost(
-        await contextFor(command, io, resolveDataDir),
+        await contextFor(command, io, resolveDataDir, resolveCommit),
         postReferenceFromCli(routePath, options.id), options, pagerRunner,
       ))
 
@@ -460,6 +531,7 @@ export const registerAdminCommands = <
         command,
         io,
         resolveDataDir,
+        resolveCommit,
       ))
 
   post
@@ -473,6 +545,7 @@ export const registerAdminCommands = <
         command,
         io,
         resolveDataDir,
+        resolveCommit,
       ))
 
   return adminCli

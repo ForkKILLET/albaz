@@ -4,10 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 
 import {
-  openFileSystemAdmin,
   RevisionConflictError,
 } from '@albaz/admin-core'
 import { createTwoFilesPatch } from 'diff'
+import { GitCommitError, openMutationAdmin } from '../mutation'
 
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
@@ -97,7 +97,7 @@ export const editPost = async (
   editorRunner: EditorRunner = runEditor,
   pagerRunner: PagerRunner = runPager,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, `albaz: edit ${formatPostReference(reference)}`)
   const workflow = createAdminCliWorkflow(admin)
   const session = await workflow.beginPostEdit(reference)
   const referenceText = formatPostReference(reference)
@@ -178,6 +178,7 @@ export const editPost = async (
       })
     }
     catch (cause) {
+      if (cause instanceof GitCommitError) throw cause
       preserveEditedFile = true
       if (cause instanceof RevisionConflictError) {
         throw new PostEditError(

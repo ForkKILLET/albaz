@@ -1,4 +1,4 @@
-import { openFileSystemAdmin } from '@albaz/admin-core'
+import { openMutationAdmin } from '../mutation'
 
 import type { CommandContext } from '../context'
 import {
@@ -13,7 +13,7 @@ export const setBlogTitle = async (
   context: CommandContext,
   title: string,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, 'albaz: update blog title')
   const result = await createAdminCliWorkflow(admin).setBlogTitle(title)
   context.write(
     result,
@@ -27,7 +27,7 @@ export const setBlogFooter = async (
   context: CommandContext,
   html: string,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, 'albaz: set blog footer')
   const result = await createAdminCliWorkflow(admin).setBlogFooter(html)
   context.write(
     result,
@@ -40,7 +40,7 @@ export const setBlogFooter = async (
 export const unsetBlogFooter = async (
   context: CommandContext,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, 'albaz: remove blog footer')
   const result = await createAdminCliWorkflow(admin).unsetBlogFooter()
   context.write(
     result,
@@ -54,7 +54,7 @@ export const removePost = async (
   context: CommandContext,
   reference: PostReference,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, `albaz: remove ${formatPostReference(reference)}`)
   const result = await createAdminCliWorkflow(admin).removePost(reference)
   context.write(
     result,

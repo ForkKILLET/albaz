@@ -64,7 +64,7 @@ await admin.syncContent({
 - `updateBlog()` 可独立修改标题、设置可信 HTML 页脚或用 `footer: null` 移除页脚；它与 `createPost()`、`updatePost()`、`removePost()` 都使用乐观并发，revision 过期时抛出结构化的 `RevisionConflictError`；
 - ID 和时间由 core 生成，也可在测试中注入；更新会保持 manifest 根、blog、post、route 和 content 的未知扩展字段；
 - `route.path` 可独立更新，正文移动使用独立命令；移除文章只移除 manifest 项并返回 `retainedContentPath`，不会删除正文；
-- mutation 返回 `changes`，只列出实际创建或修改的相对路径。Git adapter 应消费这份结果，admin-core 自身不读取 Git 状态、不暂存也不提交；
+- mutation 返回 `changes`，只列出实际创建、修改或删除的相对路径。admin-cli 的 Git adapter 消费这份结果，admin-core 自身不读取 Git 状态、不暂存也不提交；
 - 写入在 `@albaz/.admin.lock` 下串行化，以 manifest 最后替换作为 commit marker。`@albaz/.transactions` 保存短暂事务记录，进程中断后会在下次打开时保守恢复；遇到无法判定的外部修改会拒绝覆盖并抛出 `TransactionRecoveryError`；
 - 普通只读打开不会创建锁或事务文件。所有写入/恢复测试只使用临时目录，真实数据回归严格只读。
 

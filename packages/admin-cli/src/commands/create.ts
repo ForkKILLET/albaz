@@ -4,8 +4,8 @@ import path from 'node:path'
 
 import {
   ManifestValidationError,
-  openFileSystemAdmin,
 } from '@albaz/admin-core'
+import { GitCommitError, openMutationAdmin } from '../mutation'
 
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
@@ -231,9 +231,9 @@ export const createPost = async (
       }
     }
 
-    const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
     let result
     try {
+      const admin = await openMutationAdmin(context, `albaz: create ${resolved.routePath}`)
       result = await createAdminCliWorkflow(admin).createPost({
         title: resolved.title,
         summary: resolved.summary,
@@ -248,6 +248,7 @@ export const createPost = async (
       })
     }
     catch (cause) {
+      if (cause instanceof GitCommitError) throw cause
       if (editedFile) {
         preserveEditedFile = true
         throw new PostEditError(

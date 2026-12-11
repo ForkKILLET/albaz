@@ -7,6 +7,8 @@ import {
 } from '../format'
 import type { PostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
+import { openMutationAdmin } from '../mutation'
+import { formatPostReference } from '../reference'
 
 export const showContentStatus = async (
   context: CommandContext,
@@ -23,7 +25,7 @@ export const syncContent = async (
   context: CommandContext,
   reference?: PostReference,
 ): Promise<void> => {
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, reference ? `albaz: sync ${formatPostReference(reference)}` : 'albaz: sync content', true)
   const result = await createAdminCliWorkflow(admin).syncContent(reference)
   context.write(
     result,

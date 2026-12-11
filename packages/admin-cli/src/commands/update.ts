@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { openFileSystemAdmin } from '@albaz/admin-core'
+import { openMutationAdmin } from '../mutation'
 import type { PostSnapshot } from '@albaz/admin-core'
 
 import type { CommandContext } from '../context'
@@ -249,7 +249,7 @@ export const updatePost = async (
     ...request,
     color: request.color ?? context.color,
   })
-  const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
+  const admin = await openMutationAdmin(context, `albaz: update ${formatPostReference(reference)}`)
   const workflow = createAdminCliWorkflow(admin)
   const referenceText = formatPostReference(reference)
   let patch: UpdatePostIntent['patch'] = {}

@@ -12,6 +12,8 @@ export interface CommandContext {
   json: boolean
   color: boolean
   isTTY: boolean
+  shouldCommit?: () => boolean | Promise<boolean>
+  commitMessage?: string
   writeText(text: string): void
   writeError(text: string): void
   write(value: unknown, humanReadable: string): void

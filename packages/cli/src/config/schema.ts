@@ -13,6 +13,7 @@ export const ProjectConfig = z
   .object({
     data: ProjectDataConfig,
     deployment: z.object({ site: z.url({ protocol: /^https?$/ }) }).strict().optional(),
+    git: z.object({ autoCommit: z.boolean().optional() }).strict().optional(),
   })
   .strict()
   .prefault({})
