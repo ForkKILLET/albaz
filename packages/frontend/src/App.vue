@@ -38,12 +38,12 @@ provide(kHeaderEl, header)
 <template>
   <div class="root">
     <main>
-      <div class="crumb">
-        <template v-for="{ segment, path, isLeaf } of crumbs">
+      <nav class="crumb" aria-label="Breadcrumb">
+        <template v-for="{ segment, path, isLeaf } of crumbs" :key="path">
           <RouterLink :to="path">{{ segment }}</RouterLink>
           <span v-if="! isLeaf" class="crumb-slash">/</span>
         </template>
-      </div>
+      </nav>
 
       <header ref="header"></header>
 
@@ -76,6 +76,10 @@ provide(kHeaderEl, header)
 
 .crumb {
   text-align: left;
+  font-family: ui-monospace, monospace;
+  font-size: .9rem;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .crumb-slash {
@@ -85,8 +89,8 @@ provide(kHeaderEl, header)
 main {
   height: 100%;
   box-sizing: border-box;
-  padding: .5rem 2rem;
-  background-color: #2c2c2c;
+  padding: .85rem clamp(1rem, 4vw, 2rem);
+  background-color: var(--surface);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -98,21 +102,11 @@ header {
 .blog-footer {
   margin-top: 3rem;
   padding: 1rem 0 .5rem;
-  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top: 1px solid var(--border);
   font-size: .875rem;
   text-align: center;
-  opacity: .75;
+  color: var(--muted);
 }
 
-@media (orientation: landscape) {
-  main {
-    width: max(50vw, 500px);
-  }
-}
-
-@media (orientation: portrait) {
-  main {
-    width: 100vw;
-  }
-}
+main { width: min(100%, max(50vw, 36rem)); }
 </style>

@@ -10,6 +10,6 @@ defineProps<{
 
 <style scoped>
 time {
-  color: #a4a4a4;
+  color: var(--muted);
 }
 </style>

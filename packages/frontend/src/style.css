@@ -9,6 +9,6 @@ h1, h2 {
   max-width: 48rem;
   margin: 4rem auto;
   padding: 1rem 1.5rem;
-  color: #b91c1c;
+  color: var(--danger);
   white-space: pre-wrap;
 }

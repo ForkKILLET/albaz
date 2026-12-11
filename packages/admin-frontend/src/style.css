@@ -1,29 +1,15 @@
 :root {
-  --surface: #2c2c2c;
-  --border: #505050;
-  --muted: #b2b2b2;
-  --input: #242424;
-  --link: #a4a6ff;
-  --danger: #ff9a9a;
   --success: #9bd1a5;
   --warning: #ebbe86;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --surface: #f8f8f8;
-    --border: #c6c9d0;
-    --muted: #596474;
-    --input: #fff;
-    --link: #454bd0;
-    --danger: #ab2020;
     --success: #24683c;
     --warning: #955a16;
   }
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-a { color: var(--link); }
 button, input, textarea, select { font: inherit; color: inherit; }
 button, .button, input, textarea, select {
   background: var(--input);
@@ -83,8 +69,6 @@ code, .route-path, .date-cell { font-family: ui-monospace, SFMono-Regular, Conso
 .article-title { display: inline-block; font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
 .summary { margin: .3rem 0; overflow-wrap: anywhere; }
 .route-path { font-size: .8rem; overflow-wrap: anywhere; }
-.tags { display: flex; flex-wrap: wrap; gap: .35rem; }
-.tag { display: inline-flex; padding: .1rem .5rem; border-radius: .65rem; background: color-mix(in srgb, var(--color-primary) 20%, transparent); color: var(--link); font-size: .8rem; overflow-wrap: anywhere; }
 .date-cell { white-space: nowrap; }
 .content-state { font-size: .85rem; }
 .empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }

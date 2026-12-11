@@ -7,15 +7,7 @@ defineProps<{
 </script>
 
 <template>
-  <span class="post-tags">
-    <PostTagV v-for="tag in tags" :key="tag" :tag="tag" />
+  <span class="tags">
+    <PostTagV v-for="(tag, index) in tags" :key="index" :tag="tag" />
   </span>
 </template>
-
-<style scoped>
-.post-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-</style>

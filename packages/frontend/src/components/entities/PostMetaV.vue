@@ -31,12 +31,11 @@ defineProps<{
   gap: .5rem;
 
   padding: 1rem 0;
-
-  transition: background-color .2s ease;
 }
 
 .post-meta.entry {
-  grid-template-columns: auto 1fr auto;
+  border-bottom: 1px solid var(--border);
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
   grid-template-areas:
     "title   s1   created-at"
     "summary tags updated-at";
@@ -80,6 +79,8 @@ defineProps<{
 
 .post-summary {
   grid-area: summary;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .post-meta.title .post-summary {
   text-align: center;
