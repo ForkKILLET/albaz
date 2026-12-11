@@ -23,6 +23,9 @@ importers:
       '@albaz/admin-core':
         specifier: workspace:^
         version: link:../admin-core
+      '@albaz/admin-git':
+        specifier: workspace:^
+        version: link:../admin-git
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema
@@ -78,6 +81,28 @@ importers:
       unist-util-visit:
         specifier: ^5.1.0
         version: 5.1.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20.19.0
+        version: 20.19.43
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      unplugin-dts:
+        specifier: ^1.0.3
+        version: 1.0.3(@microsoft/api-extractor@7.55.0(@types/node@20.19.43))(@vue/language-core@3.3.7)(esbuild@0.25.12)(rollup@4.53.1)(typescript@6.0.3)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
+      vite:
+        specifier: ^7.2.2
+        version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
+
+  packages/admin-git:
+    dependencies:
+      '@albaz/admin-core':
+        specifier: workspace:^
+        version: link:../admin-core
+      '@albaz/schema':
+        specifier: workspace:^
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: ^20.19.0
@@ -2119,7 +2144,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.8
       estree-walker: 2.0.2
-      picomatch: 4.0.3
+      picomatch: 4.0.5
     optionalDependencies:
       rollup: 4.53.1
 
@@ -3430,7 +3455,7 @@ snapshots:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       acorn: 8.15.0
-      picomatch: 4.0.3
+      picomatch: 4.0.5
       webpack-virtual-modules: 0.6.2
 
   uri-js@4.4.1:

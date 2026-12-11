@@ -8,7 +8,7 @@ import { revisionOf } from '@albaz/admin-core'
 
 import { createAdminCli } from '../src/program'
 import type { CreateAdminCliOptions } from '../src/program'
-import { GitAdapter } from '../src/git'
+import { GitAdapter } from '@albaz/admin-git'
 
 const now = '2026-07-30T00:00:00Z'
 

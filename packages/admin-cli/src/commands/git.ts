@@ -6,7 +6,7 @@ import pc from 'picocolors'
 
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
-import { GitAdapter, type GitCommit } from '../git'
+import { GitAdapter, type GitCommit } from '@albaz/admin-git'
 import { formatContentStatus } from '../format'
 import { loadUserConfig } from '../config'
 import { resolvePager, runPager, type PagerRunner } from '../pager'

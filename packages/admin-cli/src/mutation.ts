@@ -7,7 +7,7 @@ import { MANIFEST_PATH } from '@albaz/schema'
 
 import type { CommandContext } from './context'
 import { AdminCliError } from './errors'
-import { GitAdapter } from './git'
+import { GitAdapter } from '@albaz/admin-git'
 
 export class GitCommitError extends AdminCliError {
   readonly result: MutationResult

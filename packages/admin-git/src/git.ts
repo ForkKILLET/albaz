@@ -6,7 +6,7 @@ import path from 'node:path'
 import { MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
 import { revisionOf } from '@albaz/admin-core'
 import type { BlogReader } from '@albaz/admin-core'
-import { AdminCliError } from './errors'
+import { GitAdapterError } from './errors'
 
 const execute = promisify(execFile)
 
@@ -78,13 +78,13 @@ export class GitAdapter {
       return new GitAdapter(await fs.realpath(root), dataRoot)
     }
     catch (cause) {
-      throw new AdminCliError('git_repository_unavailable', `Cannot open Git repository for ${dataDir}: ${messageOf(cause)}`, 1, { cause })
+      throw new GitAdapterError('git_repository_unavailable', `Cannot open Git repository for ${dataDir}: ${messageOf(cause)}`, { cause })
     }
   }
 
   private async run(args: readonly string[]): Promise<Buffer> {
     try { return await git(this.root, args) }
-    catch (cause) { throw new AdminCliError('git_failed', messageOf(cause), 1, { cause }) }
+    catch (cause) { throw new GitAdapterError('git_failed', messageOf(cause), { cause }) }
   }
 
   private async text(args: readonly string[]): Promise<string> {
@@ -139,7 +139,7 @@ export class GitAdapter {
       path: this.dataPath(record.slice(3)), index: record[0], worktree: record[1],
     }))
     if (changes.some(change => ! paths.includes(change.path))) {
-      throw new AdminCliError('git_path_invalid', 'Git changes extend beyond the requested file paths')
+      throw new GitAdapterError('git_path_invalid', 'Git changes extend beyond the requested file paths')
     }
     return changes
   }
@@ -152,7 +152,7 @@ export class GitAdapter {
         if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') continue
         throw cause
       }
-      throw new AdminCliError('git_operation_in_progress', 'Finish the Git merge, rebase or other operation before committing with Albaz')
+      throw new GitAdapterError('git_operation_in_progress', 'Finish the Git merge, rebase or other operation before committing with Albaz')
     }
   }
 
@@ -161,7 +161,7 @@ export class GitAdapter {
     let candidate = target
     while (true) {
       try {
-        if (await fs.realpath(candidate) !== candidate) throw new AdminCliError('git_path_alias', `Cannot commit a symlinked path: ${file}`)
+        if (await fs.realpath(candidate) !== candidate) throw new GitAdapterError('git_path_alias', `Cannot commit a symlinked path: ${file}`)
         break
       }
       catch (cause) {
@@ -169,40 +169,40 @@ export class GitAdapter {
         candidate = path.dirname(candidate)
       }
     }
-    if (file.split('/').includes('.git')) throw new AdminCliError('git_path_invalid', `Invalid Git path: ${file}`)
+    if (file.split('/').includes('.git')) throw new GitAdapterError('git_path_invalid', `Invalid Git path: ${file}`)
     // A nested repository or submodule needs its own adapter; never stage its directory.
     const tracked = await this.run(['ls-files', '--stage', '-z', '--', this.repoPath(file)])
     if (tracked.toString('utf8').split('\0').some(entry => entry.startsWith('160000 '))) {
-      throw new AdminCliError('git_path_invalid', `Cannot commit a Git submodule as content: ${file}`)
+      throw new GitAdapterError('git_path_invalid', `Cannot commit a Git submodule as content: ${file}`)
     }
     try {
       await git(this.root, ['check-ignore', '--', `./${this.repoPath(file)}`])
     }
     catch (cause) {
       if (exitCodeIs(cause, 1)) return
-      throw new AdminCliError('git_failed', messageOf(cause), 1, { cause })
+      throw new GitAdapterError('git_failed', messageOf(cause), { cause })
     }
-    throw new AdminCliError('git_ignored_path', `Git ignores ${file}`)
+    throw new GitAdapterError('git_ignored_path', `Git ignores ${file}`)
   }
 
   async prepare(paths: readonly string[], allowUnstaged: readonly string[] = []): Promise<Pick<GitStatus, 'head' | 'branch'>> {
     await this.assertNoOperation()
     const status = await this.status()
-    if (! status.branch) throw new AdminCliError('git_detached_head', 'Check out a branch before committing with Albaz')
+    if (! status.branch) throw new GitAdapterError('git_detached_head', 'Check out a branch before committing with Albaz')
     for (const file of paths) await this.assertFilePath(file)
     const dirty = (await this.changes(paths)).filter(file =>
       ! allowUnstaged.includes(file.path) || (file.index !== ' ' && file.index !== '?'),
     )
-    if (dirty.length) throw new AdminCliError('git_dirty_paths', `Commit or restore existing changes before this operation: ${dirty.map(file => file.path).join(', ')}`)
+    if (dirty.length) throw new GitAdapterError('git_dirty_paths', `Commit or restore existing changes before this operation: ${dirty.map(file => file.path).join(', ')}`)
     return { head: status.head, branch: status.branch }
   }
 
   async commit(paths: readonly string[], message: string, expected: Pick<GitStatus, 'head' | 'branch'>): Promise<GitCommitResult> {
     await this.assertNoOperation()
     const status = await this.status()
-    if (status.head !== expected.head || status.branch !== expected.branch) throw new AdminCliError('git_head_changed', 'Git HEAD changed during the operation')
+    if (status.head !== expected.head || status.branch !== expected.branch) throw new GitAdapterError('git_head_changed', 'Git HEAD changed during the operation')
     const changed = await this.changes([...new Set(paths)])
-    if (changed.some(file => file.index !== ' ' && file.index !== '?')) throw new AdminCliError('git_index_changed', 'Affected paths were staged during the operation')
+    if (changed.some(file => file.index !== ' ' && file.index !== '?')) throw new GitAdapterError('git_index_changed', 'Affected paths were staged during the operation')
     const files = changed.map(file => file.path)
     if (! files.length) return { state: 'unchanged', message, paths: [] }
     for (const file of files) await this.assertFilePath(file)
@@ -232,7 +232,7 @@ export class GitAdapter {
     const entry = await this.text(['ls-tree', '-z', commit, '--', this.repoPath(file)])
     if (! entry) return null
     const [, type, hash] = entry.split('\t')[0].split(' ')
-    if (type !== 'blob') throw new AdminCliError('git_not_file', `Not a file in ${commit}: ${file}`)
+    if (type !== 'blob') throw new GitAdapterError('git_not_file', `Not a file in ${commit}: ${file}`)
     return hash
   }
 
@@ -245,14 +245,14 @@ export class GitAdapter {
     const commit = await this.resolveRef(ref)
     const read = async (file: string) => {
       const bytes = await this.readBlob(commit, file)
-      if (! bytes) throw new AdminCliError('git_file_missing', `File missing in ${commit}: ${file}`)
+      if (! bytes) throw new GitAdapterError('git_file_missing', `File missing in ${commit}: ${file}`)
       return bytes
     }
     return {
       async readManifest() {
         const bytes = await read(MANIFEST_PATH)
         const parsed = ManifestV1.safeParse(JSON.parse(bytes.toString('utf8')))
-        if (! parsed.success) throw new AdminCliError('git_manifest_invalid', `Commit ${commit} does not contain a valid manifest v1`)
+        if (! parsed.success) throw new GitAdapterError('git_manifest_invalid', `Commit ${commit} does not contain a valid manifest v1`)
         return { manifest: parsed.data, revision: revisionOf(bytes) }
       },
       async readContent(file) {

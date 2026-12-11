@@ -1,4 +1,5 @@
 import { PostNotFoundError } from '@albaz/admin-core'
+import { GitAdapterError } from '@albaz/admin-git'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -9,6 +10,11 @@ import {
 } from '../src/errors'
 
 describe('admin CLI errors', () => {
+  it('preserves adapter error codes at the CLI boundary', () => {
+    expect(errorDocument(new GitAdapterError('git_failed', 'Git failed'))).toEqual({
+      error: { name: 'GitAdapterError', code: 'git_failed', message: 'Git failed' },
+    })
+  })
   it('formats core errors for people without exposing process-only fields', () => {
     const error = new PostNotFoundError('missing-id')
 

@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@albaz/admin-core": "workspace:^",
+    "@albaz/admin-git": "workspace:^",
     "@albaz/schema": "workspace:^",
     "@commander-js/extra-typings": "^14.0.0",
     "commander": "^14.0.2",

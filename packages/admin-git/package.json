@@ -1,0 +1,39 @@
+{
+  "name": "@albaz/admin-git",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": {
+        "@albaz/source": "./src/index.ts",
+        "default": "./dist/index.d.ts"
+      },
+      "@albaz/source": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --config vitest.config.ts packages/admin-git/test"
+  },
+  "dependencies": {
+    "@albaz/admin-core": "workspace:^",
+    "@albaz/schema": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "^6.0.3",
+    "unplugin-dts": "^1.0.3",
+    "vite": "^7.2.2"
+  }
+}

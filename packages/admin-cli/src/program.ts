@@ -8,7 +8,7 @@ import { version } from '../package.json'
 import type { AdminCliIo, CommandContext } from './context'
 import { nodeIo } from './context'
 import { AdminCliError } from './errors'
-import type { GitCommitResult } from './git'
+import type { GitCommitResult } from '@albaz/admin-git'
 import type {
   UpdatePostOptions,
 } from './commands/update'
@@ -23,8 +23,6 @@ import type { SelectRunner } from './select'
 
 export { listPostSelectorCompletions } from './completion'
 export { POST_FIELDS } from './post-fields'
-export { GitAdapter } from './git'
-export type { GitStatus, GitCommit, GitCommitResult } from './git'
 export type {
   SelectChoice,
   SelectRequest,

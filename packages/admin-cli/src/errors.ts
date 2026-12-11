@@ -1,4 +1,5 @@
 import { AdminCoreError } from '@albaz/admin-core'
+import { GitAdapterError } from '@albaz/admin-git'
 import type { ValidationIssue } from '@albaz/admin-core'
 import type { CommanderError } from 'commander'
 import pc from 'picocolors'
@@ -57,7 +58,7 @@ const detailsOf = (error: Error): Record<string, unknown> | undefined => {
 }
 
 export const errorDocument = (error: unknown): ErrorDocument => {
-  if (error instanceof AdminCoreError || error instanceof AdminCliError) {
+  if (isAdminError(error)) {
     return {
       error: {
         name: error.name,
@@ -76,8 +77,8 @@ export const errorDocument = (error: unknown): ErrorDocument => {
   }
 }
 
-export const isAdminError = (error: unknown): boolean =>
-  error instanceof AdminCoreError || error instanceof AdminCliError
+export const isAdminError = (error: unknown): error is AdminCoreError | AdminCliError | GitAdapterError =>
+  error instanceof AdminCoreError || error instanceof AdminCliError || error instanceof GitAdapterError
 
 export const formatAdminError = (
   error: unknown,
