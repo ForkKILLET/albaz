@@ -20,6 +20,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
+| `albaz admin` | 启动本地管理 API；默认 `127.0.0.1:1802`，用 `--port` 修改端口 |
 | `albaz completion bash\|zsh` | 生成当前 shell 的命令补全注册脚本 |
 | `albaz status` / `sync` | 检查或确认直接编辑产生的正文 revision 变化 |
 | `albaz validate` | 校验本地 manifest 与所有引用正文 |
@@ -59,6 +60,8 @@ data:
 CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以直接交给其他程序解析。配置加载详情默认不输出；排查配置时可设置 `ALBAZ_DEBUG=1`，debug 日志中的配置文件来源相对于当前项目根目录显示。
 
 管理命令来自独立的 `@albaz/admin-cli` 包，但直接平铺到 `albaz`：使用 `albaz post …`，而不是 `albaz admin post …`。详细写入参数与边界见 [`@albaz/admin-cli`](../admin-cli)。
+
+`albaz admin` 专门用于启动 [admin HTTP 服务](../admin-server)，使用同一项目配置和数据目录解析规则。启动输出本地地址与会话 token；`--json` 输出 `{ url, token }`，Ctrl-C 停止。API 仅限本机访问，Web UI 尚未实现。
 
 管理命令默认输出适合终端阅读的文本：支持时自动使用 ANSI 颜色，日期按当前 locale 与时区显示。自动化调用时使用根级 `--json`，例如 `albaz --json post`；成功结果和 admin 错误都会切换为无颜色、保留 ISO 日期的结构化 JSON。
 

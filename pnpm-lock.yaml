@@ -153,6 +153,9 @@ importers:
       '@albaz/admin-core':
         specifier: workspace:^
         version: link:../admin-core
+      '@albaz/admin-server':
+        specifier: workspace:^
+        version: link:../admin-server
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema

@@ -5,7 +5,7 @@ Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它�
 这种取舍也很明确：当前展示端是客户端渲染的 hash SPA，正文需要额外请求，因此首屏速度和 SEO 并不是它的优势。
 
 > [!WARNING]
-> Albaz 仍处于早期开发阶段。manifest v1、展示 CLI/frontend、脚手架以及本地 admin core/CLI 已形成基础能力；测试仍未覆盖完整浏览器流程，admin HTTP 服务和 frontend 尚未实现。
+> Albaz 仍处于早期开发阶段。manifest v1、展示 CLI/frontend、脚手架以及本地 admin CLI、Git 管理和 HTTP API 已形成基础能力；测试仍未覆盖完整浏览器流程，admin frontend 尚未实现。
 
 ## 快速开始
 
@@ -141,6 +141,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist` 并写入 runtime config |
+| `albaz admin` | 启动本地管理 HTTP API，默认 `127.0.0.1:1802` |
 | `albaz completion bash\|zsh` | 生成 shell 补全脚本 |
 
 `dev` 和 `preview` 支持三种数据模式：
@@ -177,8 +178,9 @@ eval "$(albaz completion bash)"
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
 | [`@albaz/admin-git`](packages/admin-git) | Git 版本管理、历史数据读取与发布 | 可用 |
 | [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地命令行与共享命令注册 | 第一版读写命令可用 |
+| [`@albaz/admin-server`](packages/admin-server) | 面向管理界面的本地 HTTP API | v1 可用 |
 
-管理端依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-git → @albaz/admin-core → @albaz/schema`；CLI 与 admin-cli 也直接使用 admin-core，展示 CLI 和 frontend 使用 schema。分包隔离了领域、外部系统适配、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
+管理端依赖链是 `@albaz/cli → admin-cli / admin-server → admin-git / admin-core → schema`；CLI 和 frontend 也直接使用 schema。CLI 和 HTTP 服务共用领域命令、Git 提交及发布流程，但各自处理交互与协议。用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
 
 admin-core 内部支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新、移动和移除。snapshot 用于 revision 与并发控制，不作为公开 CLI 命令。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；移动正文则同时维护 Markdown 引用。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
 
@@ -235,6 +237,17 @@ albaz publish --wait --timeout 120
 
 Git 发布默认使用数据仓库当前分支的 upstream，也可以在 `deployment` 下指定 `remote` 和 `branch`。发布前检查数据完整性、revision、工作区与实际远端分支；只推送已提交的固定版本，不执行隐式 sync、commit、merge 或 force push。Git push 成功后查询线上数据，`--wait` 等待同一快照的 manifest 与正文生效。等待超时不会撤销已成功的 push。详见 [admin CLI](packages/admin-cli/README.md)。
 
+### 本地管理 HTTP API
+
+```sh
+albaz admin
+albaz admin --port 1803
+```
+
+`albaz admin` 是启动管理服务的独立入口，不是其它管理命令的命名空间。它沿用当前项目的数据目录、Git 与部署配置，支持 `--data-dir`、`--config` 和自动提交选项。启动时输出地址及随机会话 token，`--json` 可取得结构化的 `{ url, token }`；Ctrl-C 停止服务。
+
+目前只提供 `/api/v1` JSON API，尚无 Web UI。服务仅监听 loopback，需要 Bearer token 并检查 Host/Origin，不支持远程访问或多用户管理。客户端使用稳定文章 ID 与 revision 发起写入，发布需要预览并确认固定 Git 计划。详见 [HTTP API 文档](packages/admin-server/README.md)。
+
 ## 本地开发
 
 仓库使用 pnpm 10.17.1、TypeScript 6、Vite 7 和 Vitest 4。
@@ -263,7 +276,7 @@ ln -s /path/to/blog-data .work/real-data
 pnpm test:real-data
 ```
 
-也可以通过 `ALBAZ_REAL_DATA_DIR` 指定其他目录。frontend、admin-core 和 admin CLI 会分别读取同一数据：检查 manifest v1、所有 `content.path` 与正文，并确认 admin 的普通只读打开没有改动 manifest 或产生锁/事务文件。常规 `pnpm test` 在未配置真实数据时会跳过这些检查。
+也可以通过 `ALBAZ_REAL_DATA_DIR` 指定其他目录。frontend、admin-core、admin CLI 与 admin-server 会分别读取同一数据：检查 manifest v1、所有 `content.path` 与正文，并确认普通只读操作没有改动 manifest 或产生锁/事务文件。常规 `pnpm test` 在未配置真实数据时会跳过这些检查。
 
 ## 安全边界
 
@@ -275,10 +288,10 @@ pnpm test:real-data
 - 只支持 manifest v1，旧数据必须在接入前完成迁移；
 - PostStore 没有显式刷新、失效或取消接口；
 - 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
-- admin-core、本地 CLI 与 Git adapter 已建立，但远程写入、admin HTTP 服务与 frontend 尚未实现；
+- admin-core、本地 CLI、Git adapter 与本地 HTTP 服务已建立，但远程写入和 admin frontend 尚未实现；
 - 仓库尚无 CI、lint 和正式发布流程。
 
-近期工作顺序是：实现 admin HTTP 边界和复用共享 UI 的 admin frontend；认证和多用户信任模型留在 HTTP 层。
+近期工作重点是实现 admin frontend，并按实际复用需求提取共享 UI；远程访问与多用户信任模型暂不在当前范围内。
 
 ## License
 

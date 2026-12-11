@@ -36,6 +36,7 @@
   "dependencies": {
     "@albaz/admin-cli": "workspace:^",
     "@albaz/admin-core": "workspace:^",
+    "@albaz/admin-server": "workspace:^",
     "@albaz/schema": "workspace:^",
     "@commander-js/extra-typings": "^14.0.0",
     "ansi-regex": "^6.2.2",

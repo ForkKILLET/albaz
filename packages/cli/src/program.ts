@@ -24,6 +24,9 @@ import type {
 type GlobalOptions = {
   config?: string
   dataDir?: string
+  json?: boolean
+  commit?: boolean
+  message?: string
 }
 
 interface GlobalOptionReader {
@@ -65,6 +68,13 @@ const runPreview = async (
   ...projectOptionsFor(command),
   dataDir: globalOptionsFor(command).dataDir,
 })
+
+const runAdmin = async (options: { port: number }, command: GlobalOptionReader, writeOutput: (text: string) => void) => {
+  const { config, dataDir, commit, message, json } = globalOptionsFor(command)
+  return (await import('./commands/admin')).admin({
+    ...options, configFile: config, dataDir, commit, message, json,
+  }, writeOutput)
+}
 
 const resolveProjectDataDir = async (command: UnknownOptionReader) => {
   const { createProjectConfigLoader } = await import('./config/loader')
@@ -263,6 +273,12 @@ export const createCli = ({
     resolvePublish: admin?.resolvePublish ?? resolveProjectPublish,
     resolveCommit: admin?.resolveCommit ?? resolveProjectCommit,
   })
+
+  adminCli
+    .command('admin')
+    .description('start local management server')
+    .addOption(portOption(1802))
+    .action((options, command) => runAdmin(options, command, writeOutput))
 
   cli
     .command('completion')

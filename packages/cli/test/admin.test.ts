@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { revisionOf } from '@albaz/admin-core'
 
 import { createCli } from '../src/program'
+import { startProjectAdminServer } from '../src/commands/admin'
 
 const NOW = '2026-07-23T00:00:00.000Z'
 
@@ -62,7 +63,7 @@ describe('flat admin commands', () => {
     return JSON.parse(output) as Record<string, unknown>
   }
 
-  it('registers admin resources directly without an admin namespace', () => {
+  it('registers management commands directly and a separate server entry', () => {
     const cli = createCli()
     const names = cli.commands.map(command => command.name())
     const blog = cli.commands.find(command => command.name() === 'blog')
@@ -79,7 +80,8 @@ describe('flat admin commands', () => {
       'blog',
       'post',
     ]))
-    expect(names).not.toContain('admin')
+    expect(names).toContain('admin')
+    expect(cli.commands.find(command => command.name() === 'admin')?.commands).toHaveLength(0)
     expect(names).not.toContain('snapshot')
     expect(blog?.commands.map(command => command.name())).not.toContain('show')
     expect(post?.commands.map(command => command.name())).not.toContain('list')
@@ -96,6 +98,25 @@ describe('flat admin commands', () => {
       post: { id: 'post-id' },
       content: { text: '# Post\n' },
     })
+  })
+
+  it('starts the local API using project data and Git configuration, with explicit overrides', async () => {
+    const config = path.join(tempDir, 'albaz.config.json')
+    await fs.writeFile(config, JSON.stringify({
+      data: { localDir: tempDir, endpoint: 'https://example.test/data' },
+      git: { autoCommit: true },
+    }))
+    const service = await startProjectAdminServer({ port: 0, configFile: config, commit: false })
+    try {
+      const headers = { Authorization: `Bearer ${service.token}` }
+      const capabilities = await fetch(service.url + '/api/v1/capabilities', { headers }).then(response => response.json())
+      expect(capabilities).toMatchObject({ autoCommit: false, deployment: true })
+      const snapshot = await fetch(service.url + '/api/v1/snapshot', { headers }).then(response => response.json())
+      expect(snapshot).toMatchObject({ manifest: { blog: { title: 'Unified CLI' } } })
+    }
+    finally {
+      await service.close()
+    }
   })
 
   it('compares deployed data, supports field selection and downloads the diff', async () => {

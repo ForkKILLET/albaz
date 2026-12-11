@@ -64,5 +64,6 @@ describe('CLI defaults', () => {
       dataMode: 'direct',
       distMode: 'auto',
     })
+    expect(getCommand('admin').opts()).toEqual({ port: 1802 })
   })
 })

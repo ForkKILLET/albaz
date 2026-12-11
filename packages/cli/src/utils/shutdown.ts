@@ -8,7 +8,7 @@ export interface SignalSource {
 }
 
 export const waitForServerShutdown = (
-  service: ServeResult,
+  service: Pick<ServeResult, 'server' | 'close'>,
   signalSource: SignalSource = process,
 ): Promise<void> => new Promise((resolve, reject) => {
   let settled = false
