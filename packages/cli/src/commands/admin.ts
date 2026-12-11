@@ -1,5 +1,10 @@
 import { startAdminServer } from '@albaz/admin-server'
+import type { StartAdminServerOptions } from '@albaz/admin-server'
 import { discoverDataEndpoint } from '@albaz/admin-core'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import serveStatic from 'serve-static'
+import { CliError } from '../errors'
 import { createProjectConfigLoader } from '../config/loader'
 import { waitForServerShutdown } from '../utils/shutdown'
 
@@ -10,15 +15,38 @@ export interface Options {
   commit?: boolean
   message?: string
   json?: boolean
+  dev?: boolean
 }
 
-export async function startProjectAdminServer(options: Options) {
+const resolveFrontend = (dev: boolean): NonNullable<StartAdminServerOptions['createFrontend']> => {
+  const require = createRequire(import.meta.url)
+  let root: string
+  try {
+    root = path.dirname(require.resolve(dev ? '@albaz/admin-frontend/package.json' : '@albaz/admin-frontend/prebuilt'))
+  }
+  catch (cause) {
+    throw new CliError('Cannot resolve admin frontend; build @albaz/admin-frontend first', 1, { cause })
+  }
+  if (! dev) return async () => ({ middleware: serveStatic(root, { index: ['index.html'], fallthrough: false, cacheControl: false }) })
+  return async server => {
+    const { createServer } = await import('vite')
+    const vite = await createServer({
+      root,
+      clearScreen: false,
+      server: { middlewareMode: { server }, hmr: { server }, host: '127.0.0.1' },
+    })
+    return { middleware: vite.middlewares, close: () => vite.close() }
+  }
+}
+
+export async function startProjectAdminServer(options: Options, createFrontend?: StartAdminServerOptions['createFrontend']) {
   const config = await createProjectConfigLoader({ configFile: options.configFile }).load()
   const endpoint = /^https?:\/\//i.test(config.data.endpoint) ? config.data.endpoint : undefined
   const site = config.deployment?.site
   return startAdminServer({
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
     port: options.port,
+    createFrontend,
     autoCommit: options.commit ?? (options.message !== undefined || config.git?.autoCommit === true),
     commitMessage: options.message,
     resolveDeployment: site
@@ -29,11 +57,12 @@ export async function startProjectAdminServer(options: Options) {
 }
 
 export async function admin(options: Options, writeOutput: (text: string) => void): Promise<void> {
-  const service = await startProjectAdminServer(options)
+  const service = await startProjectAdminServer(options, resolveFrontend(options.dev ?? false))
   try {
+    const launchUrl = `${service.url}/#/?token=${encodeURIComponent(service.token)}`
     writeOutput(options.json
-      ? `${JSON.stringify({ url: service.url, token: service.token })}\n`
-      : `Admin API: ${service.url}/api/v1\nSession token: ${service.token}\nPress Ctrl-C to stop.\n`)
+      ? `${JSON.stringify({ url: service.url, token: service.token, launchUrl })}\n`
+      : `Albaz Admin: ${launchUrl}\nOpen this URL in your browser. Press Ctrl-C to stop.\n`)
     await waitForServerShutdown(service)
   }
   finally {

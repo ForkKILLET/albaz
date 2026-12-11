@@ -69,7 +69,7 @@ const runPreview = async (
   dataDir: globalOptionsFor(command).dataDir,
 })
 
-const runAdmin = async (options: { port: number }, command: GlobalOptionReader, writeOutput: (text: string) => void) => {
+const runAdmin = async (options: { port: number, dev?: boolean }, command: GlobalOptionReader, writeOutput: (text: string) => void) => {
   const { config, dataDir, commit, message, json } = globalOptionsFor(command)
   return (await import('./commands/admin')).admin({
     ...options, configFile: config, dataDir, commit, message, json,
@@ -276,8 +276,9 @@ export const createCli = ({
 
   adminCli
     .command('admin')
-    .description('start local management server')
+    .description('start local management interface')
     .addOption(portOption(1802))
+    .option('--dev', 'serve admin frontend with Vite development middleware')
     .action((options, command) => runAdmin(options, command, writeOutput))
 
   cli

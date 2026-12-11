@@ -5,7 +5,7 @@ Albaz 是一套以**分离**为设计核心的博客渲染和管理工具。它�
 这种取舍也很明确：当前展示端是客户端渲染的 hash SPA，正文需要额外请求，因此首屏速度和 SEO 并不是它的优势。
 
 > [!WARNING]
-> Albaz 仍处于早期开发阶段。manifest v1、展示 CLI/frontend、脚手架以及本地 admin CLI、Git 管理和 HTTP API 已形成基础能力；测试仍未覆盖完整浏览器流程，admin frontend 尚未实现。
+> Albaz 仍处于早期开发阶段。manifest v1、展示 CLI/frontend、脚手架以及本地 admin CLI、Git 管理、HTTP API 和第一版 Web 文章编辑界面已形成基础能力。
 
 ## 快速开始
 
@@ -141,7 +141,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist` 并写入 runtime config |
-| `albaz admin` | 启动本地管理 HTTP API，默认 `127.0.0.1:1802` |
+| `albaz admin` | 启动本地管理界面与 HTTP API，默认 `127.0.0.1:1802` |
 | `albaz completion bash\|zsh` | 生成 shell 补全脚本 |
 
 `dev` 和 `preview` 支持三种数据模式：
@@ -174,11 +174,13 @@ eval "$(albaz completion bash)"
 | [`@albaz/schema`](packages/schema) | runtime config、manifest v1 wire schema 与 normalized model | 可用 |
 | [`@albaz/cli`](packages/cli) | 统一的展示工具链与本地管理命令 | 可用 |
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
+| [`@albaz/frontend-shared`](packages/frontend-shared) | 两端共享 Markdown 渲染与基础主题 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
 | [`@albaz/admin-git`](packages/admin-git) | Git 版本管理、历史数据读取与发布 | 可用 |
 | [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地命令行与共享命令注册 | 第一版读写命令可用 |
 | [`@albaz/admin-server`](packages/admin-server) | 面向管理界面的本地 HTTP API | v1 可用 |
+| [`@albaz/admin-frontend`](packages/admin-frontend) | Vue 本地管理工作台 | 文章浏览及编辑可用 |
 
 管理端依赖链是 `@albaz/cli → admin-cli / admin-server → admin-git / admin-core → schema`；CLI 和 frontend 也直接使用 schema。CLI 和 HTTP 服务共用领域命令、Git 提交及发布流程，但各自处理交互与协议。用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
 
@@ -237,16 +239,18 @@ albaz publish --wait --timeout 120
 
 Git 发布默认使用数据仓库当前分支的 upstream，也可以在 `deployment` 下指定 `remote` 和 `branch`。发布前检查数据完整性、revision、工作区与实际远端分支；只推送已提交的固定版本，不执行隐式 sync、commit、merge 或 force push。Git push 成功后查询线上数据，`--wait` 等待同一快照的 manifest 与正文生效。等待超时不会撤销已成功的 push。详见 [admin CLI](packages/admin-cli/README.md)。
 
-### 本地管理 HTTP API
+### 本地 Web 管理
 
 ```sh
 albaz admin
 albaz admin --port 1803
 ```
 
-`albaz admin` 是启动管理服务的独立入口，不是其它管理命令的命名空间。它沿用当前项目的数据目录、Git 与部署配置，支持 `--data-dir`、`--config` 和自动提交选项。启动时输出地址及随机会话 token，`--json` 可取得结构化的 `{ url, token }`；Ctrl-C 停止服务。
+`albaz admin` 是启动管理界面的独立入口，不是其它管理命令的命名空间。它沿用当前项目的数据目录、Git 与部署配置，支持 `--data-dir`、`--config` 和自动提交选项。打开命令输出的启动 URL 即可进入文章列表，`--json` 可取得 `{ url, token, launchUrl }`；Ctrl-C 停止服务。
 
-目前只提供 `/api/v1` JSON API，尚无 Web UI。服务仅监听 loopback，需要 Bearer token 并检查 Host/Origin，不支持远程访问或多用户管理。客户端使用稳定文章 ID 与 revision 发起写入，发布需要预览并确认固定 Git 计划。详见 [HTTP API 文档](packages/admin-server/README.md)。
+第一版可搜索、筛选、创建和编辑文章，支持正文源码与隔离预览、未保存修改提醒、revision 冲突处理、移除引用与可选 Git 自动提交。博客设置、同步、正文移动、Git 历史、部署比较和发布的界面将在后续阶段接入，目前可使用 CLI。
+
+服务仅监听 loopback，同源提供静态管理页面和 `/api/v1` JSON API；API 需要 Bearer token 并检查 Host/Origin，不支持远程访问或多用户管理。详见 [管理界面](packages/admin-frontend/README.md) 和 [HTTP API](packages/admin-server/README.md)。
 
 ## 本地开发
 
@@ -266,6 +270,8 @@ pnpm build
 pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
+
+管理界面的浏览器端到端测试使用 Playwright。完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`；浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。
 
 frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
 
@@ -287,11 +293,11 @@ pnpm test:real-data
 - frontend 是客户端渲染的 hash SPA；
 - 只支持 manifest v1，旧数据必须在接入前完成迁移；
 - PostStore 没有显式刷新、失效或取消接口；
-- 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流和脚手架模板，但尚无 Vue 组件、浏览器或完整端到端测试；
-- admin-core、本地 CLI、Git adapter 与本地 HTTP 服务已建立，但远程写入和 admin frontend 尚未实现；
+- 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流、脚手架模板和 admin frontend 的浏览器 CRUD/冲突流程；
+- admin frontend 目前覆盖文章编辑闭环，远程管理与其余管理页面尚未实现；
 - 仓库尚无 CI、lint 和正式发布流程。
 
-近期工作重点是实现 admin frontend，并按实际复用需求提取共享 UI；远程访问与多用户信任模型暂不在当前范围内。
+近期工作重点是补齐博客设置、数据维护、Git 历史、部署比较与发布界面；远程访问与多用户信任模型暂不在当前范围内。
 
 ## License
 

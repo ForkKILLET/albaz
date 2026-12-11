@@ -1,0 +1,106 @@
+:root {
+  --surface: #2c2c2c;
+  --border: #505050;
+  --muted: #b2b2b2;
+  --input: #242424;
+  --link: #a4a6ff;
+  --danger: #ff9a9a;
+  --success: #9bd1a5;
+  --warning: #ebbe86;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --surface: #f8f8f8;
+    --border: #c6c9d0;
+    --muted: #596474;
+    --input: #fff;
+    --link: #454bd0;
+    --danger: #ab2020;
+    --success: #24683c;
+    --warning: #955a16;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+a { color: var(--link); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button, .button, input, textarea, select {
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: .3rem;
+  padding: .5rem .75rem;
+}
+button, .button { cursor: pointer; min-height: 2.75rem; }
+button:hover:not(:disabled), .button:hover { border-color: var(--color-primary); }
+button:disabled { opacity: .5; cursor: default; }
+.button { display: inline-flex; align-items: center; justify-content: center; color: var(--color-fg); }
+.primary { background: #535bf2; border-color: #535bf2; color: #fff; font-weight: 500; }
+.primary:hover:not(:disabled), .button.primary:hover { color: #fff; background: #454bd0; }
+.text-button { padding: .25rem .5rem; background: none; border: none; color: var(--link); }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+label { display: flex; flex-direction: column; gap: .3rem; font-size: .875rem; }
+input, textarea, select { min-width: 0; width: 100%; }
+textarea { resize: vertical; }
+h1 { font-size: 1.7rem; line-height: 1.3; }
+h2 { font-size: 1.15rem; }
+code, .route-path, .date-cell { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+.clean { color: var(--success); }
+.notice { padding: .65rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--color-primary); margin-bottom: 1rem; }
+.session-panel { max-width: 30rem; padding: 2rem; margin: 3rem auto; background: var(--surface); }
+.session-panel h1 { margin: 1.5rem 0 .5rem; }
+.session-panel .fields { margin-top: 1.5rem; }
+.fields { display: flex; flex-direction: column; gap: 1rem; }
+.workspace { width: min(100%, 1600px); min-height: 100dvh; background: var(--surface); margin: auto; }
+.workspace-header { display: flex; align-items: center; gap: 1rem; padding: .85rem 1.5rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.crumb { display: flex; gap: .45rem; align-items: center; font-family: ui-monospace, monospace; font-size: .9rem; }
+.blog-name { font-weight: 600; overflow-wrap: anywhere; }
+.session-indicator { margin-left: auto; color: var(--muted); font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
+.status-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--success); }
+.workspace-main { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: calc(100dvh - 4rem); }
+.sidebar { padding: 1.25rem .75rem; border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; gap: 1.5rem; }
+.sidebar nav { display: flex; flex-direction: column; gap: .25rem; }
+.nav-link { display: flex; min-height: 2.75rem; align-items: center; justify-content: space-between; padding: .5rem .75rem; border-radius: .3rem; color: var(--color-fg); }
+.nav-link.active { background: color-mix(in srgb, var(--color-primary) 15%, transparent); color: var(--link); }
+.count { color: var(--muted); font-size: .85rem; }
+.sidebar-info { display: grid; gap: .25rem; font-size: .8rem; padding: .5rem .75rem; }
+.page { min-width: 0; padding: 1.75rem 2rem; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+.page-heading h1 { overflow-wrap: anywhere; }
+.page-heading p { margin-top: .25rem; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.filters { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.filters label { flex: 1 1 8rem; }
+.filters .search-field { flex: 2 1 13rem; }
+.results-count { margin-bottom: .5rem; font-size: .85rem; }
+.table-wrap { overflow-x: auto; }
+.post-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+.post-table th { font-weight: 500; color: var(--muted); background: color-mix(in srgb, var(--color-bg) 55%, transparent); padding: .75rem; white-space: nowrap; }
+.post-table td { border-bottom: 1px solid var(--border); padding: 1rem .75rem; vertical-align: top; }
+.article-cell { width: 50%; min-width: 12rem; }
+.article-title { display: inline-block; font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+.summary { margin: .3rem 0; overflow-wrap: anywhere; }
+.route-path { font-size: .8rem; overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+.tag { display: inline-flex; padding: .1rem .5rem; border-radius: .65rem; background: color-mix(in srgb, var(--color-primary) 20%, transparent); color: var(--link); font-size: .8rem; overflow-wrap: anywhere; }
+.date-cell { white-space: nowrap; }
+.content-state { font-size: .85rem; }
+.empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
+@media (max-width: 750px) {
+  .workspace-main { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); padding: .5rem 1rem; }
+  .sidebar nav { flex-direction: row; }
+  .sidebar-info { display: none; }
+  .nav-link { gap: .7rem; }
+  .workspace-header { padding: .75rem 1rem; }
+  .page { padding: 1.25rem 1rem; }
+  .post-table, .post-table tbody, .post-table tr, .post-table td { display: block; }
+  .post-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .post-table tr { padding: .75rem 0; border-bottom: 1px solid var(--border); }
+  .post-table td { padding: .3rem 0; border: 0; }
+  .article-cell { width: auto; min-width: 0; }
+  .post-table .date-cell::before { content: 'Updated: '; color: var(--muted); }
+  .post-table td:last-child::before { content: 'Content: '; color: var(--muted); }
+}

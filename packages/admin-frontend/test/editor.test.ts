@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PostSnapshot } from '@albaz/admin-core/models'
+import { createAdminClient, ApiError } from '../src/api'
+import { createCommand, draftChanged, postDraft, updateCommand } from '../src/editor'
+import { readSession } from '../src/session'
+
+const snapshot: PostSnapshot = {
+  manifestRevision: 'manifest',
+  post: {
+    id: 'old/id', title: 'Hello', summary: '', tags: ['tag'], route: { path: 'hello' },
+    createdAt: '2026-07-30T00:00:00Z', updatedAt: '2026-07-30T00:00:00Z',
+    content: { path: 'hello.md', mediaType: 'text/markdown' },
+  },
+  content: { text: '# Hi', revision: 'content' },
+}
+
+describe('admin editor commands', () => {
+  it('uses the original manifest revision and emits only changed fields', () => {
+    const original = postDraft(snapshot)
+    const draft = { ...original, title: 'New title' }
+    expect(draftChanged(original, draft)).toBe(true)
+    expect(updateCommand(snapshot, draft)).toEqual({ expected: { manifestRevision: 'manifest' }, patch: { title: 'New title' } })
+    expect(updateCommand(snapshot, { ...draft, text: 'updated' })).toEqual({
+      expected: { manifestRevision: 'manifest', contentRevision: 'content' },
+      patch: { title: 'New title', content: { text: 'updated' } },
+    })
+    expect(updateCommand(snapshot, { ...original, mediaType: 'text/html' }).patch.content).toEqual({ text: '# Hi', mediaType: 'text/html' })
+    expect(createCommand('manifest', original)).toMatchObject({ expectedManifestRevision: 'manifest', content: { path: 'hello.md', text: '# Hi' } })
+  })
+  it('uses a Bearer token, stable encoded IDs and preserves API errors', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error: { code: 'revision_conflict', message: 'Changed', details: { actualRevision: 'next' } } }, { status: 409 }))
+    const client = createAdminClient('session', request)
+    await expect(client.updatePost('old/id', updateCommand(snapshot, { ...postDraft(snapshot), text: 'new' }))).rejects.toMatchObject({ status: 409, code: 'revision_conflict', details: { actualRevision: 'next' } } satisfies Partial<ApiError>)
+    expect(request).toHaveBeenCalledWith('/api/v1/posts/old%2Fid', expect.objectContaining({ method: 'PATCH', headers: { Authorization: 'Bearer session', 'Content-Type': 'application/json' } }))
+  })
+  it('removes only the launch token from the hash and reuses the session', () => {
+    const values = new Map<string, string>()
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
+    const result = readSession(new URL('http://127.0.0.1:1802/#/posts/old%2Fid?token=secret&view=source'), storage)
+    expect(result.token).toBe('secret')
+    expect(result.cleanUrl.href).toBe('http://127.0.0.1:1802/#/posts/old%2Fid?view=source')
+    expect(readSession(result.cleanUrl, storage).token).toBe('secret')
+  })
+})
