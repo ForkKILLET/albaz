@@ -1,6 +1,6 @@
 # @albaz/admin-server
 
-Local HTTP bridge between browser-based administration and [admin-core](../admin-core) / [admin-git](../admin-git). No shell commands or arbitrary data-directory access are exposed. The server is independent of the CLI and of the future admin frontend.
+Local HTTP bridge between browser-based administration and [admin-core](../admin-core) / [admin-git](../admin-git). No shell commands or arbitrary data-directory access are exposed. The server is independent of the CLI and [admin frontend](../admin-frontend).
 
 ## Starting
 
@@ -12,7 +12,7 @@ console.log(service.url, service.token)
 // await service.close()
 ```
 
-The server binds only to IPv4 loopback (`127.0.0.1`). Each start creates a session token. All API requests require `Authorization: Bearer <token>`; the server checks Host and Origin and does not provide cross-origin access. Responses are not cached. The public root URL only provides an informational text response. This is a local, single-user service, not a remote hosting/authentication solution.
+The server binds only to IPv4 loopback (`127.0.0.1`). Each start creates a session token. All API requests require `Authorization: Bearer <token>`; the server checks Host and Origin and does not provide cross-origin access. Responses are not cached. Without a frontend the public root URL provides an informational text response; the CLI supplies static or Vite middleware through `createFrontend(server)` to serve the app on the same origin. This is a local, single-user service, not a remote hosting/authentication solution.
 
 Options include `autoCommit` (default false), `commitMessage`, `resolveDeployment(signal?)` (resolve the configured online data endpoint), and `publication: { remote?, branch? }` (enable Git publication with the configured target).
 

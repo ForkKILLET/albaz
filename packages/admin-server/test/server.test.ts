@@ -87,6 +87,27 @@ describe('local admin HTTP API', () => {
     expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')
   })
 
+  it('serves the frontend on the same origin while keeping API authentication', async () => {
+    let closed = false
+    await start({
+      createFrontend: async () => ({
+        middleware: (_request, response) => {
+          response.setHeader('Content-Type', 'text/html')
+          response.end('<h1>Albaz Admin</h1>')
+        },
+        close: async () => { closed = true },
+      }),
+    })
+    const page = await fetch(service.url)
+    expect(await page.text()).toBe('<h1>Albaz Admin</h1>')
+    expect(page.headers.get('content-type')).toBe('text/html')
+    expect((await fetch(service.url + '/api/v1/snapshot')).status).toBe(401)
+    expect((await request('/snapshot')).status).toBe(200)
+    expect((await request('/unknown')).status).toBe(404)
+    await service.close()
+    expect(closed).toBe(true)
+  })
+
   it('reads snapshots and performs blog/post mutations using stable IDs and revisions', async () => {
     const initial = await snapshot()
     const blog = await request('/blog', 'PATCH', { expectedManifestRevision: initial.revision, title: 'New title', footer: { html: '<p>Footer</p>' } })
