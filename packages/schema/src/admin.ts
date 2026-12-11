@@ -10,6 +10,7 @@ export const AdminUpdateBlog = z.strictObject({
   title: z.string().min(1).optional(),
   footer: BlogFooter.nullable().optional(),
 })
+export type AdminUpdateBlog = z.infer<typeof AdminUpdateBlog>
 
 export const AdminCreatePost = z.strictObject({
   ...revision, ...commit,
@@ -20,6 +21,7 @@ export const AdminCreatePost = z.strictObject({
   content: z.strictObject({ path: ManifestRelativePath, mediaType: ManifestMediaType, text: z.string() }),
   createdAt: z.iso.datetime({ offset: true }).optional(),
 })
+export type AdminCreatePost = z.infer<typeof AdminCreatePost>
 
 export const AdminUpdatePost = z.strictObject({
   ...commit,
@@ -35,16 +37,21 @@ export const AdminUpdatePost = z.strictObject({
     content: z.strictObject({ text: z.string(), mediaType: ManifestMediaType.optional() }).optional(),
   }),
 })
+export type AdminUpdatePost = z.infer<typeof AdminUpdatePost>
 
 export const AdminRemovePost = z.strictObject({ ...revision, ...commit })
+export type AdminRemovePost = z.infer<typeof AdminRemovePost>
 export const AdminSyncContent = z.strictObject({ ...revision, ...commit, ids: z.array(id).optional() })
+export type AdminSyncContent = z.infer<typeof AdminSyncContent>
 export const AdminPlanMove = z.strictObject({ destinationPath: ManifestRelativePath })
+export type AdminPlanMove = z.infer<typeof AdminPlanMove>
 export const AdminMoveContent = z.strictObject({
   ...commit,
   destinationPath: ManifestRelativePath,
   manifestRevision: ContentRevision,
   contentRevisions: z.record(ManifestRelativePath, ContentRevision),
 })
+export type AdminMoveContent = z.infer<typeof AdminMoveContent>
 
 export const AdminPublish = z.strictObject({
   expected: z.strictObject({
@@ -56,6 +63,7 @@ export const AdminPublish = z.strictObject({
   wait: z.boolean().optional(),
   timeout: z.number().int().min(1).max(300).default(60),
 })
+export type AdminPublish = z.input<typeof AdminPublish>
 
 export interface AdminCapabilities {
   autoCommit: boolean

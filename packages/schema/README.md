@@ -1,6 +1,6 @@
 # @albaz/schema
 
-Albaz 的共享运行时契约。本包定义 CLI/frontend 之间的 runtime config，以及数据源/frontend 之间的版本化 manifest；CLI 生成并校验前者，frontend 校验两者。它不只是 TypeScript 类型包。
+Albaz 的共享运行时契约。本包定义 CLI/frontend 之间的 runtime config、数据源/frontend 之间的版本化 manifest，以及 admin API 请求 schema。它不只是 TypeScript 类型包。
 
 项目文件 `albaz.config.*` 只由 CLI 使用，其 schema 归属于 `@albaz/cli`，不属于跨包协议。
 
@@ -32,6 +32,8 @@ pnpm add @albaz/schema
 | `parseManifest` | 校验 manifest v1 并转换为 normalized model |
 | `resolveContentLink` | 相对 `content.path` 解析正文内的标准链接，并查找目标文章 |
 | `ResolvedContentLink` / `ContentLinkPost` | 正文链接解析结果与所需的最小文章结构 |
+| `AdminUpdateBlog` / `AdminCreatePost` / `AdminUpdatePost` 等 | [管理 API](../admin-server) 的写入请求 schema 与类型 |
+| `AdminCapabilities` / `AdminApiError` | 管理服务能力与错误响应类型 |
 
 每个 schema 都有同名 TypeScript 类型：
 
