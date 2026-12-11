@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import Await from '#comp/utils/Await.vue'
 import { kPostStore, mustInject } from '#util/injections'
-import { renderMarkdown } from '#util/markdown'
+import { renderMarkdown } from '@albaz/frontend-shared'
 
 const props = defineProps<{
   source: string

@@ -8,7 +8,7 @@ import type { BlogManifest, PostMeta } from '@albaz/schema'
 import { Bound } from '#util/decorators'
 import { joinDataUrl, type Fetcher } from '#store/fetcher'
 import { PostNotFoundError } from '#util/errors'
-import type { MarkdownLinkKind } from '#util/markdown'
+import type { MarkdownLinkKind } from '@albaz/frontend-shared'
 
 type PostRouteHref = (routePath: string, suffix: string) => string
 

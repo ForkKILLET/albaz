@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { PostMeta } from '@albaz/schema'
 import { PostStore } from '../src/stores/blog'
 import { Fetcher } from '../src/stores/fetcher'
-import { renderMarkdown } from '../src/utils/markdown'
+import { renderMarkdown } from '@albaz/frontend-shared'
 
 const makePost = (
   id: string,

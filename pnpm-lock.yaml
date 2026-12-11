@@ -260,6 +260,9 @@ importers:
       '@albaz/cli':
         specifier: workspace:^
         version: link:../cli
+      '@albaz/frontend-shared':
+        specifier: workspace:^
+        version: link:../frontend-shared
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema
@@ -272,30 +275,9 @@ importers:
       '@vue/tsconfig':
         specifier: ^0.9.1
         version: 0.9.1(typescript@6.0.3)(vue@3.5.24(typescript@6.0.3))
-      rehype-slug:
-        specifier: ^6.0.0
-        version: 6.0.0
-      rehype-stringify:
-        specifier: ^10.0.1
-        version: 10.0.1
-      remark-emoji:
-        specifier: ^5.0.2
-        version: 5.0.2
-      remark-parse:
-        specifier: ^11.0.0
-        version: 11.0.0
-      remark-rehype:
-        specifier: ^11.1.2
-        version: 11.1.2
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
-      unified:
-        specifier: ^11.0.5
-        version: 11.0.5
-      unist-util-visit:
-        specifier: ^5.1.0
-        version: 5.1.0
       vite:
         specifier: ^7.2.2
         version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
@@ -314,6 +296,43 @@ importers:
       zod:
         specifier: ^4.1.12
         version: 4.1.12
+
+  packages/frontend-shared:
+    dependencies:
+      rehype-slug:
+        specifier: ^6.0.0
+        version: 6.0.0
+      rehype-stringify:
+        specifier: ^10.0.1
+        version: 10.0.1
+      remark-emoji:
+        specifier: ^5.0.2
+        version: 5.0.2
+      remark-parse:
+        specifier: ^11.0.0
+        version: 11.0.0
+      remark-rehype:
+        specifier: ^11.1.2
+        version: 11.1.2
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
+      unist-util-visit:
+        specifier: ^5.1.0
+        version: 5.1.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20.19.0
+        version: 20.19.43
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      unplugin-dts:
+        specifier: ^1.0.3
+        version: 1.0.3(@microsoft/api-extractor@7.55.0(@types/node@20.19.43))(@vue/language-core@3.3.7)(esbuild@0.25.12)(rollup@4.53.1)(typescript@6.0.3)(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1))
+      vite:
+        specifier: ^7.2.2
+        version: 7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(yaml@2.8.1)
 
   packages/schema:
     dependencies:
