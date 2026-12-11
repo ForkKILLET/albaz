@@ -191,6 +191,8 @@ albaz post diff notes/hello
 albaz status --deployed --verify
 ```
 
+部署查询可简写为 `albaz post -d` 与 `albaz status -d`；指定本地数据目录使用 `-D, --data-dir`。
+
 移动保持 ID、公开路由和时间戳，重写受影响的 Markdown 链接并更新 revision。目标文件必须不存在；附件不随正文移动，HTML 仅支持同目录改名。
 
 部署比较默认使用绝对 HTTP `data.endpoint`。如果 endpoint 是相对路径，可以配置 `deployment: { site: 'https://example.com/blog/' }` 以读取线上 runtime config，也可以使用 `--endpoint <url>` 直接指定数据端点。普通 `post` 不联网；`--deployed` 按稳定 ID 比较本地 metadata、实际正文 hash 与线上 manifest，`--verify` 下载正文检查实际 hash，`post diff` 展示线上到本地的具体差异。网络失败显示未知状态。部署比较不依赖 Git，也不会触发部署。

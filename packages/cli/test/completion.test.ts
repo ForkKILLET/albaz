@@ -95,8 +95,15 @@ describe('CLI shell completion', () => {
     expect(candidates).toContainEqual({
       group: 'option',
       value: '--data-dir',
-      label: '-d, --data-dir',
+      label: '-D, --data-dir',
       description: 'data directory',
+    })
+
+    expect(await completionCandidates(cli, 2, ['albaz', 'post', '-d'])).toContainEqual({
+      group: 'option',
+      value: '-d',
+      label: '-d, --deployed',
+      description: 'compare with the deployed data',
     })
 
     expect(await completionCandidates(

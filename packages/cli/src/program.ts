@@ -119,7 +119,7 @@ const completePostArgument = (
     const dataDir = completionOptionValue(
       words,
       cursorIndex,
-      '-d',
+      '-D',
       '--data-dir',
     ) ?? (await createProjectConfigLoader({
       configFile: completionOptionValue(
@@ -187,7 +187,7 @@ const dataModeOption = (defaultMode: 'static' | 'direct') => new Option('--data-
   .choices(['static', 'direct', 'proxy'])
   .default(defaultMode)
 
-const dataDirOption = () => new Option('-d, --data-dir <path>', 'data directory')
+const dataDirOption = () => new Option('-D, --data-dir <path>', 'data directory')
 
 const configOption = () => new Option(
   '-c, --config <file>',

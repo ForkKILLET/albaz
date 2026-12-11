@@ -52,11 +52,11 @@ JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串
 写入命令由 CLI workflow 自动读取当前 manifest 与正文 revision，用户不需要复制 hash：
 
 ```sh
-albaz -d ./data blog set title 'New title'
-albaz -d ./data blog set footer '<p>© Example · ICP 123</p>'
-albaz -d ./data blog unset footer
+albaz -D ./data blog set title 'New title'
+albaz -D ./data blog set footer '<p>© Example · ICP 123</p>'
+albaz -D ./data blog unset footer
 
-albaz -d ./data post create \
+albaz -D ./data post create \
   --title 'Hello' \
   --route-path notes/hello \
   --content-path content/hello.md \
@@ -65,22 +65,22 @@ albaz -d ./data post create \
   --tag albaz notes
 
 # 不带 create 选项时默认交互创建
-albaz -d ./data post create
+albaz -D ./data post create
 
 # 也可显式进入交互模式并预先提供部分字段
-albaz -d ./data post create -i --title Draft --route-path notes/draft
+albaz -D ./data post create -i --title Draft --route-path notes/draft
 
 # 交互编辑
-albaz -d ./data post edit <route-path>
+albaz -D ./data post edit <route-path>
 
 # 不带 update 选项时，用上下键选择要编辑的 metadata
-albaz -d ./data post update <route-path>
+albaz -D ./data post update <route-path>
 
 # 非交互式完整替换
-albaz -d ./data post update <route-path> \
+albaz -D ./data post update <route-path> \
   --content-file ./revised.md
 
-albaz -d ./data post remove <route-path>
+albaz -D ./data post remove <route-path>
 ```
 
 `post get/edit/update/remove/sync` 的位置参数只表示当前 `route.path`。需要按稳定身份调用时使用显式的 `--id <id>`，例如 `albaz post edit --id 857d62aa-…`；位置参数与 `--id` 不能同时提供，也不会把未命中的 route 当成裸 ID 再尝试。route 改名后位置参数应使用新 route，稳定 ID 不受影响。
@@ -125,13 +125,13 @@ workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision�
 ### 部署比较
 
 ```sh
-albaz post --deployed
+albaz post -d
 albaz post --deployed --changed --fields title,route,deployment
-albaz status --deployed --verify
+albaz status -d --verify
 albaz post diff notes/hello
 ```
 
-统一 CLI 从项目配置解析线上 endpoint；独立 `albaz-admin` 使用 `--endpoint <url>`，统一 CLI 也支持该覆盖项。比较按稳定 ID 配对，包括 `published`、`changed`、`unpublished`、`remote-only` 与 `unknown`。列表默认使用线上 manifest 声明的正文 revision（缺失时下载正文）；`--verify` 下载并验证全部相关正文。`post diff` 下载实际正文并展示从线上到本地的 metadata 和正文 diff。所有比较均只读；不查询 Git 或部署任务，不会发布数据。
+`-d` 是 `--deployed` 的短选项；数据目录使用 `-D, --data-dir`。统一 CLI 从项目配置解析线上 endpoint；独立 `albaz-admin` 使用 `--endpoint <url>`，统一 CLI 也支持该覆盖项。比较按稳定 ID 配对，包括 `published`、`changed`、`unpublished`、`remote-only` 与 `unknown`。列表默认使用线上 manifest 声明的正文 revision（缺失时下载正文）；`--verify` 下载并验证全部相关正文。`post diff` 下载实际正文并展示从线上到本地的 metadata 和正文 diff。所有比较均只读；不查询 Git 或部署任务，不会发布数据。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

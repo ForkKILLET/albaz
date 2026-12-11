@@ -107,12 +107,12 @@ describe('flat admin commands', () => {
       await fs.writeFile(config, JSON.stringify({ data: { endpoint: 'https://example.test/data' } }))
       await run('post')
       expect(fetcher).not.toHaveBeenCalled()
-      const result = await run('--config', config, 'post', '--deployed', '--changed', '--fields', 'title,deployment')
+      const result = await run('--config', config, '-D', tempDir, 'post', '-d', '--changed', '--fields', 'title,deployment')
       expect(result.posts).toEqual([{ title: 'Post', deployment: expect.objectContaining({ state: 'changed', differences: ['content.revision'] }) }])
       expect(fetcher).toHaveBeenCalledTimes(1)
       const diff = await run('--config', config, 'post', 'diff', 'post')
       expect(diff.diff).toEqual(expect.stringContaining('-# Old\n+# Post'))
-      const status = await run('--config', config, 'status', '--deployed', '--verify')
+      const status = await run('--config', config, 'status', '-d', '--verify')
       expect(status.deployment).toMatchObject({ counts: { changed: 1 } })
     }
     finally { vi.unstubAllGlobals() }

@@ -272,7 +272,7 @@ export const registerAdminCommands = <
   adminCli
     .command('status')
     .description('show content synchronization status')
-    .option('--deployed', 'compare with the deployed data')
+    .option('-d, --deployed', 'compare with the deployed data')
     .option('--endpoint <url>', 'deployed data endpoint')
     .option('--verify', 'verify actual remote content revisions')
     .action(async (options, command) => {
@@ -328,7 +328,7 @@ export const registerAdminCommands = <
       '-f, --fields <fields>',
       'post fields to display, separated by commas',
     )
-    .option('--deployed', 'compare with the deployed data')
+    .option('-d, --deployed', 'compare with the deployed data')
     .option('--changed', 'show only deployment differences')
     .option('--verify', 'verify actual remote content revisions')
     .option('--endpoint <url>', 'deployed data endpoint')
@@ -483,7 +483,7 @@ export const createAdminCli = (options: CreateAdminCliOptions = {}) => {
     .name('albaz-admin')
     .description('Manage Albaz blog data')
     .version(version)
-    .addOption(new Option('-d, --data-dir <path>', 'blog data directory'))
+    .addOption(new Option('-D, --data-dir <path>', 'blog data directory'))
     .exitOverride()
 
   return registerAdminCommands(cli, options)
