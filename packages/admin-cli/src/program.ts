@@ -48,11 +48,14 @@ export type DataDirResolver = (
 ) => string | undefined | Promise<string | undefined>
 
 export type CommitResolver = (command: UnknownOptionReader) => boolean | undefined | Promise<boolean | undefined>
+export type DeploymentResolver = (command: UnknownOptionReader, signal?: AbortSignal) => string | undefined | Promise<string | undefined>
+export type PublishConfigResolver = (command: UnknownOptionReader) => import('./commands/publish').PublishConfiguration | undefined | Promise<import('./commands/publish').PublishConfiguration | undefined>
 
 export interface RegisterAdminCommandsOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
-  resolveDeployment?: DataDirResolver
+  resolveDeployment?: DeploymentResolver
+  resolvePublish?: PublishConfigResolver
   resolveCommit?: CommitResolver
   editorRunner?: EditorRunner
   pagerRunner?: PagerRunner
@@ -277,6 +280,7 @@ export const registerAdminCommands = <
     io = nodeIo,
     resolveDataDir,
     resolveDeployment,
+    resolvePublish,
     resolveCommit,
     editorRunner,
     pagerRunner,
@@ -333,6 +337,21 @@ export const registerAdminCommands = <
     .description('record current content revisions')
     .action((_options, command) =>
       runContentSync(undefined, command, io, resolveDataDir, resolveCommit))
+
+  adminCli
+    .command('publish')
+    .description('publish prepared blog data (supported method: git)')
+    .addOption(new Option('--using <method>', 'publishing method').choices(['git']))
+    .option('--remote <name>', 'Git remote (defaults to upstream)')
+    .option('--branch <name>', 'remote branch (defaults to upstream)')
+    .option('--endpoint <url>', 'deployed data endpoint for confirmation')
+    .option('--dry-run', 'preview without pushing')
+    .option('--wait', 'wait for the published data to become available')
+    .option('--timeout <seconds>', 'maximum deployment wait time in seconds', '120')
+    .action(async (options, command) => {
+      const { publishBlog } = await import('./commands/publish')
+      return publishBlog(await contextFor(command, io, resolveDataDir), options, await resolvePublish?.(command), signal => resolveDeployment?.(command, signal))
+    })
 
   const blog = adminCli
     .command('blog')

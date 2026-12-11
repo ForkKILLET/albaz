@@ -77,12 +77,19 @@ const resolveProjectDataDir = async (command: UnknownOptionReader) => {
   return projectConfig.data.localDir
 }
 
-const resolveProjectDeployment = async (command: UnknownOptionReader) => {
+const resolveProjectDeployment = async (command: UnknownOptionReader, signal?: AbortSignal) => {
   const { createProjectConfigLoader } = await import('./config/loader')
   const { config } = command.optsWithGlobals()
   const project = await createProjectConfigLoader({ configFile: typeof config === 'string' ? config : undefined }).load()
-  if (project.deployment?.site) return discoverDataEndpoint(project.deployment.site)
+  if (project.deployment?.site) return discoverDataEndpoint(project.deployment.site, fetch, signal)
   return /^https?:\/\//i.test(project.data.endpoint) ? project.data.endpoint : undefined
+}
+
+const resolveProjectPublish = async (command: UnknownOptionReader) => {
+  const { createProjectConfigLoader } = await import('./config/loader')
+  const { config } = command.optsWithGlobals()
+  const deployment = (await createProjectConfigLoader({ configFile: typeof config === 'string' ? config : undefined }).load()).deployment
+  return deployment && 'using' in deployment ? deployment : undefined
 }
 
 const resolveProjectCommit = async (command: UnknownOptionReader) => {
@@ -253,6 +260,7 @@ export const createCli = ({
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
     resolveDeployment: admin?.resolveDeployment ?? resolveProjectDeployment,
+    resolvePublish: admin?.resolvePublish ?? resolveProjectPublish,
     resolveCommit: admin?.resolveCommit ?? resolveProjectCommit,
   })
 

@@ -82,7 +82,7 @@ export const compareBlogs = async (local: BlogReader, remote: BlogReader, option
     }
     posts.push({ post, deployment })
   }
-  return { manifestRevision: snapshot.revision, remoteManifestRevision: deployed?.revision ?? null, checkedAt: new Date().toISOString(), error, posts }
+  return { manifestRevision: snapshot.revision, remoteManifestRevision: deployed?.revision ?? null, checkedAt: new Date().toISOString(), error, manifestMatches: deployed ? isDeepStrictEqual(snapshot.manifest, deployed.manifest) : false, posts }
 }
 
 export const comparePost = async (local: BlogReader, remote: BlogReader, id: string) => {

@@ -1,0 +1,106 @@
+import type { PublishAdapter, PublishPlan, PublishResult, VersionCommit } from '@albaz/admin-core'
+import { GitAdapter, git, messageOf, exitCodeIs } from './git'
+import { GitAdapterError } from './errors'
+
+export interface GitPublishOptions {
+  remote?: string
+  branch?: string
+}
+
+export interface GitPublishPlan extends PublishPlan {
+  remote: string
+  branch: string
+  sourceBranch: string
+  remoteRevision: string | null
+  commits: readonly VersionCommit[]
+}
+
+/** A push target is a named remote and an exact branch, never a wildcard refspec. */
+export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
+  readonly repository: GitAdapter
+  readonly options: GitPublishOptions
+
+  constructor(repository: GitAdapter, options: GitPublishOptions = {}) {
+    this.repository = repository
+    this.options = options
+  }
+
+  private async run(args: readonly string[]): Promise<string> {
+    try { return (await git(this.repository.root, args)).toString('utf8').trimEnd() }
+    catch (cause) { throw new GitAdapterError('git_publish_failed', messageOf(cause), { cause }) }
+  }
+
+  private async ready() {
+    await this.repository.assertNoOperation()
+    const status = await this.repository.status()
+    if (! status.branch || ! status.head) throw new GitAdapterError('git_publish_no_head', 'Check out a branch with a commit before publishing')
+    if (! status.clean) throw new GitAdapterError('git_publish_dirty', 'Commit changes in the data directory before publishing')
+    return { branch: status.branch, head: status.head }
+  }
+
+  private async target(sourceBranch: string) {
+    const readConfig = async (key: string) => {
+      try { return (await git(this.repository.root, ['config', '--get', key])).toString('utf8').trimEnd() }
+      catch (cause) {
+        if (exitCodeIs(cause, 1)) return undefined
+        throw new GitAdapterError('git_publish_failed', messageOf(cause), { cause })
+      }
+    }
+    const upstreamRemote = await readConfig(`branch.${sourceBranch}.remote`)
+    const remote = this.options.remote ?? upstreamRemote
+    const upstream = await readConfig(`branch.${sourceBranch}.merge`)
+    const branch = this.options.branch ?? (remote === upstreamRemote && upstream?.startsWith('refs/heads/') ? upstream.slice('refs/heads/'.length) : undefined)
+    if (! remote || remote === '.') throw new GitAdapterError('git_publish_target_required', 'Configure a remote and branch or set the current branch upstream')
+    if (remote.startsWith('-') || ! (await this.run(['remote'])).split('\n').includes(remote)) throw new GitAdapterError('git_publish_target_invalid', `Unknown Git remote: ${remote}`)
+    if (! branch) throw new GitAdapterError('git_publish_target_required', 'Configure a branch for this remote')
+    await this.run(['check-ref-format', `refs/heads/${branch}`])
+    // A distinct push URL would make a fetch-based plan compare the wrong repository.
+    const fetchUrl = await this.run(['remote', 'get-url', '--all', '--', remote])
+    const pushUrl = await this.run(['remote', 'get-url', '--push', '--all', '--', remote])
+    if (fetchUrl !== pushUrl || pushUrl.includes('\n')) throw new GitAdapterError('git_publish_target_invalid', 'Publishing requires one remote with matching fetch and push URLs')
+    return { remote, branch }
+  }
+
+  private async remoteRevision(remote: string, branch: string): Promise<string | null> {
+    const ref = `refs/heads/${branch}`
+    const advertised = await this.run(['ls-remote', '--refs', '--', remote, ref])
+    const entry = advertised.split('\n').find(line => line.endsWith(`\t${ref}`))
+    if (! entry) return null
+    return entry.split('\t')[0]
+  }
+
+  async plan(): Promise<GitPublishPlan> {
+    const source = await this.ready()
+    const { remote, branch } = await this.target(source.branch)
+    let remoteRevision = await this.remoteRevision(remote, branch)
+    if (remoteRevision) {
+      // Fetch the exact target, without modifying any local branch or fetching tags.
+      await this.run(['fetch', '--no-tags', '--no-recurse-submodules', '--no-prune', '--refmap=', '--', remote, `refs/heads/${branch}`])
+      remoteRevision = await this.repository.resolveRef('FETCH_HEAD')
+      try { await git(this.repository.root, ['merge-base', '--is-ancestor', remoteRevision, source.head]) }
+      catch (cause) {
+        if (exitCodeIs(cause, 1)) throw new GitAdapterError('git_publish_non_fast_forward', 'Remote branch is ahead or diverged; integrate its changes before publishing')
+        throw new GitAdapterError('git_publish_failed', messageOf(cause), { cause })
+      }
+    }
+    const range = remoteRevision ? `${remoteRevision}..${source.head}` : source.head
+    // Do not scope this log to data paths: push publishes the entire branch.
+    const output = await this.run(['log', '-z', '--format=%H%x00%aI%x00%s', range, '--'])
+    const parts = output.split('\0')
+    const commits: VersionCommit[] = []
+    for (let index = 0; index + 2 < parts.length; index += 3) commits.push({ hash: parts[index], date: parts[index + 1], subject: parts[index + 2] })
+    return { target: `${remote}/${branch}`, revision: source.head, reader: await this.repository.reader(source.head), commits, remote, branch, sourceBranch: source.branch, remoteRevision }
+  }
+
+  async publish(plan: GitPublishPlan): Promise<PublishResult> {
+    const source = await this.ready()
+    const { remote, branch } = await this.target(source.branch)
+    if (source.head !== plan.revision || source.branch !== plan.sourceBranch || remote !== plan.remote || branch !== plan.branch) throw new GitAdapterError('git_publish_plan_stale', 'Branch or publishing target changed; prepare a new publication')
+    const remoteRevision = await this.remoteRevision(remote, branch)
+    if (remoteRevision !== plan.remoteRevision) throw new GitAdapterError('git_publish_plan_stale', 'Remote branch changed; prepare a new publication')
+    const result = { target: plan.target, revision: plan.revision }
+    if (remoteRevision === plan.revision) return { ...result, state: 'unchanged' }
+    await this.run(['-c', `remote.${remote}.mirror=false`, 'push', '--porcelain', '--no-force', '--no-follow-tags', '--recurse-submodules=no', '--', remote, `${plan.revision}:refs/heads/${branch}`])
+    return { ...result, state: 'published' }
+  }
+}

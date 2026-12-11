@@ -11,7 +11,7 @@ import { GitAdapterError } from './errors'
 
 const execute = promisify(execFile)
 
-const git = async (cwd: string, args: readonly string[]): Promise<Buffer> => {
+export const git = async (cwd: string, args: readonly string[]): Promise<Buffer> => {
   // Resolve the repository from the data directory, not an inherited Git index.
   const env = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) {
@@ -23,14 +23,14 @@ const git = async (cwd: string, args: readonly string[]): Promise<Buffer> => {
   return stdout
 }
 
-const messageOf = (cause: unknown): string => {
+export const messageOf = (cause: unknown): string => {
   if (cause && typeof cause === 'object' && 'stderr' in cause && Buffer.isBuffer(cause.stderr)) {
     return cause.stderr.toString('utf8').trim() || String(cause)
   }
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-const exitCodeIs = (cause: unknown, code: number): boolean =>
+export const exitCodeIs = (cause: unknown, code: number): boolean =>
   typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === code
 
 export type GitFileStatus = VersionedFileStatus
@@ -120,7 +120,7 @@ export class GitAdapter implements VersionControlAdapter {
     return changes
   }
 
-  private async assertNoOperation(): Promise<void> {
+  async assertNoOperation(): Promise<void> {
     for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']) {
       const filename = await this.text(['rev-parse', '--git-path', name])
       try { await fs.access(path.resolve(this.root, filename)) }

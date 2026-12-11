@@ -76,7 +76,7 @@ bare `post` 的文本列表默认包含 title、summary、route、content、upda
 
 项目配置由 CLI 内部的 `ProjectConfig` schema 校验，不属于 `@albaz/schema` 的共享浏览器/数据协议。每条命令使用独立的配置 loader；dev/preview 会在每次 runtime config 请求时刷新文件。已经挂载的 static 目录和 proxy 目标仍在服务启动时确定，修改它们需要重启服务。
 
-项目配置使用严格 schema，接受 `data` 和可选的 `deployment.site`、`git.autoCommit`。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题只来自 manifest v1。
+项目配置使用严格 schema，接受 `data`、`git.autoCommit` 和 `deployment`。仅查询线上状态时可只配置 `deployment.site`；主动发布需配置 `deployment.using: git`，可选 `remote`、`branch`。不同发布方式使用独立配置形状。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题只来自 manifest v1。
 
 `post --deployed`、`status --deployed` 和 `post diff` 的数据端点优先级为 `--endpoint`、`deployment.site` 的线上 runtime config、绝对 HTTP `data.endpoint`。相对 `data.endpoint` 需要配置部署站点或显式指定线上数据端点。
 

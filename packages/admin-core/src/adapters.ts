@@ -52,7 +52,6 @@ export interface PublishPlan {
   target: string
   revision: string
   reader: BlogReader
-  commits: readonly VersionCommit[]
 }
 
 export interface PublishResult {

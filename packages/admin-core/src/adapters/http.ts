@@ -10,15 +10,19 @@ export const httpDirectoryUrl = (value: string): URL => {
   return url
 }
 
-const readBytes = async (url: URL, request: typeof fetch): Promise<Uint8Array> => {
-  const response = await request(url, { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(15_000) })
+const requestSignal = (signal?: AbortSignal): AbortSignal => signal
+  ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  : AbortSignal.timeout(15_000)
+
+const readBytes = async (url: URL, request: typeof fetch, signal?: AbortSignal): Promise<Uint8Array> => {
+  const response = await request(url, { headers: { 'Cache-Control': 'no-cache' }, signal: requestSignal(signal) })
   if (! response.ok) throw new Error(`HTTP ${response.status}: ${url}`)
   return new Uint8Array(await response.arrayBuffer())
 }
 
-export const discoverDataEndpoint = async (site: string, request: typeof fetch = fetch): Promise<string> => {
+export const discoverDataEndpoint = async (site: string, request: typeof fetch = fetch, signal?: AbortSignal): Promise<string> => {
   const base = httpDirectoryUrl(site)
-  const response = await request(new URL(RUNTIME_CONFIG_PATH, base), { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(15_000) })
+  const response = await request(new URL(RUNTIME_CONFIG_PATH, base), { headers: { 'Cache-Control': 'no-cache' }, signal: requestSignal(signal) })
   if (! response.ok) throw new Error(`HTTP ${response.status}: ${site}/${RUNTIME_CONFIG_PATH}`)
   const config = RuntimeConfigV1.parse(await response.json())
   const siteBase = response.url ? new URL('../', response.url) : base
@@ -28,15 +32,17 @@ export const discoverDataEndpoint = async (site: string, request: typeof fetch =
 export class HttpBlogReader implements BlogReader {
   readonly endpoint: URL
   readonly request: typeof fetch
+  readonly signal?: AbortSignal
 
-  constructor(endpoint: string, request: typeof fetch = fetch) {
+  constructor(endpoint: string, request: typeof fetch = fetch, signal?: AbortSignal) {
     this.endpoint = httpDirectoryUrl(endpoint)
     this.request = request
+    this.signal = signal
   }
 
   private read(path: string) {
     const encoded = path === MANIFEST_PATH ? MANIFEST_PATH : ManifestRelativePath.parse(path).split('/').map(encodeURIComponent).join('/')
-    return readBytes(new URL(`./${encoded}`, this.endpoint), this.request)
+    return readBytes(new URL(`./${encoded}`, this.endpoint), this.request, this.signal)
   }
 
   async readManifest(): Promise<BlogSnapshot> {

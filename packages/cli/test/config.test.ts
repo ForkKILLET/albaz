@@ -14,6 +14,12 @@ const configYaml = (endpoint: string, localDir = './data') => `data:
 `
 
 describe('ProjectConfig', () => {
+  it('configures publication by deployment method and keeps read-only deployment configuration valid', () => {
+    expect(ProjectConfig.parse({ deployment: { site: 'https://example.test/blog/' } }).deployment).toEqual({ site: 'https://example.test/blog/' })
+    expect(ProjectConfig.parse({ deployment: { using: 'git', remote: 'origin', branch: 'main' } }).deployment).toEqual({ using: 'git', remote: 'origin', branch: 'main' })
+    expect(() => ProjectConfig.parse({ deployment: { using: 's3' } })).toThrow()
+    expect(() => ProjectConfig.parse({ deployment: { remote: 'origin' } })).toThrow()
+  })
   it('applies the current project defaults inside the CLI package', () => {
     expect(ProjectConfig.parse({})).toEqual({
       data: {

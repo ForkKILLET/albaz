@@ -148,6 +148,18 @@ albaz post sync notes/hello --message 'Update hello'
 
 写命令默认不提交。统一 CLI 的项目配置可设置 `git.autoCommit: true`；`--commit` 显式启用，`--no-commit` 显式关闭，`--message <message>` 自定义消息并启用提交（除非显式关闭）。所有成功的实际数据写入都可提交；取消、dry-run 或无变化不产生 commit。Git adapter 从 canonical data root 发现 repository，只暂存并提交本次 change set 中的文件。已有未提交修改的受影响文件会阻止操作；其他文件（包括已经暂存的文件）保留原状。`sync --commit` 还会提交本次确认的未暂存正文修改。若 Git 提交失败，数据不会回滚，错误 `git_commit_failed` 附带保存结果及文件路径，用户可手动处理 Git。Git hook、用户身份及签名配置沿用本机 Git。任何命令都不会自动 push、pull 或 fetch。
 
+### 发布
+
+```sh
+albaz publish --dry-run
+albaz publish --wait --timeout 120
+albaz-admin publish --using git --remote origin --branch main --endpoint https://example.com/data/
+```
+
+统一 CLI 使用项目中的 `deployment.using: git` 选择发布方式；也可显式传 `--using git`。`--remote` 与 `--branch` 覆盖发布配置，默认当前分支 upstream。其他配置项的选择方式与部署查询一致。仅配置 `deployment.site` 不会启用主动发布。
+
+发布检查 manifest、正文完整性及同步状态、工作区和远端分支；拒绝未提交数据、非 fast-forward 及过期计划。Git push 涉及整个分支，预览会列出所有待推送 commits，包括数据目录之外的已提交修改。`--dry-run` 会查询远端并 fetch 目标分支供比较，但不 push、不改工作区或本地分支。无变化时跳过 push。发布成功后比较固定的提交快照与实际线上 manifest/正文，不受之后本地编辑影响。`--wait` 默认等待 120 秒，每 3 秒检查一次；超时退出码为 2，JSON 结果仍包含成功的 push 与超时状态。未配置线上端点时允许普通发布，但拒绝等待。
+
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 
 本包导出 `registerAdminCommands()`，由 `@albaz/cli` 注册同一组命令；`createAdminCli()` 和 `albaz-admin` binary 是只安装本包时的独立薄入口，行为与上述命令一致。

@@ -9,10 +9,21 @@ export const ProjectDataConfig = z
   .prefault({})
 export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
 
+const deploymentSite = z.url({ protocol: /^https?$/ }).optional()
+export const ProjectDeploymentConfig = z.union([
+  z.object({ site: deploymentSite }).strict(),
+  z.object({
+    using: z.literal('git'),
+    site: deploymentSite,
+    remote: z.string().trim().min(1).optional(),
+    branch: z.string().trim().min(1).optional(),
+  }).strict(),
+])
+
 export const ProjectConfig = z
   .object({
     data: ProjectDataConfig,
-    deployment: z.object({ site: z.url({ protocol: /^https?$/ }) }).strict().optional(),
+    deployment: ProjectDeploymentConfig.optional(),
     git: z.object({ autoCommit: z.boolean().optional() }).strict().optional(),
   })
   .strict()

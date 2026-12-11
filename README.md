@@ -175,7 +175,7 @@ eval "$(albaz completion bash)"
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
-| [`@albaz/admin-git`](packages/admin-git) | Git 版本管理、历史数据读取 | 可用 |
+| [`@albaz/admin-git`](packages/admin-git) | Git 版本管理、历史数据读取与发布 | 可用 |
 | [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地命令行与共享命令注册 | 第一版读写命令可用 |
 
 管理端依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-git → @albaz/admin-core → @albaz/schema`；CLI 与 admin-cli 也直接使用 admin-core，展示 CLI 和 frontend 使用 schema。分包隔离了领域、外部系统适配、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
@@ -212,6 +212,28 @@ albaz sync --message 'Update articles'
 ```
 
 Git adapter 自动从本地数据目录定位仓库，可选地提交每次管理操作涉及的文件。默认关闭自动提交；在项目配置中设置 `git: { autoCommit: true }` 启用，`--no-commit` 可临时关闭。已暂存的其他文件不会被一并提交，受影响文件已有修改时会阻止自动提交操作；`sync` 可同时记录外部编辑的正文。文章历史按稳定 ID 追踪，支持 route 改名和文件移动。Git 状态、线上部署状态和本地正文同步状态保持独立，所有 Git 功能均不自动访问远端。
+
+### 发布博客数据
+
+在 `albaz.config.yaml` 中选择发布方式：
+
+```yaml
+data:
+  localDir: ./data
+  endpoint: https://example.com/data/
+git:
+  autoCommit: true
+deployment:
+  using: git
+```
+
+```sh
+albaz publish --dry-run
+albaz publish
+albaz publish --wait --timeout 120
+```
+
+Git 发布默认使用数据仓库当前分支的 upstream，也可以在 `deployment` 下指定 `remote` 和 `branch`。发布前检查数据完整性、revision、工作区与实际远端分支；只推送已提交的固定版本，不执行隐式 sync、commit、merge 或 force push。Git push 成功后查询线上数据，`--wait` 等待同一快照的 manifest 与正文生效。等待超时不会撤销已成功的 push。详见 [admin CLI](packages/admin-cli/README.md)。
 
 ## 本地开发
 
