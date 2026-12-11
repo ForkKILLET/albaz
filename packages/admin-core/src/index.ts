@@ -1,17 +1,19 @@
 export * from './commands'
+export * from './adapters'
 export * from './errors'
-export * from './filesystem/repository'
+export * from './adapters/filesystem/repository'
 export * from './models'
 export * from './move'
 export * from './deployment'
+export * from './adapters/http'
 export * from './repository'
 export * from './revision'
 export * from './service'
 
 import type { AdminService, AdminServiceOptions } from './service'
 import { createAdminService } from './service'
-import type { OpenFileSystemRepositoryOptions } from './filesystem/repository'
-import { openFileSystemRepository } from './filesystem/repository'
+import type { OpenFileSystemRepositoryOptions } from './adapters/filesystem/repository'
+import { openFileSystemRepository } from './adapters/filesystem/repository'
 
 export interface OpenFileSystemAdminOptions extends OpenFileSystemRepositoryOptions {
   now?: AdminServiceOptions['now']

@@ -1,5 +1,4 @@
-import { openFileSystemAdmin, comparePost, metadataDifferences } from '@albaz/admin-core'
-import { MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
+import { openFileSystemAdmin, comparePost } from '@albaz/admin-core'
 import type { ManifestPostV1 } from '@albaz/schema'
 import { createTwoFilesPatch } from 'diff'
 import pc from 'picocolors'
@@ -71,36 +70,7 @@ export const showPostLog = async (context: CommandContext, reference: PostRefere
   const post = selectPost((await admin.getSnapshot()).manifest.posts, reference)
   if (! post && reference.kind !== 'id') throw new AdminCliError('post_not_found', `Post not found: ${reference.value}; use --id for a removed post`)
   const id = post?.id ?? reference.value
-  const history = await adapter.log()
-  const commits: (GitCommit & { changes: string[], contentPath?: string })[] = []
-  let newer: { commit: GitCommit, post?: ManifestPostV1, blob: string | null } | undefined
-  let manifestBlob: string | null | undefined
-  let previousPost: ManifestPostV1 | undefined
-  const record = (entry: NonNullable<typeof newer>, older?: ManifestPostV1, blob?: string | null) => {
-    const changes = entry.post && older ? metadataDifferences(entry.post, older) : entry.post ? ['created'] : older ? ['removed'] : []
-    if (entry.post && older && (entry.blob !== blob || entry.post.content.revision !== older.content.revision)) changes.push('content.revision')
-    if (changes.length) commits.push({ ...entry.commit, changes, contentPath: entry.post?.content.path ?? older?.content.path })
-  }
-  for (const commit of history) {
-    const hash = await adapter.blobId(commit.hash, MANIFEST_PATH)
-    if (hash !== manifestBlob) {
-      manifestBlob = hash
-      previousPost = undefined
-      if (hash) {
-        const bytes = await adapter.readBlob(commit.hash, MANIFEST_PATH)
-        const input: unknown = JSON.parse(bytes!.toString('utf8'))
-        const parsed = ManifestV1.safeParse(input)
-        // Stable ID history begins with manifest v1.
-        if (! parsed.success) break
-        previousPost = parsed.data.posts.find(post => post.id === id)
-      }
-    }
-    const blob = previousPost ? await adapter.blobId(commit.hash, previousPost.content.path) : null
-    if (newer) record(newer, previousPost, blob)
-    if (commits.length >= options.limit) break
-    newer = { commit, post: previousPost, blob }
-  }
-  if (newer && commits.length < options.limit) record(newer)
+  const commits = await adapter.postLog(id, options.limit)
   await showPaged(context, options, { id, commits }, formatCommits(commits, context.color), pagerRunner)
 }
 

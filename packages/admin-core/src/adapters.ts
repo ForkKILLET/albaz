@@ -1,0 +1,68 @@
+import type { BlogReader } from './repository'
+
+/** Worktree status scoped to the blog data directory; ref counts are repository-wide. */
+export interface VersionedFileStatus {
+  path: string
+  index: string
+  worktree: string
+}
+
+export interface VersionControlStatus {
+  root: string
+  branch: string | null
+  head: string | null
+  upstream: string | null
+  ahead: number | null
+  behind: number | null
+  files: VersionedFileStatus[]
+  clean: boolean
+}
+
+export interface VersionCommit {
+  hash: string
+  date: string
+  subject: string
+}
+
+export interface PostVersionCommit extends VersionCommit {
+  changes: string[]
+  contentPath?: string
+}
+
+export type CommitPreparation = Pick<VersionControlStatus, 'head' | 'branch'>
+
+export interface VersionCommitResult {
+  state: 'committed' | 'unchanged'
+  hash?: string
+  message: string
+  paths: string[]
+}
+
+/** Optional version management capability, separate from the writable blog repository. */
+export interface VersionControlAdapter {
+  status(): Promise<VersionControlStatus>
+  prepare(paths: readonly string[], allowUnstaged?: readonly string[]): Promise<CommitPreparation>
+  commit(paths: readonly string[], message: string, expected: CommitPreparation): Promise<VersionCommitResult>
+  log(limit?: number): Promise<VersionCommit[]>
+  postLog(id: string, limit: number): Promise<PostVersionCommit[]>
+  reader(ref: string): Promise<BlogReader>
+}
+
+export interface PublishPlan {
+  target: string
+  revision: string
+  reader: BlogReader
+  commits: readonly VersionCommit[]
+}
+
+export interface PublishResult {
+  state: 'published' | 'unchanged'
+  target: string
+  revision: string
+}
+
+/** Publish a prepared immutable snapshot; validation and online confirmation are workflow concerns. */
+export interface PublishAdapter<Plan extends PublishPlan = PublishPlan> {
+  plan(): Promise<Plan>
+  publish(plan: Plan): Promise<PublishResult>
+}

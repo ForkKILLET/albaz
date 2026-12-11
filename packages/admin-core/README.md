@@ -1,6 +1,10 @@
 # @albaz/admin-core
 
-Albaz 管理端的 Node.js 核心库。它负责 manifest 与正文的校验、revision、领域命令和安全文件写入，不包含 HTTP、CLI、Vue 或 Git 操作。
+Albaz 管理端的 Node.js 核心库。它负责 manifest 与正文的校验、revision、领域命令和安全文件写入，也定义外部能力契约并提供基础数据访问实现；不依赖 CLI、Vue、Git 或 HTTP 服务。
+
+## Adapter 能力契约
+
+Adapter 是外部系统交互实现的架构角色，不是统一的插件类型。`repository.ts` 定义 `BlogReader` 与 `BlogRepository`；`adapters.ts` 定义 `VersionControlAdapter` 与 `PublishAdapter`。前者管理版本，后者规划并发布固定快照。适配实现可同时提供多个能力，不需要共同父接口、注册中心或动态加载。Filesystem 与 HTTP 数据读取实现在 `src/adapters/`，Git 实现在独立的 `@albaz/admin-git`。业务流程组合这些能力，用户配置按数据访问、Git 和部署场景组织。
 
 第一版接口可以打开本地数据目录、读取 snapshot/文章正文、执行完整性检查，以及修改博客标题和文章。它面向可信的本地数据源；目前没有远程 repository、认证、Git 命令或 UI。
 

@@ -4,8 +4,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import { MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
-import { revisionOf } from '@albaz/admin-core'
-import type { BlogReader } from '@albaz/admin-core'
+import { revisionOf, metadataDifferences } from '@albaz/admin-core'
+import type { BlogReader, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
+import type { ManifestPostV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 
 const execute = promisify(execFile)
@@ -32,37 +33,12 @@ const messageOf = (cause: unknown): string => {
 const exitCodeIs = (cause: unknown, code: number): boolean =>
   typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === code
 
-export interface GitFileStatus {
-  path: string
-  index: string
-  worktree: string
-}
+export type GitFileStatus = VersionedFileStatus
+export type GitStatus = VersionControlStatus
+export type GitCommit = VersionCommit
+export type GitCommitResult = VersionCommitResult
 
-export interface GitStatus {
-  root: string
-  branch: string | null
-  head: string | null
-  upstream: string | null
-  ahead: number | null
-  behind: number | null
-  files: GitFileStatus[]
-  clean: boolean
-}
-
-export interface GitCommit {
-  hash: string
-  date: string
-  subject: string
-}
-
-export interface GitCommitResult {
-  state: 'committed' | 'unchanged'
-  hash?: string
-  message: string
-  paths: string[]
-}
-
-export class GitAdapter {
+export class GitAdapter implements VersionControlAdapter {
   readonly root: string
   readonly dataRoot: string
 
@@ -221,6 +197,40 @@ export class GitAdapter {
     for (let index = 0; index + 2 < parts.length; index += 3) {
       commits.push({ hash: parts[index], date: parts[index + 1], subject: parts[index + 2] })
     }
+    return commits
+  }
+
+  async postLog(id: string, limit: number): Promise<PostVersionCommit[]> {
+    const history = await this.log()
+    const commits: PostVersionCommit[] = []
+    let newer: { commit: GitCommit, post?: ManifestPostV1, blob: string | null } | undefined
+    let manifestBlob: string | null | undefined
+    let previousPost: ManifestPostV1 | undefined
+    const record = (entry: NonNullable<typeof newer>, older?: ManifestPostV1, blob?: string | null) => {
+      const changes = entry.post && older ? metadataDifferences(entry.post, older) : entry.post ? ['created'] : older ? ['removed'] : []
+      if (entry.post && older && (entry.blob !== blob || entry.post.content.revision !== older.content.revision)) changes.push('content.revision')
+      if (changes.length) commits.push({ ...entry.commit, changes, contentPath: entry.post?.content.path ?? older?.content.path })
+    }
+    for (const commit of history) {
+      const hash = await this.blobId(commit.hash, MANIFEST_PATH)
+      if (hash !== manifestBlob) {
+        manifestBlob = hash
+        previousPost = undefined
+        if (hash) {
+          const bytes = await this.readBlob(commit.hash, MANIFEST_PATH)
+          const input: unknown = JSON.parse(bytes!.toString('utf8'))
+          const parsed = ManifestV1.safeParse(input)
+          // Stable ID history begins with manifest v1.
+          if (! parsed.success) break
+          previousPost = parsed.data.posts.find(post => post.id === id)
+        }
+      }
+      const blob = previousPost ? await this.blobId(commit.hash, previousPost.content.path) : null
+      if (newer) record(newer, previousPost, blob)
+      if (commits.length >= limit) break
+      newer = { commit, post: previousPost, blob }
+    }
+    if (newer && commits.length < limit) record(newer)
     return commits
   }
 

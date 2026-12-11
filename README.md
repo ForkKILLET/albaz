@@ -175,9 +175,10 @@ eval "$(albaz completion bash)"
 | [`@albaz/frontend`](packages/frontend) | Vue 博客 SPA 与预构建 renderer 静态产物 | 可用 |
 | [`create-albaz`](packages/create-albaz) | 生成 prebuilt 消费项目的交互式脚手架 | 可用，目前只有一个模板 |
 | [`@albaz/admin-core`](packages/admin-core) | 管理端领域逻辑与本地事务存储 | 第一版本地读写 API 可用 |
+| [`@albaz/admin-git`](packages/admin-git) | Git 版本管理、历史数据读取 | 可用 |
 | [`@albaz/admin-cli`](packages/admin-cli) | admin-core 的本地命令行与共享命令注册 | 第一版读写命令可用 |
 
-包依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-core → @albaz/schema`；展示 CLI 和 frontend 也直接使用 schema。分包隔离了领域、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
+管理端依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-git → @albaz/admin-core → @albaz/schema`；CLI 与 admin-cli 也直接使用 admin-core，展示 CLI 和 frontend 使用 schema。分包隔离了领域、外部系统适配、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
 
 admin-core 内部支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新、移动和移除。snapshot 用于 revision 与并发控制，不作为公开 CLI 命令。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；移动正文则同时维护 Markdown 引用。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
 

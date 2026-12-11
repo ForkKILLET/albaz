@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import fs from 'node:fs/promises'
 
-import { WriteLockedError } from '../errors'
+import { WriteLockedError } from '../../errors'
 import { resolveDataPathForWrite } from './paths'
 
 export const LOCK_PATH = '@albaz/.admin.lock'

@@ -11,9 +11,9 @@ import {
   MutationFailedError,
   RevisionConflictError,
   TransactionRecoveryError,
-} from '../errors'
-import type { FileChange, MutationResult, RepositoryMutation } from '../models'
-import { revisionOf } from '../revision'
+} from '../../errors'
+import type { FileChange, MutationResult, RepositoryMutation } from '../../models'
+import { revisionOf } from '../../revision'
 import { resolveDataPathForWrite, resolveExistingDataPath } from './paths'
 
 export const TRANSACTIONS_PATH = '@albaz/.transactions'

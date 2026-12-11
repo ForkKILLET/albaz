@@ -14,7 +14,7 @@ import {
   ManifestReadError,
   ManifestValidationError,
   PathOutsideDataRootError,
-} from '../errors'
+} from '../../errors'
 import type {
   BlogSnapshot,
   ContentSnapshot,
@@ -22,8 +22,8 @@ import type {
   RepositoryMutation,
   ValidationIssue,
   ValidationReport,
-} from '../models'
-import type { BlogRepository } from '../repository'
+} from '../../models'
+import type { BlogRepository } from '../../repository'
 import { withWriteLock } from './lock'
 import { resolveDataPathForWrite, resolveExistingDataPath } from './paths'
 import {
@@ -31,8 +31,8 @@ import {
   persistMutation,
   recoverTransactions,
 } from './transactions'
-import { revisionOf } from '../revision'
-import { extractMarkdownLinks } from '../markdown'
+import { revisionOf } from '../../revision'
+import { extractMarkdownLinks } from '../../markdown'
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { PathOutsideDataRootError } from '../errors'
+import { PathOutsideDataRootError } from '../../errors'
 
 const isWithin = (root: string, candidate: string): boolean => {
   const relative = path.relative(root, candidate)
