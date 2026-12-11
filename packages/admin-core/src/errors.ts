@@ -13,6 +13,8 @@ export type AdminCoreErrorCode =
   | 'mutation_failed'
   | 'write_locked'
   | 'transaction_recovery_failed'
+  | 'publish_validation_failed'
+  | 'publish_content_dirty'
 
 export class AdminCoreError extends Error {
   override name = 'AdminCoreError'

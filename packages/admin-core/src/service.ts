@@ -32,7 +32,7 @@ import type {
 } from './models'
 import type { BlogRepository } from './repository'
 import { revisionOf } from './revision'
-import { executeMove, planMove, type ContentMovePlan } from './move'
+import { executeMove, planMove, type ContentMovePlan, type ContentMoveExpectation } from './move'
 
 export interface AdminServiceOptions {
   repository: BlogRepository
@@ -124,7 +124,7 @@ export class AdminService {
     return planMove(this.repository, id, destinationPath)
   }
 
-  movePostContent(plan: ContentMovePlan) {
+  movePostContent(plan: ContentMoveExpectation) {
     return executeMove(this.repository, plan)
   }
 

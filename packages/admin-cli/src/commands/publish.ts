@@ -1,7 +1,7 @@
 import {
-  openFileSystemAdmin, HttpBlogReader, checkPublication, waitForPublication, validatePublicationSnapshot,
+  openFileSystemAdmin, createPublicationCheck, waitForPublication, preparePublication,
 } from '@albaz/admin-core'
-import type { PublicationConfirmation } from '@albaz/admin-core'
+import type { PublicationConfirmation, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { GitAdapter, GitPublishAdapter } from '@albaz/admin-git'
 import type { GitPublishPlan } from '@albaz/admin-git'
 import pc from 'picocolors'
@@ -24,8 +24,6 @@ interface PublishOptions {
   wait?: boolean
   timeout: string
 }
-
-type ResolveEndpoint = (signal?: AbortSignal) => string | undefined | Promise<string | undefined>
 
 const describeConfirmation = (confirmation: PublicationConfirmation): string => {
   const report = confirmation.report
@@ -52,7 +50,7 @@ export const publishBlog = async (
   context: CommandContext,
   options: PublishOptions,
   config: PublishConfiguration | undefined,
-  resolveEndpoint: ResolveEndpoint,
+  resolveEndpoint: ResolveDeploymentEndpoint,
 ): Promise<void> => {
   if ((options.using ?? config?.using) !== 'git') {
     throw new AdminCliError('publish_method_required', 'Configure deployment.using: git or specify --using git')
@@ -62,31 +60,15 @@ export const publishBlog = async (
   if (options.dryRun && options.wait) throw new AdminCliError('publish_option_conflict', '--dry-run cannot be combined with --wait')
 
   const admin = await openFileSystemAdmin({ dataDir: context.dataDir })
-  const report = await admin.validate()
-  if (! report.valid) throw new AdminCliError('publish_validation_failed', 'Blog validation failed; run albaz validate before publishing')
-  const status = await admin.getContentStatus()
-  if (! status.clean) throw new AdminCliError('publish_content_dirty', 'Content is not synchronized; run albaz sync before publishing')
-  const local = await admin.getSnapshot()
-  if (local.revision !== status.manifestRevision) throw new AdminCliError('publish_content_dirty', 'Local manifest changed during validation')
-
   const repository = await GitAdapter.open(context.dataDir)
   const adapter = new GitPublishAdapter(repository, { remote: options.remote ?? config?.remote, branch: options.branch ?? config?.branch })
-  const plan = await adapter.plan()
-  await validatePublicationSnapshot(local, plan)
+  const { plan, warnings } = await preparePublication(admin, adapter)
   const { reader, ...preview } = plan
   const summary = describePlan(plan, context.color)
-  const warnings = report.issues.filter(issue => issue.severity === 'warning')
   const warningText = warnings.length ? `\nWarnings:\n${warnings.map(issue => `  ${issue.message}`).join('\n')}` : ''
 
   // Query the online site before and after pushing, but pin the local side to plan.reader.
-  const check = async (signal?: AbortSignal): Promise<PublicationConfirmation> => {
-    try {
-      const endpoint = options.endpoint ?? await resolveEndpoint(signal)
-      if (! endpoint) return { state: 'not-configured', message: 'No deployed data endpoint configured' }
-      return await checkPublication(reader, new HttpBlogReader(endpoint, fetch, signal))
-    }
-    catch (cause) { return { state: 'unknown', message: cause instanceof Error ? cause.message : String(cause) } }
-  }
+  const check = createPublicationCheck(reader, signal => options.endpoint ?? resolveEndpoint(signal))
   const before = await check(AbortSignal.timeout(15_000))
   if (options.dryRun) {
     context.write({ dryRun: true, plan: preview, warnings, deployment: before }, `${summary}${warningText}\n\n${describeConfirmation(before)}\n\nDry run: nothing pushed`)

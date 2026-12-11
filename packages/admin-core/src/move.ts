@@ -19,6 +19,7 @@ export interface ContentMovePlan {
 }
 
 export type ContentMoveResult = MutationResult & { moves: { from: string, to: string }[], plan: ContentMovePlan }
+export type ContentMoveExpectation = Pick<ContentMovePlan, 'id' | 'destinationPath' | 'manifestRevision' | 'contentRevisions'>
 
 export const planMove = async (repository: BlogRepository, id: string, destinationPath: string): Promise<ContentMovePlan> => {
   const snapshot = await repository.readManifest()
@@ -50,7 +51,7 @@ export const planMove = async (repository: BlogRepository, id: string, destinati
   return plan
 }
 
-export const executeMove = async (repository: BlogRepository, expected: ContentMovePlan): Promise<ContentMoveResult> => {
+export const executeMove = async (repository: BlogRepository, expected: ContentMoveExpectation): Promise<ContentMoveResult> => {
   const snapshot = await repository.readManifest()
   if (snapshot.revision !== expected.manifestRevision) throw new RevisionConflictError('manifest', '@albaz/index.json', expected.manifestRevision, snapshot.revision)
   const plan = await planMove(repository, expected.id, expected.destinationPath)

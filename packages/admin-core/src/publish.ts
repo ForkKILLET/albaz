@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { BlogReader } from './repository'
-import type { PublishPlan } from './adapters'
+import type { PublishAdapter, PublishPlan } from './adapters'
 import type { BlogSnapshot } from './models'
-import { InvalidCommandError } from './errors'
+import { AdminCoreError, InvalidCommandError } from './errors'
 import { compareBlogs } from './deployment'
+import { HttpBlogReader } from './adapters/http'
+import type { AdminService } from './service'
 
 /** Ensure the immutable publication snapshot is the validated local blog. */
 export const validatePublicationSnapshot = async (local: BlogSnapshot, plan: PublishPlan): Promise<void> => {
@@ -17,6 +19,23 @@ export const validatePublicationSnapshot = async (local: BlogSnapshot, plan: Pub
     if (content.revision !== post.content.revision) throw new InvalidCommandError(`Content in publication snapshot is not synchronized: ${post.content.path}`)
   }
 }
+
+export const preparePublication = async <Plan extends PublishPlan>(
+  admin: AdminService,
+  adapter: PublishAdapter<Plan>,
+) => {
+  const report = await admin.validate()
+  if (! report.valid) throw new AdminCoreError('publish_validation_failed', 'Blog validation failed; run albaz validate before publishing')
+  const status = await admin.getContentStatus()
+  if (! status.clean) throw new AdminCoreError('publish_content_dirty', 'Content is not synchronized; run albaz sync before publishing')
+  const local = await admin.getSnapshot()
+  if (local.revision !== status.manifestRevision) throw new AdminCoreError('publish_content_dirty', 'Local manifest changed during validation')
+  const plan = await adapter.plan()
+  await validatePublicationSnapshot(local, plan)
+  return { plan, warnings: report.issues.filter(issue => issue.severity === 'warning') }
+}
+
+export type ResolveDeploymentEndpoint = (signal?: AbortSignal) => string | undefined | Promise<string | undefined>
 
 export type DeploymentComparison = Awaited<ReturnType<typeof compareBlogs>>
 
@@ -36,6 +55,16 @@ export const checkPublication = async (
   }
   return { state: report.manifestMatches && report.posts.every(entry => entry.deployment.state === 'published') ? 'confirmed' : 'pending', report }
 }
+
+export const createPublicationCheck = (snapshot: BlogReader, resolveEndpoint: ResolveDeploymentEndpoint) =>
+  async (signal?: AbortSignal): Promise<PublicationConfirmation> => {
+    try {
+      const endpoint = await resolveEndpoint(signal)
+      if (! endpoint) return { state: 'not-configured', message: 'No deployed data endpoint configured' }
+      return await checkPublication(snapshot, new HttpBlogReader(endpoint, fetch, signal))
+    }
+    catch (cause) { return { state: 'unknown', message: cause instanceof Error ? cause.message : String(cause) } }
+  }
 
 export const waitForPublication = async (
   check: (signal: AbortSignal) => Promise<PublicationConfirmation>,
