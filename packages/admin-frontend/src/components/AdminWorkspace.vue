@@ -41,20 +41,13 @@ onMounted(load)
         <RouterLink to="/">admin</RouterLink>
         <template v-if="route.name !== 'posts'"><span>/</span><span>{{ route.name === 'create' ? 'new' : 'edit' }}</span></template>
       </nav>
-      <div class="blog-name">{{ snapshot?.manifest.blog.title ?? 'Albaz Admin' }}</div>
       <span class="session-indicator"><span class="status-dot"></span> Local session</span>
     </header>
     <main class="workspace-main">
       <aside class="sidebar">
         <nav aria-label="Admin navigation">
-          <RouterLink to="/" class="nav-link" :class="{ active: route.name === 'posts' || route.name === 'edit' }">Posts <span v-if="snapshot" class="count">{{ snapshot.manifest.posts.length }}</span></RouterLink>
-          <RouterLink to="/new" class="nav-link" :class="{ active: route.name === 'create' }">New post</RouterLink>
+          <RouterLink to="/" class="nav-link active">Posts <span v-if="snapshot" class="count">{{ snapshot.manifest.posts.length }}</span></RouterLink>
         </nav>
-        <div class="sidebar-info muted">
-          <span>Albaz Admin</span>
-          <span v-if="capabilities?.git">Git · {{ capabilities.autoCommit ? 'Auto-commit' : 'Manual commit' }}</span>
-          <span v-else>Local data</span>
-        </div>
       </aside>
       <section class="page">
         <div v-if="notice" class="notice" role="status">{{ notice }} <button class="text-button" @click="notice = ''">Dismiss</button></div>

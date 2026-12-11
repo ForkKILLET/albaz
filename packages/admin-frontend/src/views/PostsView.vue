@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { ContentStatusReport } from '@albaz/admin-core/models'
 import { errorMessage } from '../api'
 import { useAdmin } from '../context'
+import AppSelect from '../components/AppSelect.vue'
 
 const { snapshot, client, refresh } = useAdmin()
 const query = ref('')
@@ -13,7 +14,12 @@ const status = ref<ContentStatusReport>()
 const error = ref('')
 const loading = ref(false)
 const allPosts = computed(() => snapshot.value?.manifest.posts ?? [])
-const tags = computed(() => [...new Set(allPosts.value.flatMap(post => post.tags))].sort((a, b) => a.localeCompare(b)))
+const tagOptions = computed(() => [
+  { value: '', label: 'All tags' },
+  ...[...new Set(allPosts.value.flatMap(post => post.tags))].filter(Boolean).sort((a, b) => a.localeCompare(b)).map(value => ({ value, label: value })),
+])
+const statusOptions = [{ value: '', label: 'All states' }, { value: 'clean', label: 'Synchronized' }, { value: 'dirty', label: 'Needs attention' }]
+const orderOptions = [{ value: 'updated', label: 'Last updated' }, { value: 'created', label: 'Created' }, { value: 'title', label: 'Title' }]
 const statuses = computed(() => new Map(status.value?.posts.map(post => [post.id, post.state])))
 const posts = computed(() => {
   const search = query.value.trim().toLocaleLowerCase()
@@ -51,9 +57,9 @@ onMounted(load)
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <div class="filters">
     <label class="search-field">Search <input v-model="query" type="search" placeholder="Title, path or tag" /></label>
-    <label>Tag <select v-model="tag"><option value="">All tags</option><option v-for="value in tags" :key="value" :value="value">{{ value }}</option></select></label>
-    <label>Content <select v-model="statusFilter" :disabled="! status"><option value="">All states</option><option value="clean">Synchronized</option><option value="dirty">Needs attention</option></select></label>
-    <label>Sort by <select v-model="order"><option value="updated">Last updated</option><option value="created">Created</option><option value="title">Title</option></select></label>
+    <AppSelect v-model="tag" label="Tag" :options="tagOptions" />
+    <AppSelect v-model="statusFilter" label="Content" :options="statusOptions" :disabled="! status" />
+    <AppSelect v-model="order" label="Sort by" :options="orderOptions" />
   </div>
   <p class="muted results-count" role="status">{{ loading ? 'Refreshing…' : posts.length + (posts.length === 1 ? ' result' : ' results') }}</p>
   <div class="table-wrap" v-if="posts.length">

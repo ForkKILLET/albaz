@@ -1,10 +1,31 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import type { ManifestMediaType } from '@albaz/schema'
 
 const props = defineProps<{ text: string, mediaType: ManifestMediaType }>()
+const emit = defineEmits<{ scroll: [element: Element], ready: [] }>()
+const frame = useTemplateRef('frame')
 const html = ref('')
 const error = ref('')
+let scrollListener: AbortController | undefined
+
+// Same-origin access is for measuring and scrolling the document only. The
+// sandbox still disables scripts, form submission and top-level navigation.
+const getScroller = () => frame.value?.contentDocument?.scrollingElement
+
+const observeScroll = () => {
+  scrollListener?.abort()
+  const document = frame.value?.contentDocument
+  const scroller = document?.scrollingElement
+  if (! document || ! scroller) return
+  scrollListener = new AbortController()
+  document.addEventListener('scroll', () => emit('scroll', scroller), { passive: true, signal: scrollListener.signal })
+  emit('ready')
+}
+
+defineExpose({ getScroller })
+onUnmounted(() => scrollListener?.abort())
+
 const previewDocument = (body: string) => `<!doctype html><html><head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
@@ -29,16 +50,12 @@ watch(() => [props.text, props.mediaType] as const, async ([text, mediaType], _,
 </script>
 
 <template>
-  <div class="preview-pane">
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <iframe v-else-if="html" title="Article preview" sandbox="" referrerpolicy="no-referrer" :srcdoc="html"></iframe>
-    <p v-else role="status">Rendering preview…</p>
-    <p class="muted preview-note">Isolated preview · images and other external resources are not loaded.</p>
-  </div>
+  <p v-if="error" class="preview-message error" role="alert">{{ error }}</p>
+  <iframe v-else-if="html" ref="frame" title="Article preview" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="html" @load="observeScroll"></iframe>
+  <p v-else class="preview-message" role="status">Rendering preview…</p>
 </template>
 
 <style scoped>
-.preview-pane { min-width: 0; display: flex; flex-direction: column; }
-iframe { width: 100%; height: 100%; min-height: 28rem; border: 1px solid var(--border); border-radius: .3rem; background: var(--input); }
-.preview-note { font-size: .75rem; margin-top: .45rem; }
+iframe, .preview-message { display: block; width: 100%; height: var(--pane-height); border: 1px solid var(--border); border-radius: .3rem; background: var(--input); }
+.preview-message { padding: 1rem; }
 </style>
