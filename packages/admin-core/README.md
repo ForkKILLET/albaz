@@ -8,6 +8,8 @@ Adapter 是外部系统交互实现的架构角色，不是统一的插件类型
 
 第一版接口可以打开本地数据目录、读取 snapshot/文章正文、执行完整性检查，以及修改博客标题和文章。它面向可信的本地数据源；目前没有远程 repository、认证、Git 命令或 UI。
 
+浏览器端可以通过 type-only 入口 `@albaz/admin-core/models` 使用 snapshot、mutation 等响应类型，无需导入 Node 运行时模块。
+
 [返回项目首页](../../README.md)
 
 ## 当前接口

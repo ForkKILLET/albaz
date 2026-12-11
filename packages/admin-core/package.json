@@ -10,6 +10,12 @@
       },
       "@albaz/source": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./models": {
+      "types": {
+        "@albaz/source": "./src/models.ts",
+        "default": "./dist/models.d.ts"
+      }
     }
   },
   "types": "./dist/index.d.ts",
