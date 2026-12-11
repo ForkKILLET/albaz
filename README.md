@@ -66,7 +66,7 @@ data:
 
 `albaz` 默认只在当前工作目录查找 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不会沿父目录继续查找。可以使用 `-c, --config <file>` 手动指定配置文件；相对路径以及配置中的相对路径均以当前工作目录为基准。管理命令未显式传入 `--data-dir` 时使用 `data.localDir`，仍未配置时才回退到当前目录。
 
-项目配置使用严格 schema，只接受 `data` 及其当前字段。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
+项目配置使用严格 schema，接受 `data` 和可选的 `deployment.site`。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
 
 配置加载详情默认不输出。排查配置时可设置 `ALBAZ_DEBUG=1`；debug 日志写入 stderr，其中配置文件来源使用相对于当前项目根目录的路径。
 
@@ -179,7 +179,21 @@ eval "$(albaz completion bash)"
 
 包依赖链是 `@albaz/cli → @albaz/admin-cli → @albaz/admin-core → @albaz/schema`；展示 CLI 和 frontend 也直接使用 schema。分包隔离了领域、命令注册和 Vite 编排，但用户安装 `@albaz/cli` 后只需使用一个 `albaz` binary。prebuilt 模式从消费项目解析 frontend 的 `./prebuilt` 静态资源入口，因此 renderer 必须是项目的直接依赖；frontend 不再提供源码库入口。
 
-admin-core 内部支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新和移除。snapshot 用于 revision 与并发控制，不作为公开 CLI 命令。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；第一版不允许移动 `content.path`。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
+admin-core 内部支持 snapshot、按稳定 `id` 读取正文、完整性校验、修改博客标题，以及文章创建、更新、移动和移除。snapshot 用于 revision 与并发控制，不作为公开 CLI 命令。写入使用 manifest/content SHA-256 revision 做乐观并发控制，并用数据目录锁、原子替换和事务日志处理中断恢复。移除文章只删 manifest 引用、保留正文；移动正文则同时维护 Markdown 引用。每次 mutation 返回精确的相对文件 `changes`，供上层选择性执行 Git 操作，core 自身不会调用 Git。
+
+### 正文移动与部署比较
+
+```sh
+albaz post move notes/hello --to articles/hello.md --dry-run
+albaz post move notes/hello --to articles/hello.md
+albaz post --deployed --changed
+albaz post diff notes/hello
+albaz status --deployed --verify
+```
+
+移动保持 ID、公开路由和时间戳，重写受影响的 Markdown 链接并更新 revision。目标文件必须不存在；附件不随正文移动，HTML 仅支持同目录改名。
+
+部署比较默认使用绝对 HTTP `data.endpoint`。如果 endpoint 是相对路径，可以配置 `deployment: { site: 'https://example.com/blog/' }` 以读取线上 runtime config，也可以使用 `--endpoint <url>` 直接指定数据端点。普通 `post` 不联网；`--deployed` 按稳定 ID 比较本地 metadata、实际正文 hash 与线上 manifest，`--verify` 下载正文检查实际 hash，`post diff` 展示线上到本地的具体差异。网络失败显示未知状态。部署比较不依赖 Git，也不会触发部署。
 
 `albaz` 在顶层平铺这些管理能力：`status`、`sync`、`validate`、`blog`、`post`，没有额外的 `admin` 命名空间。直接编辑正文后，`status` 比较持久化 `content.revision` 与文件 hash，`sync` 确认全部变化，`post sync <route-path>` 只确认一篇；首次初始化不改 `updatedAt`，真实变化才更新时间。配置了本地数据目录时，build/export 会拒绝未同步内容，dev 只给出 warning。bare `blog` 显示博客 metadata 与文章统计；bare `post` 默认列出 title、summary、route、content、updatedAt 和 tags，可用 `-f, --fields title,summary,tags` 选择字段。`post get` 默认显示除 ID 外的全部文章 metadata，也接受同一选项；其 revision 与正文始终保留。显式 fields 会裁剪 JSON 中的文章 metadata，但列表的 count、revision 以及 get 的正文不受影响；未指定时 JSON 返回完整对象。博客标题通过 `blog set title` 修改；可信 HTML 页脚通过 `blog set footer '<p>…</p>'` 设置并可用 `blog unset footer` 移除。`post get/edit/update/remove/sync` 的位置参数只接受当前 `route.path`，按稳定 ID 选择必须使用 `--id <id>`；两种形式不能混用，也没有裸 ID fallback。ID 由 create 自动生成，默认人类可读输出隐藏它，`--json` 保留完整值。不带 create 选项的 `post create` 默认询问字段并打开编辑器创建正文，`--interactive` 可用于混合命令行字段和交互输入；不带 update 选项的 `post update <route-path>` 默认打开上下键 metadata 菜单，可连续编辑多个字段并统一保存或取消。`post get` 的详情与正文、`post edit` 成功后的 unified diff 在 TTY 中默认通过可配置 pager 展示；重定向和 `--no-pager` 直接打印，显式 `--pager` 可以强制分页，JSON 输出不启动 pager。`post edit` 在临时副本中打开编辑器，用打开前捕获的 revision 安全提交正文；JSON 结果包含 `diff` 字段。默认输出供人阅读，在支持颜色的终端中高亮关键信息，并按当前 locale 与时区显示日期；脚本和其他程序可使用根级 `--json` 获得无颜色、保留 ISO 日期的稳定结构化输出。CLI workflow 会自动读取并传递 revision，用户不需要复制 hash；admin-core 仍在写入前执行冲突检查。非交互式正文替换继续使用 UTF-8 `--content-file`，CLI 暂不执行 Git 操作。单独安装 `@albaz/admin-cli` 时也可使用功能相同的 `albaz-admin` binary。完整参数见 [`@albaz/admin-cli`](packages/admin-cli)。
 

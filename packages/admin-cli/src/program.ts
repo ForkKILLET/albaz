@@ -46,6 +46,7 @@ export type DataDirResolver = (
 export interface RegisterAdminCommandsOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
+  resolveDeployment?: DataDirResolver
   editorRunner?: EditorRunner
   pagerRunner?: PagerRunner
   promptRunner?: PromptRunner
@@ -251,6 +252,7 @@ export const registerAdminCommands = <
   {
     io = nodeIo,
     resolveDataDir,
+    resolveDeployment,
     editorRunner,
     pagerRunner,
     promptRunner,
@@ -270,8 +272,14 @@ export const registerAdminCommands = <
   adminCli
     .command('status')
     .description('show content synchronization status')
-    .action((_options, command) =>
-      runContentStatus(command, io, resolveDataDir))
+    .option('--deployed', 'compare with the deployed data')
+    .option('--endpoint <url>', 'deployed data endpoint')
+    .option('--verify', 'verify actual remote content revisions')
+    .action(async (options, command) => {
+      if (! options.deployed && ! options.endpoint && ! options.verify) return runContentStatus(command, io, resolveDataDir)
+      const { deploymentStatus } = await import('./commands/deployment')
+      await deploymentStatus(await contextFor(command, io, resolveDataDir), options, () => resolveDeployment?.(command))
+    })
 
   adminCli
     .command('sync')
@@ -320,8 +328,26 @@ export const registerAdminCommands = <
       '-f, --fields <fields>',
       'post fields to display, separated by commas',
     )
-    .action((options, command) =>
-      runPostList(options, command, io, resolveDataDir))
+    .option('--deployed', 'compare with the deployed data')
+    .option('--changed', 'show only deployment differences')
+    .option('--verify', 'verify actual remote content revisions')
+    .option('--endpoint <url>', 'deployed data endpoint')
+    .action(async (options, command) => {
+      if (! options.deployed && ! options.changed && ! options.verify && ! options.endpoint && ! options.fields?.split(',').some(field => field.trim() === 'deployment')) return runPostList(options, command, io, resolveDataDir)
+      const { listDeployedPosts } = await import('./commands/deployment')
+      await listDeployedPosts(await contextFor(command, io, resolveDataDir), options, () => resolveDeployment?.(command))
+    })
+
+  post
+    .command('diff')
+    .description('show differences from the deployed post')
+    .argument('[route-path]', 'current public route path')
+    .addOption(postIdOption())
+    .option('--endpoint <url>', 'deployed data endpoint')
+    .option('--pager <command>', 'pager command')
+    .option('--no-pager', 'print directly without a pager')
+    .action(async (routePath, options, command) =>
+      (await import('./commands/deployment')).diffDeployedPost(await contextFor(command, io, resolveDataDir), postReferenceFromCli(routePath, options.id), options, () => resolveDeployment?.(command), pagerRunner))
 
   post
     .command('get')

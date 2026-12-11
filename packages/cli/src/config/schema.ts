@@ -12,6 +12,7 @@ export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
 export const ProjectConfig = z
   .object({
     data: ProjectDataConfig,
+    deployment: z.object({ site: z.url({ protocol: /^https?$/ }) }).strict().optional(),
   })
   .strict()
   .prefault({})

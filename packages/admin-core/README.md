@@ -63,12 +63,14 @@ await admin.syncContent({
 - 数据根目录会先 canonicalize，因此可以通过指向真实数据目录的符号链接打开。
 - `updateBlog()` 可独立修改标题、设置可信 HTML 页脚或用 `footer: null` 移除页脚；它与 `createPost()`、`updatePost()`、`removePost()` 都使用乐观并发，revision 过期时抛出结构化的 `RevisionConflictError`；
 - ID 和时间由 core 生成，也可在测试中注入；更新会保持 manifest 根、blog、post、route 和 content 的未知扩展字段；
-- `route.path` 可独立更新，第一版不移动 `content.path`；移除文章只移除 manifest 项并返回 `retainedContentPath`，不会删除正文；
+- `route.path` 可独立更新，正文移动使用独立命令；移除文章只移除 manifest 项并返回 `retainedContentPath`，不会删除正文；
 - mutation 返回 `changes`，只列出实际创建或修改的相对路径。Git adapter 应消费这份结果，admin-core 自身不读取 Git 状态、不暂存也不提交；
 - 写入在 `@albaz/.admin.lock` 下串行化，以 manifest 最后替换作为 commit marker。`@albaz/.transactions` 保存短暂事务记录，进程中断后会在下次打开时保守恢复；遇到无法判定的外部修改会拒绝覆盖并抛出 `TransactionRecoveryError`；
 - 普通只读打开不会创建锁或事务文件。所有写入/恢复测试只使用临时目录，真实数据回归严格只读。
 
 `updatePost()` 的 `content` patch 不接受新路径。正文移动使用 `planPostContentMove(id, destinationPath)` 和 `movePostContent(plan)`，以 manifest 和所有扫描过的 Markdown 正文 revision 作为并发条件。移动与链接重写通过多文件事务执行，保留 ID、route 和时间戳，并返回包含删除路径的 change set。目标必须不存在；HTML 暂只支持同目录改名。Markdown 只替换链接目标 token，不重新序列化正文；附件文件本身不会移动。
+
+`BlogReader` 定义只读 manifest 和正文接口；`HttpBlogReader` 读取线上 HTTP 数据，`discoverDataEndpoint` 从线上 runtime config 解析实际端点。`compareBlogs(local, remote, { verify })` 按 ID 比较 metadata 和本地实际正文 hash，`comparePost(local, remote, id)` 读取两端实际正文供 diff 使用。快速比较与实际正文验证的区别由 `remoteRevisionSource` 标明；网络失败不能解释为未发布。
 
 ## 仓库开发
 

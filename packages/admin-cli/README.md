@@ -118,9 +118,20 @@ pager: less -FRX
 
 编辑器优先级为 `--editor`、`ALBAZ_EDITOR`、用户配置、`VISUAL`、`EDITOR`、平台默认值。pager 优先级为 `--pager` / `--no-pager`、`ALBAZ_PAGER`、用户配置、`PAGER`、平台默认值（Windows 为 `more`，其他平台为 `less -FRX`）。
 
-workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 目前通过 `blog set title`、`blog set footer` 和 `blog unset footer` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。CLI 不支持修改稳定 `id`、移动 `content.path` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
+workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 目前通过 `blog set title`、`blog set footer` 和 `blog unset footer` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。普通 update 不移动 `content.path`；CLI 不支持修改稳定 `id` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
 `post move <route-path> --to <content-path>` 移动正文并自动维护 Markdown 引用，保留公开路由与 ID。`--dry-run` 预览 change set 和 diff，不写文件；支持 `--id`、`--pager`、`--no-pager`。目标不能存在，受影响正文须先同步。HTML 只允许同目录改名。
+
+### 部署比较
+
+```sh
+albaz post --deployed
+albaz post --deployed --changed --fields title,route,deployment
+albaz status --deployed --verify
+albaz post diff notes/hello
+```
+
+统一 CLI 从项目配置解析线上 endpoint；独立 `albaz-admin` 使用 `--endpoint <url>`，统一 CLI 也支持该覆盖项。比较按稳定 ID 配对，包括 `published`、`changed`、`unpublished`、`remote-only` 与 `unknown`。列表默认使用线上 manifest 声明的正文 revision（缺失时下载正文）；`--verify` 下载并验证全部相关正文。`post diff` 下载实际正文并展示从线上到本地的 metadata 和正文 diff。所有比较均只读；不查询 Git 或部署任务，不会发布数据。
 
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 

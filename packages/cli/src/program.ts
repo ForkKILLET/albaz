@@ -5,6 +5,7 @@ import {
   POST_FIELDS,
   registerAdminCommands,
 } from '@albaz/admin-cli'
+import { discoverDataEndpoint } from '@albaz/admin-core'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
@@ -76,6 +77,14 @@ const resolveProjectDataDir = async (command: UnknownOptionReader) => {
   return projectConfig.data.localDir
 }
 
+const resolveProjectDeployment = async (command: UnknownOptionReader) => {
+  const { createProjectConfigLoader } = await import('./config/loader')
+  const { config } = command.optsWithGlobals()
+  const project = await createProjectConfigLoader({ configFile: typeof config === 'string' ? config : undefined }).load()
+  if (project.deployment?.site) return discoverDataEndpoint(project.deployment.site)
+  return /^https?:\/\//i.test(project.data.endpoint) ? project.data.endpoint : undefined
+}
+
 const completionOptionValue = (
   words: readonly string[],
   cursorIndex: number,
@@ -133,6 +142,7 @@ const completePostArgument = (
 
 const completeOptionValue: OptionCompletionProvider = ({
   option,
+  command,
   current,
 }) => {
   if (option.long !== '--fields') return []
@@ -156,12 +166,13 @@ const completeOptionValue: OptionCompletionProvider = ({
     updatedAt: 'last update time',
     tags: 'post tags',
   }
-  return POST_FIELDS
+  const available = command.name() === 'post' ? [...POST_FIELDS, 'deployment' as const] : POST_FIELDS
+  return available
     .filter(field => ! selected.has(field) && field.startsWith(partial))
     .map(field => ({
       group: 'value',
       value: `${prefix}${field}`,
-      description: descriptions[field],
+      description: field === 'deployment' ? 'online deployment status' : descriptions[field],
     }))
 }
 
@@ -234,6 +245,7 @@ export const createCli = ({
   const adminCli = registerAdminCommands(cli, {
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
+    resolveDeployment: admin?.resolveDeployment ?? resolveProjectDeployment,
   })
 
   cli

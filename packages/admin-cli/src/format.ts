@@ -74,7 +74,7 @@ const formatDate = (
   timeZone: options?.timeZone,
 }).format(new Date(value))
 
-const postSummary = (
+export const formatPostSummary = (
   post: ManifestPost,
   options?: PostListFormatOptions,
 ): string => {
@@ -139,7 +139,7 @@ const postList = (
     field(colors, 'Posts', colors.bold(posts.length)),
     field(colors, 'Manifest revision', colors.dim(manifestRevision)),
     ...(posts.length
-      ? ['', posts.map(post => postSummary(post, options)).join('\n\n')]
+      ? ['', posts.map(post => formatPostSummary(post, options)).join('\n\n')]
       : []),
   ].join('\n')
 }

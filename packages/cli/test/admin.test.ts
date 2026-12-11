@@ -2,7 +2,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { revisionOf } from '@albaz/admin-core'
 
 import { createCli } from '../src/program'
 
@@ -94,6 +95,27 @@ describe('flat admin commands', () => {
       post: { id: 'post-id' },
       content: { text: '# Post\n' },
     })
+  })
+
+  it('compares deployed data, supports field selection and downloads the diff', async () => {
+    const local = JSON.parse(await fs.readFile(path.join(tempDir, '@albaz/index.json'), 'utf8'))
+    const remote = { ...local, posts: [{ ...local.posts[0], content: { ...local.posts[0].content, revision: revisionOf('# Old\n') } }] }
+    const fetcher = vi.fn<typeof fetch>(async url => String(url).endsWith('index.json') ? Response.json(remote) : new Response('# Old\n'))
+    vi.stubGlobal('fetch', fetcher)
+    try {
+      const config = path.join(tempDir, 'albaz.config.json')
+      await fs.writeFile(config, JSON.stringify({ data: { endpoint: 'https://example.test/data' } }))
+      await run('post')
+      expect(fetcher).not.toHaveBeenCalled()
+      const result = await run('--config', config, 'post', '--deployed', '--changed', '--fields', 'title,deployment')
+      expect(result.posts).toEqual([{ title: 'Post', deployment: expect.objectContaining({ state: 'changed', differences: ['content.revision'] }) }])
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      const diff = await run('--config', config, 'post', 'diff', 'post')
+      expect(diff.diff).toEqual(expect.stringContaining('-# Old\n+# Post'))
+      const status = await run('--config', config, 'status', '--deployed', '--verify')
+      expect(status.deployment).toMatchObject({ counts: { changed: 1 } })
+    }
+    finally { vi.unstubAllGlobals() }
   })
 
   it('shows resource overviews without a subcommand', async () => {
