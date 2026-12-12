@@ -14,6 +14,7 @@ import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
+import MoveContent from '../components/MoveContent.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
@@ -28,6 +29,7 @@ const isNew = computed(() => props.routePath === undefined)
 const creationRevision = ref('')
 const loading = ref(true)
 const busy = ref(false)
+const movingContent = ref(false)
 const error = ref<UiMessage>()
 const validation = ref<Record<string, UiMessage>>({})
 const conflict = ref(false)
@@ -53,7 +55,7 @@ const saveState = ref<'saved' | 'savedPending' | 'committed'>()
 const contentPathEdited = ref(false)
 const dirty = computed(() => ! savedButUnavailable.value && (draftChanged(baseline.value, draft) || !! tagInput.value.trim()))
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
-const saveDisabled = computed(() => loading.value || busy.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
+const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
 const closeSaveOptions = (focus = false) => {
   if (saveOptions.value) saveOptions.value.open = false
   if (focus) saveOptions.value?.querySelector('summary')?.focus()
@@ -237,7 +239,7 @@ const compareLatest = async () => {
 }
 
 const reload = async () => {
-  if (busy.value || (dirty.value && ! window.confirm(t('confirmReload')))) return
+  if (busy.value || movingContent.value || (dirty.value && ! window.confirm(t('confirmReload')))) return
   await load()
 }
 
@@ -273,10 +275,10 @@ const remove = async () => {
   finally { busy.value = false }
 }
 
-const leave = () => ! busy.value && (! dirty.value || window.confirm(t('confirmDiscard')))
+const leave = () => ! busy.value && ! movingContent.value && (! dirty.value || window.confirm(t('confirmDiscard')))
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
-const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.value) event.preventDefault() }
+const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.value || movingContent.value) event.preventDefault() }
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
@@ -308,7 +310,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
         <RouterLink v-if="! dirty && saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
         <template v-else>{{ t(dirty ? 'unsaved' : saveState!) }}</template>
       </span>
-      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || loading" @click="reload">{{ t('reload') }}</button>
+      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reload') }}</button>
       <div class="actions save-actions">
         <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
@@ -345,10 +347,10 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <div class="editor-tabs" role="tablist" :aria-label="t('editor')">
         <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
-          @click="activeTab = tab" @keydown="navigateTabs($event, tab)">{{ t(tab) }}</button>
+          :disabled="movingContent" @click="activeTab = tab" @keydown="navigateTabs($event, tab)">{{ t(tab) }}</button>
       </div>
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
-        <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || savedButUnavailable">
+        <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || movingContent || savedButUnavailable">
           <label>{{ t('title') }} <input v-model="draft.title" :placeholder="t('articleTitle')" /></label>
           <div class="tag-editor">
             <label for="tag-input">{{ t('tags') }}</label>
@@ -383,6 +385,8 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
             <AppSelect v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
         </fieldset>
+        <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
+          :disabled="busy || dirty || conflict || savedButUnavailable" @moved="load" />
       </section>
       <section v-show="activeTab === 'content'" :id="panelId('content')" role="tabpanel" :aria-labelledby="tabId('content')" class="body-editor">
         <div v-if="draft.routePath || draft.tags.length" class="metadata-overview" role="group" :aria-label="t('postSummary')">
@@ -410,7 +414,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
         <CommitHistory v-if="activeTab === 'history'" :post-id="id" />
       </section>
       <section v-if="! isNew && activeTab !== 'history'" class="remove-post" :aria-label="t('postRemoval')">
-        <button type="button" class="danger-button" :disabled="busy || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
+        <button type="button" class="danger-button" :disabled="busy || movingContent || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
         <p class="muted small">{{ t('retained') }}</p>
       </section>
     </form>

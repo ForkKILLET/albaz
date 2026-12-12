@@ -1,9 +1,9 @@
 import type {
-  BlogSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
+  BlogSnapshot, ContentMovePlan, ContentMoveResult, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminMoveContent, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -71,6 +71,8 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     post: (id: string) => json<PostSnapshot>(postPath(id)),
     createPost: (body: AdminCreatePost) => json<MutationResult & { id: string }>('/posts', 'POST', body),
     updatePost: (id: string, body: AdminUpdatePost) => json<MutationResult>(postPath(id), 'PATCH', body),
+    planMove: (id: string, destinationPath: string) => json<ContentMovePlan>(postPath(id) + '/move/plan', 'POST', { destinationPath }),
+    moveContent: (id: string, body: AdminMoveContent) => json<ContentMoveResult>(postPath(id) + '/move', 'POST', body),
     removePost: (id: string, body: AdminRemovePost) => json<RemovePostResult>(postPath(id), 'DELETE', body),
   }
 }

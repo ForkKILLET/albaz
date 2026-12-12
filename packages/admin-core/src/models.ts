@@ -79,6 +79,19 @@ export interface FileChange {
   kind: FileChangeKind
 }
 
+export interface ContentMovePlan {
+  id: string
+  sourcePath: string
+  destinationPath: string
+  manifestRevision: string
+  contentRevisions: Record<string, string>
+  affectedPosts: { id: string, contentPath: string, destinationPath: string, before: string, after: string, rewrittenLinks: number }[]
+  changes: FileChange[]
+  warnings: string[]
+}
+
+export type ContentMoveResult = MutationResult & { moves: { from: string, to: string }[], plan: ContentMovePlan }
+
 export interface MutationResult {
   manifestRevision: Revision
   contentRevision?: Revision

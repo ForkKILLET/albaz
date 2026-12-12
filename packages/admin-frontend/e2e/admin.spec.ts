@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -394,6 +395,39 @@ test('navigates by nested article route and keeps the stable ID after renaming',
   await page.goto(new URL('#/post/unknown/route', launchUrl).href)
   await expect(page.getByRole('alert')).toContainText('This post no longer exists')
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+})
+
+test('reviews and moves a content file without changing the article route', async ({ page }) => {
+  const manifestPath = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+  const [post] = manifest.posts
+  const linked = '[Welcome](welcome.md)\n'
+  manifest.posts.push({ ...post, id: 'linked', title: 'Linked', route: { path: 'linked' }, content: { path: 'posts/linked.md', mediaType: 'text/markdown', revision: 'sha256:' + createHash('sha256').update(linked).digest('hex') } })
+  await fs.writeFile(path.join(root, 'posts/linked.md'), linked)
+  await fs.writeFile(manifestPath, JSON.stringify(manifest))
+  seedGit()
+  const head = git('rev-parse', 'HEAD')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  await page.getByRole('button', { name: 'Move content file' }).click()
+  await page.getByLabel('Destination path').fill('notes/welcome.md')
+  await page.getByRole('button', { name: 'Review move' }).click()
+  await page.getByText('Links to rewrite: 1', { exact: false }).click()
+  await expect(page.getByText('[Welcome](../notes/welcome.md)', { exact: true })).toBeVisible()
+  const move = page.getByRole('button', { name: 'Move content file', exact: true })
+  await move.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(fs.stat(path.join(root, 'notes/welcome.md'))).rejects.toHaveProperty('code', 'ENOENT')
+  await move.click()
+  await dialog.getByRole('button', { name: 'Move content file' }).click()
+  await expect(page.getByText('Moved content to notes/welcome.md.')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Post metadata' }).getByText('notes/welcome.md', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/post\/welcome$/)
+  expect(await fs.readFile(path.join(root, 'posts/linked.md'), 'utf8')).toBe('[Welcome](../notes/welcome.md)\n')
+  expect(JSON.parse(await fs.readFile(manifestPath, 'utf8')).posts[0]).toMatchObject({ id: post.id, route: post.route })
+  expect(git('rev-parse', 'HEAD')).toBe(head)
 })
 
 test('preserves a draft on an outside edit and prevents accidental navigation', async ({ page }) => {

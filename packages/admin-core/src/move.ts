@@ -3,22 +3,11 @@ import { ManifestRelativePath } from '@albaz/schema'
 import type { ManifestV1 } from '@albaz/schema'
 import { InvalidCommandError, PostNotFoundError, RevisionConflictError } from './errors'
 import { rewriteMovedLinks } from './markdown'
-import type { FileChange, RepositoryMutation, MutationResult } from './models'
+import type { ContentMovePlan, ContentMoveResult, RepositoryMutation } from './models'
 import type { BlogRepository } from './repository'
 import { revisionOf } from './revision'
 
-export interface ContentMovePlan {
-  id: string
-  sourcePath: string
-  destinationPath: string
-  manifestRevision: string
-  contentRevisions: Record<string, string>
-  affectedPosts: { id: string, contentPath: string, destinationPath: string, before: string, after: string, rewrittenLinks: number }[]
-  changes: FileChange[]
-  warnings: string[]
-}
-
-export type ContentMoveResult = MutationResult & { moves: { from: string, to: string }[], plan: ContentMovePlan }
+export type { ContentMovePlan, ContentMoveResult } from './models'
 export type ContentMoveExpectation = Pick<ContentMovePlan, 'id' | 'destinationPath' | 'manifestRevision' | 'contentRevisions'>
 
 export const planMove = async (repository: BlogRepository, id: string, destinationPath: string): Promise<ContentMovePlan> => {

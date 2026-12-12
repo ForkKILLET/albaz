@@ -17,6 +17,7 @@ const confirm = () => {
 </script>
 
 <template>
+  <Teleport to="body">
   <dialog ref="dialog" class="commit-dialog" :aria-labelledby="name" @cancel.prevent="emit('cancel')">
     <form class="fields" @submit.prevent="confirm">
       <h2 :id="name">{{ title }}</h2>
@@ -31,6 +32,7 @@ const confirm = () => {
       </div>
     </form>
   </dialog>
+  </Teleport>
 </template>
 
 <style scoped>
