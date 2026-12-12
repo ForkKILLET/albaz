@@ -52,7 +52,7 @@ onMounted(load)
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
       <h2>{{ t('commitHistory') }}</h2>
-      <button :disabled="loading || comparing" @click="load">{{ t('refresh') }}</button>
+      <button type="button" :disabled="loading || comparing" @click="load">{{ t('refresh') }}</button>
     </div>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-if="loading" role="status">{{ t('loading') }}</p>

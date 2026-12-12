@@ -7,7 +7,7 @@ const emit = defineEmits<{ cancel: [], confirm: [message?: string] }>()
 const { t } = useAdminI18n()
 const dialog = useTemplateRef('dialog')
 const name = useId()
-const message = ref(props.defaultMessage ?? '')
+const message = ref('')
 onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())
 
@@ -22,7 +22,7 @@ const confirm = () => {
       <h2 :id="name">{{ title }}</h2>
       <slot />
       <label v-if="custom">{{ t('commitMessage') }}
-        <input v-model="message" required autofocus />
+        <input v-model="message" :placeholder="defaultMessage" required autofocus />
       </label>
       <p v-else-if="defaultMessage" class="muted">{{ t('commitMessage') }}: <code>{{ defaultMessage }}</code></p>
       <div class="actions dialog-actions">

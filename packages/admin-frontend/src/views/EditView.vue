@@ -80,6 +80,7 @@ const load = async () => {
       contentPathEdited.value = false
     }
     savedButUnavailable.value = false
+    saveState.value = undefined
     conflict.value = false
     latest.value = undefined
     tagInput.value = ''
@@ -291,7 +292,10 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
     </div>
     <div class="actions">
-      <span v-if="dirty || saveState" :class="dirty ? 'unsaved' : 'muted'" role="status">{{ t(dirty ? 'unsaved' : saveState!) }}</span>
+      <span v-if="dirty || saveState" :class="dirty ? 'unsaved' : 'muted'" role="status">
+        <RouterLink v-if="! dirty && saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
+        <template v-else>{{ t(dirty ? 'unsaved' : saveState!) }}</template>
+      </span>
       <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || loading" @click="reload">{{ t('reload') }}</button>
       <div class="actions save-actions">
         <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>

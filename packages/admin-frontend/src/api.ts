@@ -1,5 +1,5 @@
-import type { BlogSnapshot, ContentStatusReport, MutationResult, PostSnapshot, PostVersionCommit, PostVersionComparison, RemovePostResult, VersionCommit } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCreatePost, AdminRemovePost, AdminUpdatePost } from '@albaz/schema'
+import type { BlogSnapshot, ContentStatusReport, MutationResult, PendingVersionCommit, PostSnapshot, PostVersionCommit, PostVersionComparison, RemovePostResult, VersionCommit, VersionCommitResult } from '@albaz/admin-core/models'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminRemovePost, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -36,6 +36,8 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     status: () => json<ContentStatusReport>('/status'),
     gitLog: () => json<{ commits: VersionCommit[] }>('/git/log'),
+    pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
+    commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
     postLog: (id: string) => json<{ commits: PostVersionCommit[] }>(postPath(id) + '/log'),
     postDiff: (id: string, ref: string) => json<PostVersionComparison>(postPath(id) + '/diff?' + new URLSearchParams({ ref })),
     post: (id: string) => json<PostSnapshot>(postPath(id)),

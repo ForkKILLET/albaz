@@ -53,6 +53,51 @@ test.afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
+for (const width of [1360, 375]) {
+  test(`only scrolls overflowing pages and pins navigation at ${width}px`, async ({ page }) => {
+    seedGit()
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(launchUrl)
+    const nav = page.getByRole('navigation', { name: 'Admin navigation' })
+    const header = page.getByRole('banner')
+    const scrollRange = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+    await expect(page.getByText('All content synchronized', { exact: false })).toBeVisible()
+    expect(await scrollRange()).toBe(0)
+    await nav.getByRole('link', { name: 'Versions' }).click()
+    await expect(page.getByText('No pending blog changes.')).toBeVisible()
+    expect(await scrollRange()).toBe(0)
+
+    const manifestPath = path.join(root, '@albaz/index.json')
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+    const [original] = manifest.posts
+    for (let i = 1; i <= 16; i++) {
+      const file = `posts/extra-${i}.md`
+      await fs.copyFile(path.join(root, original.content.path), path.join(root, file))
+      manifest.posts.push({ ...original, id: `extra-${i}`, title: `Extra post ${i}`, route: { path: `extra-${i}` }, content: { ...original.content, path: file } })
+    }
+    await fs.writeFile(manifestPath, JSON.stringify(manifest))
+    await nav.getByRole('link', { name: 'Posts' }).click()
+    await expect(page.getByRole('link', { name: 'Extra post 16' })).toBeAttached()
+    const headerHeight = (await header.boundingBox())!.height
+    const sidebar = page.getByRole('complementary')
+    expect((await sidebar.boundingBox())!.y).toBeCloseTo(headerHeight, 0)
+    const navTop = (await nav.boundingBox())!.y
+    expect(await scrollRange()).toBeGreaterThan(headerHeight + 100)
+
+    await page.evaluate(() => window.scrollTo(0, 24))
+    expect((await nav.boundingBox())!.y).toBeCloseTo(navTop - 24, 0)
+    await page.evaluate(y => window.scrollTo(0, y), headerHeight + 100)
+    expect((await header.boundingBox())!.y).toBeLessThanOrEqual(-headerHeight)
+    const sticky = width === 375 ? sidebar : nav
+    const stickyBox = (await sticky.boundingBox())!
+    expect(stickyBox.y).toBeCloseTo(0, 0)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    expect((await sticky.boundingBox())!.y).toBeCloseTo(stickyBox.y, 0)
+    await nav.getByRole('link', { name: 'Versions' }).click()
+    await expect(page.getByRole('heading', { name: 'Versions' })).toBeVisible()
+  })
+}
+
 test('browse, create, edit, preview, reload, and remove a post', async ({ page }) => {
   await page.goto(launchUrl)
   await expect(page.getByRole('heading', { name: 'Posts', exact: true })).toBeVisible()
@@ -168,6 +213,7 @@ test('shows blog and post history and compares against disk without changing the
   seedGit()
   await page.goto(launchUrl)
   await page.getByRole('link', { name: 'Versions' }).click()
+  await page.getByRole('link', { name: 'Commit history' }).click()
   await expect(page.getByRole('heading', { name: 'Commit history' })).toBeVisible()
   await expect(page.getByText('Initial', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Posts' }).click()
@@ -177,10 +223,56 @@ test('shows blog and post history and compares against disk without changing the
   await fs.writeFile(path.join(root, 'posts/welcome.md'), '# Already on disk')
   await page.getByRole('tab', { name: 'Metadata' }).press('End')
   await expect(page.getByRole('tab', { name: 'History' })).toBeFocused()
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await page.getByRole('button', { name: 'Compare with saved version' }).click()
   await expect(page.getByText('# Already on disk', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'History' }).press('Home')
   await expect(editor).toHaveValue('# Not saved')
+})
+
+test('reviews and commits saved files without pulling in unrelated staged work', async ({ page }) => {
+  seedGit()
+  const head = git('rev-parse', 'HEAD')
+  await fs.writeFile(path.join(root, 'notes.txt'), 'unrelated')
+  git('add', 'notes.txt')
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  const editor = page.getByLabel('Article content')
+  await editor.fill('# Saved for versioning')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('link', { name: 'Saved · pending commit' }).click()
+  await page.getByText('posts/welcome.md', { exact: true }).click()
+  await expect(page.getByText('+# Saved for versioning', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  const commit = page.getByRole('button', { name: 'Commit changes' })
+  await commit.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+  await expect(dialog).toContainText('albaz: update blog data')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(git('rev-parse', 'HEAD')).toBe(head)
+
+  await commit.click()
+  await fs.writeFile(path.join(root, 'posts/welcome.md'), '# Changed after review')
+  await dialog.getByRole('button', { name: 'Commit changes' }).click()
+  await expect(page.getByRole('alert')).toContainText('The files or branch changed')
+  expect(git('rev-parse', 'HEAD')).toBe(head)
+
+  await page.getByRole('link', { name: 'Posts' }).click()
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  await page.getByText('Save options', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Custom commit message' }).check()
+  await page.getByRole('link', { name: 'Versions' }).click()
+  await commit.click()
+  await expect(dialog.getByRole('button', { name: 'Commit changes' })).toBeDisabled()
+  await dialog.getByLabel('Commit message').fill('My reviewed update')
+  await dialog.getByRole('button', { name: 'Commit changes' }).click()
+  await expect(page.getByText('No pending blog changes.')).toBeVisible()
+  expect(git('log', '-1', '--format=%s')).toBe('My reviewed update')
+  expect(git('diff', '--cached', '--name-only')).toBe('notes.txt')
 })
 
 test('keeps raw HTML preview isolated and supports a narrow light-mode layout', async ({ page }) => {

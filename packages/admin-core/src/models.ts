@@ -1,6 +1,6 @@
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import type { VersionCommitResult } from './adapters'
-export type { PostVersionCommit, VersionCommit, VersionCommitResult } from './adapters'
+export type { PendingVersionCommit, PostVersionCommit, VersionCommit, VersionCommitResult } from './adapters'
 
 export type Revision = string
 

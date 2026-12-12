@@ -5,7 +5,7 @@ import path from 'node:path'
 
 import { MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
 import { revisionOf, metadataDifferences } from '@albaz/admin-core'
-import type { BlogReader, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
+import type { BlogReader, PendingVersionCommit, PendingVersionFile, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
 import type { ManifestPostV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 
@@ -37,6 +37,10 @@ export type GitFileStatus = VersionedFileStatus
 export type GitStatus = VersionControlStatus
 export type GitCommit = VersionCommit
 export type GitCommitResult = VersionCommitResult
+
+const staged = (file: GitFileStatus) => ! [' ', '.', '?'].includes(file.index)
+const isAbsent = (cause: unknown) => typeof cause === 'object' && cause !== null && 'code' in cause
+  && (cause.code === 'ENOENT' || cause.code === 'ENOTDIR')
 
 export class GitAdapter implements VersionControlAdapter {
   readonly root: string
@@ -173,19 +177,75 @@ export class GitAdapter implements VersionControlAdapter {
     return { head: status.head, branch: status.branch }
   }
 
-  async commit(paths: readonly string[], message: string, expected: Pick<GitStatus, 'head' | 'branch'>): Promise<GitCommitResult> {
+  async commit(paths: readonly string[], message: string, expected: Pick<GitStatus, 'head' | 'branch'>, recheck?: () => Promise<void>): Promise<GitCommitResult> {
     await this.assertNoOperation()
     const status = await this.status()
     if (status.head !== expected.head || status.branch !== expected.branch) throw new GitAdapterError('git_head_changed', 'Git HEAD changed during the operation')
     const changed = await this.changes([...new Set(paths)])
-    if (changed.some(file => file.index !== ' ' && file.index !== '?')) throw new GitAdapterError('git_index_changed', 'Affected paths were staged during the operation')
+    if (changed.some(staged)) throw new GitAdapterError('git_index_changed', 'Affected paths were staged during the operation')
     const files = changed.map(file => file.path)
     if (! files.length) return { state: 'unchanged', message, paths: [] }
     for (const file of files) await this.assertFilePath(file)
     const repoPaths = files.map(file => this.repoPath(file))
-    await this.run(['add', '-A', '--', ...repoPaths])
+    await recheck?.()
+    // An intent-to-add entry lets --only include a new file without staging its contents.
+    const untracked = changed.filter(file => file.index === '?').map(file => this.repoPath(file.path))
+    if (untracked.length) await this.run(['add', '-N', '--', ...untracked])
     await this.run(['commit', '--only', '-m', message, '--', ...repoPaths])
     return { state: 'committed', hash: await this.text(['rev-parse', 'HEAD']), message, paths: files }
+  }
+
+  private async worktreeRevision(file: string): Promise<string | null> {
+    const target = path.join(this.root, this.repoPath(file))
+    try {
+      const stat = await fs.lstat(target)
+      if (! stat.isFile()) throw new GitAdapterError('git_path_invalid', `Not a regular content file: ${file}`)
+      return `${stat.mode}:${revisionOf(await fs.readFile(target))}`
+    }
+    catch (cause) {
+      if (isAbsent(cause)) return null
+      throw cause
+    }
+  }
+
+  private async worktreePatch(status: GitStatus, file: GitFileStatus): Promise<string> {
+    const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color']
+    const repoPath = this.repoPath(file.path)
+    if (! ['?', 'A'].includes(file.worktree) && status.head) {
+      return (await this.run(['diff', ...flags, status.head, '--', repoPath])).toString('utf8')
+    }
+    try { return (await git(this.root, ['diff', '--no-index', ...flags, '--', '/dev/null', repoPath])).toString('utf8') }
+    catch (cause) {
+      // --no-index exits 1 when the comparison has differences.
+      if (exitCodeIs(cause, 1) && typeof cause === 'object' && cause !== null && 'stdout' in cause && Buffer.isBuffer(cause.stdout)) {
+        return cause.stdout.toString('utf8')
+      }
+      throw new GitAdapterError('git_failed', messageOf(cause), { cause })
+    }
+  }
+
+  async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string): Promise<PendingVersionCommit> {
+    const files: PendingVersionFile[] = []
+    const revisions: Array<string | null> = []
+    const excluded: GitFileStatus[] = []
+    for (const file of status.files) {
+      if (! managedPaths.has(file.path)) { excluded.push(file); continue }
+      if (staged(file)) { files.push({ ...file, blocked: 'staged' }); continue }
+      try {
+        await this.assertFilePath(file.path)
+        const revision = await this.worktreeRevision(file.path)
+        const patch = await this.worktreePatch(status, file)
+        if (revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
+        files.push({ ...file, patch })
+        revisions.push(revision)
+      }
+      catch (cause) {
+        if (! (cause instanceof GitAdapterError) || ! ['git_path_invalid', 'git_path_alias', 'git_ignored_path'].includes(cause.code)) throw cause
+        files.push({ ...file, blocked: 'unsupported' })
+      }
+    }
+    const revision = revisionOf(JSON.stringify([status.branch, status.head, files, revisions]))
+    return { branch: status.branch, revision, message, files, excluded }
   }
 
   async log(limit?: number): Promise<GitCommit[]> {

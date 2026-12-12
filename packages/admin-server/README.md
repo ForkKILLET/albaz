@@ -22,7 +22,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 
 | Method | Path | Request / response |
 | --- | --- | --- |
-| GET | `/capabilities` | Git, auto-commit, deployment and publication availability |
+| GET | `/capabilities` | Workspace ID, Git, auto-commit, deployment and publication availability |
 | GET | `/snapshot` | `BlogSnapshot`: manifest and revision |
 | GET | `/posts/:id` | `PostSnapshot`: metadata, manifest revision and content |
 | GET | `/validate` | `ValidationReport` |
@@ -36,6 +36,8 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | POST | `/posts/:id/move` | `AdminMoveContent` → content move result |
 | GET | `/git/status` | Local Git status |
 | GET | `/git/log?limit=30` | `{ commits }` |
+| GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, and review revision |
+| POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
@@ -63,6 +65,8 @@ The client retains revisions from its reads. For example, after obtaining a post
 Send this to `PATCH /posts/:id`. Metadata-only changes do not require the content revision. Creation, removal, blog edits and sync use `expectedManifestRevision`. Sync optionally accepts an array of stable IDs. To execute a move, send the plan's `destinationPath`, `manifestRevision`, and `contentRevisions` to the move endpoint; the server recalculates all actual writes.
 
 Mutations support optional `commit: boolean` and `message: string` to override the configured auto-commit behavior. An explicit message enables committing unless `commit: false` is set. A successful commit appears in the mutation result as `gitCommit`.
+
+For a separate commit after saving, read `/git/commit/plan`, then confirm with `expectedRevision` and an optional `message`. The server recalculates the reviewed plan and rejects a changed branch, HEAD, or pending file. It includes only the manifest and content paths referenced by the current or HEAD manifest. Staged blog paths block the operation; unrelated paths in the index are preserved. The operation does not push.
 
 ### Publication
 

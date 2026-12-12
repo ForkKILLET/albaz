@@ -7,6 +7,19 @@ export interface VersionedFileStatus {
   worktree: string
 }
 
+export interface PendingVersionFile extends VersionedFileStatus {
+  patch?: string
+  blocked?: 'staged' | 'unsupported'
+}
+
+export interface PendingVersionCommit {
+  branch: string | null
+  revision: string
+  message: string
+  files: PendingVersionFile[]
+  excluded: VersionedFileStatus[]
+}
+
 export interface VersionControlStatus {
   root: string
   branch: string | null

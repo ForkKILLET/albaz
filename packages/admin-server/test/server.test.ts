@@ -168,6 +168,45 @@ describe('local admin HTTP API', () => {
     expect((await request(postPath + '/diff?ref=HEAD~1')).body).toMatchObject({ local: { post: { title: 'Git title' } }, remote: { post: { title: 'Hello' } }, differences: expect.arrayContaining(['title']) })
   })
 
+  it('commits a reviewed set of blog files and leaves unrelated staged changes alone', async () => {
+    initGit()
+    const initial = git(data, 'rev-parse', 'HEAD')
+    await fs.writeFile(path.join(data, 'unrelated.txt'), 'not a blog file')
+    git(data, 'add', 'unrelated.txt')
+    const before = await snapshot()
+    const create = await request('/posts', 'POST', { expectedManifestRevision: before.revision, title: 'New', summary: '', tags: [], routePath: 'new', content: { path: 'notes/new.md', mediaType: 'text/markdown', text: 'New article' }, commit: false })
+    expect(create.status).toBe(200)
+    expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
+    const reviewed = (await request('/git/commit/plan')).body
+    expect(reviewed).toMatchObject({ branch: 'main', files: [{ path: '@albaz/index.json' }, { path: 'notes/new.md', patch: expect.stringContaining('+New article') }], excluded: [{ path: 'unrelated.txt' }] })
+    await fs.writeFile(path.join(data, 'notes/new.md'), 'Different article')
+    expect(await request('/git/commit', 'POST', { expectedRevision: reviewed.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
+    await fs.writeFile(path.join(data, 'notes/new.md'), 'New article')
+    const committed = await request('/git/commit', 'POST', { expectedRevision: reviewed.revision, message: 'Reviewed changes' })
+    expect(committed).toMatchObject({ status: 200, body: { state: 'committed', message: 'Reviewed changes', paths: ['@albaz/index.json', 'notes/new.md'] } })
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe('unrelated.txt')
+    expect(git(data, 'show', 'HEAD:notes/new.md')).toBe('New article')
+  })
+
+  it('blocks staged blog files, then previews moved and removed content', async () => {
+    initGit()
+    const first = (await request(postPath + '/move/plan', 'POST', { destinationPath: 'moved/hello.md' })).body
+    expect((await request(postPath + '/move', 'POST', { destinationPath: first.destinationPath, manifestRevision: first.manifestRevision, contentRevisions: first.contentRevisions })).status).toBe(200)
+    git(data, 'add', '@albaz/index.json')
+    const blocked = (await request('/git/commit/plan')).body
+    expect(blocked.files).toContainEqual(expect.objectContaining({ path: '@albaz/index.json', blocked: 'staged' }))
+    expect(await request('/git/commit', 'POST', { expectedRevision: blocked.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_pending_blocked' } } })
+    git(data, 'restore', '--staged', '@albaz/index.json')
+    const ready = (await request('/git/commit/plan')).body
+    expect(ready.files).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'notes/hello.md', worktree: 'D' }),
+      expect.objectContaining({ path: 'moved/hello.md', worktree: '?' }),
+    ]))
+    expect(await request('/git/commit', 'POST', { expectedRevision: ready.revision })).toMatchObject({ status: 200, body: { state: 'committed' } })
+    expect(git(data, 'status', '--porcelain')).toBe('')
+  })
+
   it('compares deployed data and pushes only an explicitly confirmed Git plan', async () => {
     initGit()
     const remote = path.join(root, 'remote.git')

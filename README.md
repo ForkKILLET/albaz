@@ -248,7 +248,7 @@ albaz admin --port 1803
 
 `albaz admin` 是启动管理界面的独立入口，不是其它管理命令的命名空间。它沿用当前项目的数据目录、Git 与部署配置，支持 `--data-dir`、`--config` 和自动提交选项。打开命令输出的启动 URL 即可进入文章列表，`--json` 可取得 `{ url, token, launchUrl }`；Ctrl-C 停止服务。
 
-第一版可搜索、筛选、创建和编辑文章，支持正文源码与隔离预览、未保存修改提醒、revision 冲突处理、移除引用与可选 Git 自动提交。博客设置、同步、正文移动、Git 历史、部署比较和发布的界面将在后续阶段接入，目前可使用 CLI。
+可搜索、筛选、创建和编辑文章，支持正文源码与隔离预览、未保存修改提醒、revision 冲突处理和移除引用。Git 仓库可使用「保存并提交」，也可先保存，再在「版本」检查待提交差异并独立提交；文章和博客均可查看提交历史。博客设置、同步、正文移动、部署比较和发布目前可使用 CLI。
 
 服务仅监听 loopback，同源提供静态管理页面和 `/api/v1` JSON API；API 需要 Bearer token 并检查 Host/Origin，不支持远程访问或多用户管理。详见 [管理界面](packages/admin-frontend/README.md) 和 [HTTP API](packages/admin-server/README.md)。
 
@@ -297,7 +297,7 @@ pnpm test:real-data
 - admin frontend 目前覆盖文章编辑闭环，远程管理与其余管理页面尚未实现；
 - 仓库尚无 CI、lint 和正式发布流程。
 
-近期工作重点是补齐博客设置、数据维护、Git 历史、部署比较与发布界面；远程访问与多用户信任模型暂不在当前范围内。
+近期工作重点是补齐博客设置、数据维护、部署比较与发布界面；远程访问与多用户信任模型暂不在当前范围内。
 
 ## License
 

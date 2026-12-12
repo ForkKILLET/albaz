@@ -53,6 +53,12 @@ export const AdminMoveContent = z.strictObject({
 })
 export type AdminMoveContent = z.infer<typeof AdminMoveContent>
 
+export const AdminCommit = z.strictObject({
+  expectedRevision: ContentRevision,
+  message: commit.message,
+})
+export type AdminCommit = z.infer<typeof AdminCommit>
+
 export const AdminPublish = z.strictObject({
   expected: z.strictObject({
     target: z.string(),
