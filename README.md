@@ -248,7 +248,7 @@ albaz admin --port 1803
 
 `albaz admin` 是启动管理界面的独立入口，不是其它管理命令的命名空间。它沿用当前项目的数据目录、Git 与部署配置，支持 `--data-dir`、`--config` 和自动提交选项。打开命令输出的启动 URL 即可进入文章列表，`--json` 可取得 `{ url, token, launchUrl }`；Ctrl-C 停止服务。
 
-可搜索、筛选、创建和编辑文章，支持正文源码与隔离预览、未保存修改提醒、revision 冲突处理和移除引用。「概览」可校验本地数据，并审阅和同步磁盘上的正文变更。Git 仓库可使用「保存并提交」，也可先保存，再在「版本」检查待提交差异并独立提交；文章和博客均可查看提交历史。博客设置、正文移动、文章线上版本对比和发布目前可使用 CLI。
+可搜索、筛选、创建和编辑文章，支持正文源码与隔离预览、未保存修改提醒、revision 冲突处理和移除引用。「概览」可编辑博客标题和页脚、校验本地数据并同步正文。文章元数据可审阅并移动正文文件；文章列表可查看线上状态和版本差异。「版本」提供待提交差异、独立提交和 Git 历史；配置 Git 发布目标后，也可审阅并推送已提交的数据。Git 推送和线上生效分别显示。
 
 服务仅监听 loopback，同源提供静态管理页面和 `/api/v1` JSON API；API 需要 Bearer token 并检查 Host/Origin，不支持远程访问或多用户管理。详见 [管理界面](packages/admin-frontend/README.md) 和 [HTTP API](packages/admin-server/README.md)。
 
@@ -271,7 +271,7 @@ pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-管理界面的浏览器端到端测试使用 Playwright。完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`；浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。
+管理界面的浏览器端到端测试使用 Playwright。完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`；浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。GitHub Actions 在主分支推送和 PR 上运行构建、类型检查、Vitest 和浏览器测试，使用仓库内的 fixture。
 
 frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
 
@@ -294,10 +294,10 @@ pnpm test:real-data
 - 只支持 manifest v1，旧数据必须在接入前完成迁移；
 - PostStore 没有显式刷新、失效或取消接口；
 - 测试已覆盖协议、CLI 配置/runtime/build/export/preview、frontend 数据流、脚手架模板和 admin frontend 的浏览器 CRUD/冲突流程；
-- admin frontend 目前覆盖文章编辑闭环，远程管理与其余管理页面尚未实现；
-- 仓库尚无 CI、lint 和正式发布流程。
+- admin frontend 是本地单用户工作台，尚不支持远程管理；
+- 仓库尚无 lint 和正式软件包发布流程。
 
-近期工作重点是补齐博客设置、数据维护、部署比较与发布界面；远程访问与多用户信任模型暂不在当前范围内。
+后续按需要设计批量修改、历史恢复和部署平台适配；远程访问与多用户信任模型暂不在当前范围内。
 
 ## License
 
