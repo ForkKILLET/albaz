@@ -10,6 +10,7 @@ let root: string
 let server: ChildProcess
 let launchUrl: string
 let liveSite: http.Server | undefined
+const watchConfig = (root: string) => path.join(root, 'watch.config.json')
 const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
 const seedGit = () => {
   git('init', '-q', '-b', 'main')
@@ -25,7 +26,19 @@ test.beforeEach(async ({}, testInfo) => {
   await fs.cp(new URL('../../frontend/fixtures/blog-data/', import.meta.url), root, { recursive: true })
   const bin = new URL('../../cli/dist/index.js', import.meta.url)
   const dev = testInfo.title.includes('development middleware')
-  const args = [bin.pathname, 'admin', '--port', '0', '--data-dir', root, '--json', ...(dev ? ['--dev'] : [])]
+  const watch = testInfo.title.includes('development restart')
+  const args = ['--data-dir', root, '--json']
+  if (watch) {
+    const port = http.createServer()
+    await new Promise<void>(resolve => { port.listen(0, '127.0.0.1', resolve) })
+    const address = port.address()
+    await new Promise<void>(resolve => { port.close(() => resolve()) })
+    if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
+    const launcher = new URL('../../../scripts/admin-dev.mjs', import.meta.url)
+    await fs.writeFile(watchConfig(root), '{}\n')
+    args.unshift(launcher.pathname, '--port', String(address.port), '--config', watchConfig(root))
+  }
+  else args.unshift(bin.pathname, 'admin', '--port', '0', ...(dev ? ['--dev'] : []))
   const publish = testInfo.title.includes('reviewed publication')
   if (testInfo.title.includes('live deployment') || publish) {
     const manifest = await fs.readFile(path.join(root, '@albaz/index.json'))
@@ -741,6 +754,20 @@ test('serves the same app and API through development middleware', async ({ page
   await page.goto(launchUrl)
   await expect(page.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
   expect(await page.evaluate(() => [...document.scripts].some(script => script.src.includes('/@vite/client')))).toBe(true)
+})
+
+test('reconnects the same browser tab after a development restart', async ({ page, request }) => {
+  const connected = page.waitForEvent('console', message => message.text() === '[vite] connected.')
+  await page.goto(launchUrl)
+  await connected
+  await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+
+  const url = 'https://example.test/dev-data'
+  await fs.writeFile(watchConfig(root), JSON.stringify({ data: { endpoint: url } }))
+  await expect(page.getByText(url, { exact: true })).toBeVisible({ timeout: 15_000 })
+  expect(page.url()).toBe(new URL('/#/overview', launchUrl).href)
+  expect((await request.get(new URL('/api/v1/capabilities', launchUrl).href)).status()).toBe(401)
 })
 
 test.describe('Chinese interface', () => {

@@ -5,6 +5,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev:admin": "node scripts/admin-dev.mjs",
     "build": "pnpm --filter @albaz/schema build && pnpm --filter @albaz/frontend-shared build && pnpm --filter @albaz/admin-core build && pnpm --filter @albaz/admin-git build && pnpm --filter @albaz/admin-server build && pnpm --filter @albaz/admin-cli build && pnpm --filter @albaz/admin-frontend build && pnpm --filter @albaz/cli build && pnpm --filter @albaz/frontend build && pnpm --filter create-albaz build",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
@@ -13,6 +14,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^4.0.17"
   },

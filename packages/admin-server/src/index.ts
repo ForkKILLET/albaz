@@ -11,6 +11,8 @@ export type { AdminApiOptions } from './api'
 
 export interface StartAdminServerOptions extends AdminApiOptions {
   port?: number
+  /** Supplied by the workspace watcher to preserve a dev session across restarts. */
+  sessionToken?: string
   createFrontend?: (server: Server) => Promise<AdminFrontend>
 }
 
@@ -29,8 +31,9 @@ export interface AdminServer {
 export const startAdminServer = async (options: StartAdminServerOptions): Promise<AdminServer> => {
   const port = options.port ?? 1802
   if (! Number.isSafeInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid admin server port')
+  const token = options.sessionToken ?? randomBytes(32).toString('base64url')
+  if (! /^[A-Za-z0-9_-]{43}$/.test(token)) throw new RangeError('Invalid admin session token')
   const api = await openAdminApi(options)
-  const token = randomBytes(32).toString('base64url')
   const authorization = Buffer.from(`Bearer ${token}`)
   let url: URL
   let frontend: AdminFrontend | undefined

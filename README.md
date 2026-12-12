@@ -271,7 +271,7 @@ pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-管理界面的浏览器端到端测试使用 Playwright。完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`；浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。GitHub Actions 在主分支推送和 PR 上运行构建、类型检查、Vitest 和浏览器测试，使用仓库内的 fixture。
+开发管理界面可运行 `pnpm --filter @albaz/admin-frontend dev`，或用 `pnpm dev:admin --data-dir <path>` 指定数据目录。前端支持 HMR；后端自动重启后复用原标签页的登录会话，无须先构建。浏览器端到端测试使用 Playwright：完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`。浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。GitHub Actions 在主分支推送和 PR 上运行构建、类型检查、Vitest 和浏览器测试，使用仓库内的 fixture。
 
 frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
 

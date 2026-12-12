@@ -119,6 +119,23 @@ describe('flat admin commands', () => {
     }
   })
 
+  it('does not reuse a dev session token in normal admin mode', async () => {
+    const devToken = 'a'.repeat(43)
+    vi.stubEnv('ALBAZ_ADMIN_DEV_TOKEN', devToken)
+    try {
+      const service = await startProjectAdminServer({ port: 0, dataDir: tempDir })
+      try {
+        expect(service.token).not.toBe(devToken)
+        const response = await fetch(service.url + '/api/v1/capabilities', {
+          headers: { Authorization: `Bearer ${devToken}` },
+        })
+        expect(response.status).toBe(401)
+      }
+      finally { await service.close() }
+    }
+    finally { vi.unstubAllEnvs() }
+  })
+
   it('compares deployed data, supports field selection and downloads the diff', async () => {
     const local = JSON.parse(await fs.readFile(path.join(tempDir, '@albaz/index.json'), 'utf8'))
     const remote = { ...local, posts: [{ ...local.posts[0], content: { ...local.posts[0].content, revision: revisionOf('# Old\n') } }] }

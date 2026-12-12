@@ -12,7 +12,7 @@ console.log(service.url, service.token)
 // await service.close()
 ```
 
-The server binds only to IPv4 loopback (`127.0.0.1`). Each start creates a session token. All API requests require `Authorization: Bearer <token>`; the server checks Host and Origin and does not provide cross-origin access. Responses are not cached. Without a frontend the public root URL provides an informational text response; the CLI supplies static or Vite middleware through `createFrontend(server)` to serve the app on the same origin. This is a local, single-user service, not a remote hosting/authentication solution.
+The server binds only to IPv4 loopback (`127.0.0.1`). Each start creates a random session token by default; the workspace dev watcher supplies its own randomly generated `sessionToken` to keep the same session across automatic restarts. All API requests require `Authorization: Bearer <token>`; the server checks Host and Origin and does not provide cross-origin access. Responses are not cached. Without a frontend the public root URL provides an informational text response; the CLI supplies static or Vite middleware through `createFrontend(server)` to serve the app on the same origin. This is a local, single-user service, not a remote hosting/authentication solution.
 
 Options include `autoCommit` (default false), `commitMessage`, `resolveDeployment(signal?)` (resolve the configured online data endpoint), and `publication: { remote?, branch? }` (enable Git publication with the configured target).
 
