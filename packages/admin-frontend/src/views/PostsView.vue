@@ -37,8 +37,13 @@ const deploymentLabels = {
   published: 'deploymentPublished', changed: 'deploymentChanged', unpublished: 'deploymentUnpublished',
   'remote-only': 'deploymentRemoteOnly', unknown: 'deploymentUnknown',
 } as const satisfies Record<DeploymentState, string>
-const deploymentWidthLabels = ['checkingDeployment', ...Object.values(deploymentLabels)] as const
-const deployed = computed(() => new Map(deployment.value?.posts.map(entry => [entry.post.id, entry.deployment.state])))
+const directionLabels = { 'local-newer': 'deploymentLocalNewer', 'local-older': 'deploymentLocalOlder' } as const
+const deploymentWidthLabels = ['checkingDeployment', ...Object.values(deploymentLabels), ...Object.values(directionLabels)] as const
+const deployed = computed(() => new Map(deployment.value?.posts.map(entry => [entry.post.id, entry.deployment])))
+const deploymentLabel = (id: string) => {
+  const status = deployed.value.get(id)
+  return t(status?.direction ? directionLabels[status.direction] : deploymentLabels[status?.state ?? 'unknown'])
+}
 const countText = (key: 'postCount' | 'resultCount' | 'attentionCount', count: number) => t(key, { count: n(count) }, count)
 const attentionCount = computed(() => status.value?.posts.filter(post => post.state !== 'clean').length ?? 0)
 const statuses = computed(() => new Map(status.value?.posts.map(post => [post.id, post.state])))
@@ -128,8 +133,8 @@ onMounted(load)
           <td class="date-cell" :data-column-label="t('updated')"><time :datetime="post.updatedAt">{{ d(new Date(post.updatedAt), 'date') }}</time></td>
           <td :data-column-label="t('localContent')"><span class="content-state" :class="statuses.get(post.id) === 'clean' ? 'clean' : 'muted'">{{ stateText(statuses.get(post.id)) }}</span></td>
           <td v-if="capabilities?.deployment" :data-column-label="t('deploymentStatus')">
-            <RouterLink v-if="! checkingDeployment && deployed.get(post.id) === 'changed'" class="content-state" :to="postLocation(post.route.path, 'deployed-post')">{{ t('deploymentChanged') }}</RouterLink>
-            <span v-else class="content-state" :class="deployed.get(post.id) === 'published' ? 'clean' : 'muted'">{{ t(checkingDeployment ? 'checkingDeployment' : deploymentLabels[deployed.get(post.id) ?? 'unknown']) }}</span>
+            <RouterLink v-if="! checkingDeployment && deployed.get(post.id)?.state === 'changed'" class="content-state" :to="postLocation(post.route.path, 'deployed-post')">{{ deploymentLabel(post.id) }}</RouterLink>
+            <span v-else class="content-state" :class="deployed.get(post.id)?.state === 'published' ? 'clean' : 'muted'">{{ checkingDeployment ? t('checkingDeployment') : deploymentLabel(post.id) }}</span>
           </td>
         </tr>
       </tbody>

@@ -31,6 +31,7 @@ export type DeploymentState = 'published' | 'changed' | 'unpublished' | 'remote-
 
 export interface PostDeployment {
   state: DeploymentState
+  direction?: 'local-newer' | 'local-older'
   differences: string[]
   localRevision: string | null
   remoteRevision: string | null

@@ -67,6 +67,8 @@
   "deploymentStatus": "线上部署",
   "deploymentPublished": "与线上一致",
   "deploymentChanged": "与线上不同",
+  "deploymentLocalNewer": "本地版本更新",
+  "deploymentLocalOlder": "线上版本更新",
   "deploymentUnpublished": "尚未上线",
   "deploymentRemoteOnly": "仅在线上",
   "deploymentUnknown": "未知",

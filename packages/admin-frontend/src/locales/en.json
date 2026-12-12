@@ -67,6 +67,8 @@
   "deploymentStatus": "Deployment",
   "deploymentPublished": "Matches live site",
   "deploymentChanged": "Local version differs",
+  "deploymentLocalNewer": "Local version is newer",
+  "deploymentLocalOlder": "Live version is newer",
   "deploymentUnpublished": "Not on live site",
   "deploymentRemoteOnly": "Only on live site",
   "deploymentUnknown": "Unknown",

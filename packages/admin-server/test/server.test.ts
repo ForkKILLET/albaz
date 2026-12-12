@@ -245,4 +245,45 @@ describe('local admin HTTP API', () => {
     expect(git(remote, 'rev-parse', 'main')).toBe(revision)
     expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'published' } }, { deployment: { state: 'published' } }] })
   })
+
+  it('orders committed article versions when the deployed manifest is found in Git', async () => {
+    initGit()
+    const old = git(data, 'rev-parse', 'HEAD')
+    const oldManifest = await fs.readFile(path.join(data, '@albaz/index.json'), 'utf8')
+    const body = '# New article body\n'
+    const newManifest = JSON.stringify({ ...manifest, posts: [{ ...manifest.posts[0], content: { ...manifest.posts[0].content, revision: revisionOf(body) } }, manifest.posts[1]] })
+    await fs.writeFile(path.join(data, '@albaz/index.json'), newManifest)
+    await fs.writeFile(path.join(data, 'notes/hello.md'), body)
+    git(data, 'commit', '-qam', 'New article version')
+    const newer = git(data, 'rev-parse', 'HEAD')
+    let liveManifest = oldManifest
+    let liveBody = original
+    remoteServer = http.createServer((req, res) => res.end(req.url === '/@albaz/index.json' ? liveManifest : req.url === '/notes/hello.md' ? liveBody : other))
+    await new Promise<void>(resolve => remoteServer!.listen(0, '127.0.0.1', resolve))
+    const address = remoteServer.address()
+    if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
+    await start({ resolveDeployment: () => `http://127.0.0.1:${address.port}/` })
+    const deployment = async () => {
+      const response = await request('/deployment?verify=true')
+      expect(response.status).toBe(200)
+      return response.body.posts[0].deployment
+    }
+    expect(await deployment()).toMatchObject({ state: 'changed', direction: 'local-newer' })
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Uncommitted\n')
+    expect(await deployment()).not.toHaveProperty('direction')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), body)
+    liveManifest = JSON.stringify({ ...manifest, blog: { title: 'Unrecognized snapshot' } })
+    expect(await deployment()).not.toHaveProperty('direction')
+
+    git(data, 'update-ref', 'refs/remotes/origin/main', newer)
+    git(data, 'checkout', '-qb', 'behind', old)
+    git(data, 'remote', 'add', 'origin', path.join(root, 'unused-remote'))
+    git(data, 'branch', '--set-upstream-to=origin/main', 'behind')
+    liveManifest = newManifest
+    liveBody = body
+    expect(await deployment()).toMatchObject({ state: 'changed', direction: 'local-older' })
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Diverged\n')
+    git(data, 'commit', '-qam', 'Diverged')
+    expect(await deployment()).not.toHaveProperty('direction')
+  })
 })

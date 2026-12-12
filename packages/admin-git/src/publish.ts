@@ -82,6 +82,12 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
     return { source, target: `${remote}/${branch}`, revision: await this.remoteRevision(remote, branch, signal) }
   }
 
+  async trackingRef(sourceBranch: string | null, upstream: string | null): Promise<string | null> {
+    if (! this.options.remote && ! this.options.branch) return upstream
+    const { remote, branch } = await this.target(sourceBranch, false)
+    return `refs/remotes/${remote}/${branch}`
+  }
+
   async plan(): Promise<GitPublishPlan> {
     const source = await this.ready()
     const { remote, branch } = await this.target(source.branch)

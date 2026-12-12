@@ -6,7 +6,7 @@ import {
   openFileSystemRepository, preparePublication, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
-import { GitAdapter, GitAdapterError, GitPublishAdapter, withGitCommit } from '@albaz/admin-git'
+import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, withGitCommit } from '@albaz/admin-git'
 import type { GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost,
@@ -123,7 +123,14 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         if (! plan.branch || plan.files.some(file => file.blocked)) throw new HttpError(409, 'git_pending_blocked', 'Check out a branch and resolve blocked blog files before committing')
         return adapter.commit(plan.files.map(file => file.path), message ?? plan.message, status, async () => { await reviewed() })
       }
-      case 'GET /api/v1/deployment': return compareBlogs(admin.repository, await remoteReader(), { verify: url.searchParams.get('verify') === 'true' })
+      case 'GET /api/v1/deployment': {
+        const report = await compareBlogs(admin.repository, await remoteReader(), { verify: url.searchParams.get('verify') === 'true' })
+        if (report.posts.some(entry => entry.deployment.state === 'changed')) {
+          try { return await addDeploymentDirections(report, await openGit(), options.publication) }
+          catch { /* The HTTP comparison remains useful when Git history cannot establish direction. */ }
+        }
+        return report
+      }
       case 'POST /api/v1/publish/plan': {
         const { preview, warnings, check } = await publication()
         return { plan: preview, warnings, deployment: await check(AbortSignal.timeout(15_000)) }

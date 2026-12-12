@@ -300,6 +300,25 @@ export class GitAdapter implements VersionControlAdapter {
     return this.text(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`])
   }
 
+  async isAncestor(older: string, newer: string): Promise<boolean> {
+    try { await git(this.root, ['merge-base', '--is-ancestor', older, newer]); return true }
+    catch (cause) {
+      if (exitCodeIs(cause, 1)) return false
+      throw new GitAdapterError('git_failed', messageOf(cause), { cause })
+    }
+  }
+
+  async findManifestRevisions(head: string, revision: string): Promise<string[]> {
+    // Use local first-parent history only, and bound work for a normal deployment check.
+    const commits = await this.text(['log', '--first-parent', '--max-count=50', '--format=%H', head, '--', this.repoPath(MANIFEST_PATH)])
+    const matches: string[] = []
+    for (const commit of commits.split('\n').filter(Boolean)) {
+      const bytes = await this.readBlob(commit, MANIFEST_PATH)
+      if (bytes && revisionOf(bytes) === revision) matches.push(commit)
+    }
+    return matches
+  }
+
   async blobId(commit: string, file: string): Promise<string | null> {
     const entry = await this.text(['ls-tree', '-z', commit, '--', this.repoPath(file)])
     if (! entry) return null
