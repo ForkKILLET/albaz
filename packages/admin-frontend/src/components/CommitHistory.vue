@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from 'vue'
-import type { PostVersionCommit } from '@albaz/admin-core/models'
+import type { PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
@@ -13,6 +13,9 @@ const selected = ref<string>()
 const loading = ref(true)
 const comparing = ref(false)
 const error = shallowRef<UiMessage>()
+const remoteHead = shallowRef<RemoteVersionHead | null>(null)
+const checkingRemote = ref(false)
+const remoteError = ref(false)
 
 const changeLabels = {
   created: 'postCreated', removed: 'postRemoved', title: 'title', summary: 'summary', tags: 'tags',
@@ -25,6 +28,7 @@ const fields = (changes: string[]) => changes.map(field => {
 }).join(' · ')
 
 const load = async () => {
+  void loadRemote()
   loading.value = true
   error.value = undefined
   selected.value = undefined
@@ -32,6 +36,15 @@ const load = async () => {
   try { commits.value = (await (props.postId ? client.postLog(props.postId) : client.gitLog())).commits }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
+}
+
+const loadRemote = async () => {
+  remoteHead.value = null
+  remoteError.value = false
+  checkingRemote.value = true
+  try { remoteHead.value = await client.remoteHead() }
+  catch { remoteError.value = true }
+  finally { checkingRemote.value = false }
 }
 
 const compare = async (hash: string) => {
@@ -52,8 +65,16 @@ onMounted(load)
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
       <h2>{{ t('commitHistory') }}</h2>
-      <button type="button" :disabled="loading || comparing" @click="load">{{ t('refresh') }}</button>
+      <button type="button" :disabled="loading || comparing || checkingRemote" @click="load">{{ t('refresh') }}</button>
     </div>
+    <p v-if="checkingRemote" class="muted small" role="status">{{ t('checkingRemoteHead') }}</p>
+    <p v-else-if="remoteError" class="muted small" role="status">{{ t('remoteHeadUnavailable') }}</p>
+    <p v-else-if="remoteHead" class="actions text-row muted small">
+      <span>{{ t(remoteHead.source === 'publication' ? 'publicationHead' : 'upstreamHead') }}:</span>
+      <code>{{ remoteHead.target }}</code>
+      <code v-if="remoteHead.revision" :title="remoteHead.revision">{{ remoteHead.revision.slice(0, 8) }}</code>
+      <span v-else>{{ t('remoteBranchMissing') }}</span>
+    </p>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-if="loading" role="status">{{ t('loading') }}</p>
     <p v-else-if="! commits.length && ! error" class="muted">{{ t('noCommits') }}</p>
@@ -61,7 +82,11 @@ onMounted(load)
       <li v-for="commit in commits" :key="commit.hash">
         <div>
           <div class="commit-subject">{{ commit.subject }}</div>
-          <div class="actions muted small"><code :title="commit.hash">{{ commit.hash.slice(0, 8) }}</code><time :datetime="commit.date">{{ d(new Date(commit.date), 'datetime') }}</time></div>
+          <div class="actions text-row muted small">
+            <code :title="commit.hash">{{ commit.hash.slice(0, 8) }}</code>
+            <time :datetime="commit.date">{{ d(new Date(commit.date), 'datetime') }}</time>
+            <span v-if="commit.hash === remoteHead?.revision" class="remote-badge">{{ t(remoteHead.source === 'publication' ? 'publicationHead' : 'upstreamHead') }}</span>
+          </div>
           <p v-if="commit.changes?.length" class="muted small">{{ fields(commit.changes) }}</p>
         </div>
         <button v-if="postId" type="button" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)">{{ t('compareWithSaved') }}</button>
@@ -99,6 +124,8 @@ onMounted(load)
 .commit-list button[aria-pressed="true"] { border-color: var(--color-primary); }
 .commit-subject { overflow-wrap: anywhere; font-weight: 500; }
 .small { font-size: .85rem; }
+.remote-badge { border-radius: 999px; padding: .1rem .5rem; background: var(--accent-soft); color: var(--link); }
+.actions code { overflow-wrap: anywhere; }
 .history-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .history-compare > div { border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; }
 .history-compare summary { cursor: pointer; }

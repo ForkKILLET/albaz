@@ -1,4 +1,4 @@
-import type { BlogSnapshot, ContentStatusReport, DeploymentReport, MutationResult, PendingVersionCommit, PostSnapshot, PostVersionCommit, PostVersionComparison, RemovePostResult, VersionCommit, VersionCommitResult } from '@albaz/admin-core/models'
+import type { BlogSnapshot, ContentStatusReport, DeploymentReport, MutationResult, PendingVersionCommit, PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult, VersionCommit, VersionCommitResult } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminRemovePost, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
@@ -37,6 +37,7 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     status: () => json<ContentStatusReport>('/status'),
     deployment: () => json<DeploymentReport>('/deployment'),
     gitLog: () => json<{ commits: VersionCommit[] }>('/git/log'),
+    remoteHead: () => json<RemoteVersionHead | null>('/git/remote-head'),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
     commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
     postLog: (id: string) => json<{ commits: PostVersionCommit[] }>(postPath(id) + '/log'),

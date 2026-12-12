@@ -36,6 +36,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | POST | `/posts/:id/move` | `AdminMoveContent` → content move result |
 | GET | `/git/status` | Local Git status |
 | GET | `/git/log?limit=30` | `{ commits }` |
+| GET | `/git/remote-head` | `RemoteVersionHead` from the configured Git publication target or current branch's upstream; `null` when no upstream is configured. Queries the remote without fetching or pushing. |
 | GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, and review revision |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |

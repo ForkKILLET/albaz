@@ -97,6 +97,16 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return (await mutation({ commit, message }, 'albaz: synchronize content', true)).syncContent(command)
       }
       case 'GET /api/v1/git/status': return (await openGit()).status()
+      case 'GET /api/v1/git/remote-head': {
+        const adapter = new GitPublishAdapter(await openGit(), options.publication)
+        try { return await adapter.remoteHead(options.publication ? 'publication' : 'upstream', AbortSignal.timeout(10_000)) }
+        catch (cause) {
+          if (cause instanceof GitAdapterError && cause.code === 'git_publish_failed') {
+            throw new HttpError(502, 'git_remote_unavailable', 'Cannot query the Git remote branch')
+          }
+          throw cause
+        }
+      }
       case 'GET /api/v1/git/log': return { commits: await (await openGit()).log(readLimit(url)) }
       case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit())).plan
       case 'POST /api/v1/git/commit': {

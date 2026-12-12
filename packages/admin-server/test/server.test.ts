@@ -158,6 +158,7 @@ describe('local admin HTTP API', () => {
   it('reuses Git auto-commit, history and comparison', async () => {
     initGit()
     await start({ autoCommit: true })
+    expect(await request('/git/remote-head')).toMatchObject({ status: 200, body: null })
     expect((await request('/capabilities')).body).toMatchObject({ git: true, autoCommit: true })
     const post = (await request(postPath)).body
     const update = await request(postPath, 'PATCH', { expected: { manifestRevision: post.manifestRevision }, patch: { title: 'Git title' }, message: 'Update title' })
@@ -215,6 +216,7 @@ describe('local admin HTTP API', () => {
     git(data, 'remote', 'add', 'origin', remote)
     git(data, 'push', '-qu', 'origin', 'main')
     const initial = git(remote, 'rev-parse', 'main')
+    expect(await request('/git/remote-head')).toMatchObject({ status: 200, body: { source: 'upstream', target: 'origin/main', revision: initial } })
     remoteServer = http.createServer((req, res) => {
       if (req.url === '/@albaz/index.json') res.end(JSON.stringify(manifest))
       else res.end(req.url === '/notes/hello.md' ? original : other)
@@ -223,6 +225,7 @@ describe('local admin HTTP API', () => {
     const address = remoteServer.address()
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
     await start({ autoCommit: true, publication: {}, resolveDeployment: () => `http://127.0.0.1:${address.port}/` })
+    expect(await request('/git/remote-head')).toMatchObject({ status: 200, body: { source: 'publication', target: 'origin/main', revision: initial } })
     const before = await snapshot()
     await request('/blog', 'PATCH', { expectedManifestRevision: before.revision, title: 'Published title' })
     const preview = await request('/publish/plan', 'POST')

@@ -1,4 +1,4 @@
-import type { PublishAdapter, PublishPlan, PublishResult, VersionCommit } from '@albaz/admin-core'
+import type { PublishAdapter, PublishPlan, PublishResult, RemoteVersionHead, VersionCommit } from '@albaz/admin-core'
 import { GitAdapter, git, messageOf, exitCodeIs } from './git'
 import { GitAdapterError } from './errors'
 
@@ -25,8 +25,8 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
     this.options = options
   }
 
-  private async run(args: readonly string[]): Promise<string> {
-    try { return (await git(this.repository.root, args)).toString('utf8').trimEnd() }
+  private async run(args: readonly string[], signal?: AbortSignal): Promise<string> {
+    try { return (await git(this.repository.root, args, signal)).toString('utf8').trimEnd() }
     catch (cause) { throw new GitAdapterError('git_publish_failed', messageOf(cause), { cause }) }
   }
 
@@ -38,7 +38,7 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
     return { branch: status.branch, head: status.head }
   }
 
-  private async target(sourceBranch: string) {
+  private async target(sourceBranch: string | null, forPublication = true) {
     const readConfig = async (key: string) => {
       try { return (await git(this.repository.root, ['config', '--get', key])).toString('utf8').trimEnd() }
       catch (cause) {
@@ -46,27 +46,40 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
         throw new GitAdapterError('git_publish_failed', messageOf(cause), { cause })
       }
     }
-    const upstreamRemote = await readConfig(`branch.${sourceBranch}.remote`)
+    const upstreamRemote = sourceBranch === null ? undefined : await readConfig(`branch.${sourceBranch}.remote`)
     const remote = this.options.remote ?? upstreamRemote
-    const upstream = await readConfig(`branch.${sourceBranch}.merge`)
+    const upstream = sourceBranch === null ? undefined : await readConfig(`branch.${sourceBranch}.merge`)
     const branch = this.options.branch ?? (remote === upstreamRemote && upstream?.startsWith('refs/heads/') ? upstream.slice('refs/heads/'.length) : undefined)
     if (! remote || remote === '.') throw new GitAdapterError('git_publish_target_required', 'Configure a remote and branch or set the current branch upstream')
     if (remote.startsWith('-') || ! (await this.run(['remote'])).split('\n').includes(remote)) throw new GitAdapterError('git_publish_target_invalid', `Unknown Git remote: ${remote}`)
     if (! branch) throw new GitAdapterError('git_publish_target_required', 'Configure a branch for this remote')
     await this.run(['check-ref-format', `refs/heads/${branch}`])
-    // A distinct push URL would make a fetch-based plan compare the wrong repository.
-    const fetchUrl = await this.run(['remote', 'get-url', '--all', '--', remote])
-    const pushUrl = await this.run(['remote', 'get-url', '--push', '--all', '--', remote])
-    if (fetchUrl !== pushUrl || pushUrl.includes('\n')) throw new GitAdapterError('git_publish_target_invalid', 'Publishing requires one remote with matching fetch and push URLs')
+    if (forPublication) {
+      // A distinct push URL would make a fetch-based plan compare the wrong repository.
+      const fetchUrl = await this.run(['remote', 'get-url', '--all', '--', remote])
+      const pushUrl = await this.run(['remote', 'get-url', '--push', '--all', '--', remote])
+      if (fetchUrl !== pushUrl || pushUrl.includes('\n')) throw new GitAdapterError('git_publish_target_invalid', 'Publishing requires one remote with matching fetch and push URLs')
+    }
     return { remote, branch }
   }
 
-  private async remoteRevision(remote: string, branch: string): Promise<string | null> {
+  private async remoteRevision(remote: string, branch: string, signal?: AbortSignal): Promise<string | null> {
     const ref = `refs/heads/${branch}`
-    const advertised = await this.run(['ls-remote', '--refs', '--', remote, ref])
+    const advertised = await this.run(['ls-remote', '--refs', '--', remote, ref], signal)
     const entry = advertised.split('\n').find(line => line.endsWith(`\t${ref}`))
     if (! entry) return null
     return entry.split('\t')[0]
+  }
+
+  async remoteHead(source: RemoteVersionHead['source'], signal: AbortSignal): Promise<RemoteVersionHead | null> {
+    const { branch: sourceBranch } = await this.repository.status()
+    const target = await this.target(sourceBranch, source === 'publication').catch(cause => {
+      if (source === 'upstream' && cause instanceof GitAdapterError && cause.code === 'git_publish_target_required') return undefined
+      throw cause
+    })
+    if (! target) return null
+    const { remote, branch } = target
+    return { source, target: `${remote}/${branch}`, revision: await this.remoteRevision(remote, branch, signal) }
   }
 
   async plan(): Promise<GitPublishPlan> {

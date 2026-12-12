@@ -37,6 +37,12 @@ export interface VersionCommit {
   subject: string
 }
 
+export interface RemoteVersionHead {
+  target: string
+  revision: string | null
+  source: 'publication' | 'upstream'
+}
+
 export interface PostVersionCommit extends VersionCommit {
   changes: string[]
   contentPath?: string

@@ -65,6 +65,21 @@ describe('Git publication', () => {
     expect(head()).toBe(plan.revision)
   })
 
+  it('reads the live branch head with a dirty worktree without fetching', async () => {
+    const publisher = await adapter()
+    const previous = head()
+    const next = await commit(local, 'release candidate')
+    git(local, 'push', '-q', 'origin', 'HEAD:refs/heads/release')
+    // Advance the remote main directly, leaving the local tracking ref unchanged.
+    git(remote, 'update-ref', 'refs/heads/main', next)
+    await fs.writeFile(path.join(local, 'post.md'), 'dirty')
+    await expect(publisher.remoteHead('upstream', AbortSignal.timeout(5000))).resolves.toEqual({ target: 'origin/main', revision: next, source: 'upstream' })
+    expect(git(local, 'rev-parse', 'refs/remotes/origin/main')).toBe(previous)
+    const configured = new GitPublishAdapter(publisher.repository, { remote: 'origin', branch: 'other' })
+    await expect(configured.remoteHead('publication', AbortSignal.timeout(5000))).resolves.toEqual({ target: 'origin/other', revision: null, source: 'publication' })
+    await expect(fs.stat(path.join(local, '.git/FETCH_HEAD'))).rejects.toHaveProperty('code', 'ENOENT')
+  })
+
   it('refreshes the remote branch and refuses newer or divergent histories', async () => {
     const publisher = await adapter()
     const plan = await publisher.plan()
