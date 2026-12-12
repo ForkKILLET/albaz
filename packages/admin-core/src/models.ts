@@ -27,6 +27,31 @@ export interface PostVersionComparison {
   remoteRevisionMismatch: boolean
 }
 
+export type DeploymentState = 'published' | 'changed' | 'unpublished' | 'remote-only' | 'unknown'
+
+export interface PostDeployment {
+  state: DeploymentState
+  differences: string[]
+  localRevision: string | null
+  remoteRevision: string | null
+  remoteRevisionSource: 'manifest' | 'content' | null
+  message?: string
+}
+
+export interface DeploymentEntry {
+  post: ManifestPostV1
+  deployment: PostDeployment
+}
+
+export interface DeploymentReport {
+  manifestRevision: Revision
+  remoteManifestRevision: Revision | null
+  checkedAt: string
+  error?: string
+  manifestMatches: boolean
+  posts: DeploymentEntry[]
+}
+
 export type FileChangeKind = 'created' | 'modified' | 'deleted'
 
 export interface FileChange {

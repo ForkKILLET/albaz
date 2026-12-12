@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs/promises'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
 let root: string
 let server: ChildProcess
 let launchUrl: string
+let liveSite: http.Server | undefined
 const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
 const seedGit = () => {
   git('init', '-q', '-b', 'main')
@@ -22,7 +24,19 @@ test.beforeEach(async ({}, testInfo) => {
   await fs.cp(new URL('../../frontend/fixtures/blog-data/', import.meta.url), root, { recursive: true })
   const bin = new URL('../../cli/dist/index.js', import.meta.url)
   const dev = testInfo.title.includes('development middleware')
-  server = spawn(process.execPath, [bin.pathname, 'admin', '--port', '0', '--data-dir', root, '--json', ...(dev ? ['--dev'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] })
+  const args = [bin.pathname, 'admin', '--port', '0', '--data-dir', root, '--json', ...(dev ? ['--dev'] : [])]
+  if (testInfo.title.includes('live deployment')) {
+    const manifest = await fs.readFile(path.join(root, '@albaz/index.json'))
+    const body = await fs.readFile(path.join(root, 'posts/welcome.md'))
+    liveSite = http.createServer((request, response) => response.end(request.url === '/@albaz/index.json' ? manifest : body))
+    await new Promise<void>(resolve => { liveSite!.listen(0, '127.0.0.1', resolve) })
+    const address = liveSite.address()
+    if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
+    const config = path.join(root, 'deployment.yaml')
+    await fs.writeFile(config, `data:\n  endpoint: http://127.0.0.1:${address.port}/\n`)
+    args.push('--config', config)
+  }
+  server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
   launchUrl = await new Promise<string>((resolve, reject) => {
     let output = ''
     let errorOutput = ''
@@ -50,7 +64,31 @@ test.afterEach(async () => {
       server.kill('SIGTERM')
     })
   }
+  if (liveSite) {
+    if (liveSite.listening) await new Promise<void>(resolve => { liveSite!.close(() => resolve()) })
+    liveSite = undefined
+  }
   await fs.rm(root, { recursive: true, force: true })
+})
+
+test('shows live deployment separately from local synchronization', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto(launchUrl)
+  const row = page.getByRole('row').filter({ hasText: 'Welcome to Albaz' })
+  await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
+  await expect(row.getByText('Matches live site')).toBeVisible()
+  await row.getByRole('link').click()
+  await page.getByLabel('Article content').fill('# Local edit')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await page.getByRole('link', { name: '← Posts' }).click()
+  await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
+  await expect(row.getByText('Local version differs')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await new Promise<void>(resolve => { liveSite!.close(() => resolve()) })
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(row.getByText('Unknown', { exact: true })).toBeVisible()
+  await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
 })
 
 for (const width of [1360, 375]) {
@@ -61,7 +99,7 @@ for (const width of [1360, 375]) {
     const nav = page.getByRole('navigation', { name: 'Admin navigation' })
     const header = page.getByRole('banner')
     const scrollRange = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
-    await expect(page.getByText('All content synchronized', { exact: false })).toBeVisible()
+    await expect(page.getByText('All content matches the local manifest', { exact: false })).toBeVisible()
     expect(await scrollRange()).toBe(0)
     await nav.getByRole('link', { name: 'Versions' }).click()
     await expect(page.getByText('No pending blog changes.')).toBeVisible()
@@ -432,7 +470,7 @@ test.describe('Chinese interface', () => {
     await page.getByLabel('会话令牌').fill(token)
     await page.getByRole('button', { name: '连接', exact: true }).click()
     await expect(page.getByRole('heading', { name: '文章', exact: true })).toBeVisible()
-    await expect(page.getByText('1 篇文章 · 所有正文均已同步')).toBeVisible()
+    await expect(page.getByText('1 篇文章 · 所有正文均与本地清单一致')).toBeVisible()
     await expect(page.locator('time')).toHaveText('2026/7/23')
     await page.getByRole('link', { name: '+ 新建文章' }).click()
     const title = page.getByLabel('标题', { exact: true })

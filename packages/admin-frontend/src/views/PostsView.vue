@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import type { ContentStatusReport, PostContentState } from '@albaz/admin-core/models'
+import type { ContentStatusReport, DeploymentReport, DeploymentState, PostContentState } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
+import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const { snapshot, client, refresh } = useAdmin()
-const { t, d, n, locale, describeError } = useAdminI18n()
+const { snapshot, client, capabilities, refresh } = useAdmin()
+const { t, d, n, locale, describeError, message } = useAdminI18n()
 const query = ref('')
 const tag = ref('')
 const order = ref('updated')
@@ -14,6 +15,9 @@ const statusFilter = ref('')
 const status = ref<ContentStatusReport>()
 const error = ref<UiMessage>()
 const loading = ref(false)
+const deployment = ref<DeploymentReport>()
+const deploymentError = ref<UiMessage>()
+const checkingDeployment = ref(false)
 const allPosts = computed(() => snapshot.value?.manifest.posts ?? [])
 const tagOptions = computed(() => [
   { value: '', label: t('allTags') },
@@ -26,6 +30,11 @@ const stateLabels = {
   missing: 'stateMissing', unreadable: 'stateUnreadable', 'outside-data-root': 'stateOutside',
 } as const satisfies Record<PostContentState, string>
 const stateText = (state?: PostContentState) => state ? t(stateLabels[state]) : '—'
+const deploymentLabels = {
+  published: 'deploymentPublished', changed: 'deploymentChanged', unpublished: 'deploymentUnpublished',
+  'remote-only': 'deploymentRemoteOnly', unknown: 'deploymentUnknown',
+} as const satisfies Record<DeploymentState, string>
+const deployed = computed(() => new Map(deployment.value?.posts.map(entry => [entry.post.id, entry.deployment.state])))
 const countText = (key: 'postCount' | 'resultCount' | 'attentionCount', count: number) => t(key, { count: n(count) }, count)
 const attentionCount = computed(() => status.value?.posts.filter(post => post.state !== 'clean').length ?? 0)
 const statuses = computed(() => new Map(status.value?.posts.map(post => [post.id, post.state])))
@@ -43,10 +52,24 @@ const load = async () => {
   error.value = undefined
   try {
     await refresh()
+    if (capabilities.value?.deployment) void loadDeployment()
     status.value = await client.status()
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
+}
+
+const loadDeployment = async () => {
+  checkingDeployment.value = true
+  deployment.value = undefined
+  deploymentError.value = undefined
+  try {
+    const report = await client.deployment()
+    deployment.value = report
+    if (report.error) deploymentError.value = message('deploymentUnavailable', {}, report.error)
+  }
+  catch (cause) { deploymentError.value = message('deploymentUnavailable', {}, errorMessage(cause)) }
+  finally { checkingDeployment.value = false }
 }
 onMounted(load)
 </script>
@@ -58,21 +81,22 @@ onMounted(load)
       <p class="muted">{{ countText('postCount', allPosts.length) }}<template v-if="status"> · {{ status.clean ? t('synchronized') : countText('attentionCount', attentionCount) }}</template></p>
     </div>
     <div class="actions">
-      <button :disabled="loading" @click="load">{{ t('refresh') }}</button>
+      <button :disabled="loading || checkingDeployment" @click="load">{{ t('refresh') }}</button>
       <RouterLink class="button primary" to="/new">+ {{ t('newPost') }}</RouterLink>
     </div>
   </div>
   <p v-if="error" class="error" role="alert">{{ error() }}</p>
+  <p v-if="deploymentError" class="error" role="status">{{ deploymentError() }}</p>
   <div class="filters">
     <label class="search-field">{{ t('search') }} <input v-model="query" type="search" :placeholder="t('searchPlaceholder')" /></label>
     <AppSelect v-model="tag" :label="t('tag')" :options="tagOptions" />
-    <AppSelect v-model="statusFilter" :label="t('content')" :options="statusOptions" :disabled="! status" />
+    <AppSelect v-model="statusFilter" :label="t('localContent')" :options="statusOptions" :disabled="! status" />
     <AppSelect v-model="order" :label="t('sortBy')" :options="orderOptions" />
   </div>
   <p class="muted results-count" role="status">{{ loading ? t('refreshing') : countText('resultCount', posts.length) }}</p>
   <div class="table-wrap" v-if="posts.length">
     <table class="post-table">
-      <thead><tr><th>{{ t('titleRoute') }}</th><th>{{ t('tags') }}</th><th>{{ t('updated') }}</th><th>{{ t('content') }}</th></tr></thead>
+      <thead><tr><th>{{ t('titleRoute') }}</th><th>{{ t('tags') }}</th><th>{{ t('updated') }}</th><th>{{ t('localContent') }}</th><th v-if="capabilities?.deployment">{{ t('deploymentStatus') }}</th></tr></thead>
       <tbody>
         <tr v-for="post in posts" :key="post.id">
           <td class="article-cell">
@@ -82,7 +106,8 @@ onMounted(load)
           </td>
           <td><div class="tags"><span v-for="(value, index) in post.tags" :key="index" class="tag">{{ value }}</span><span v-if="! post.tags.length" class="muted">—</span></div></td>
           <td class="date-cell" :data-column-label="t('updated')"><time :datetime="post.updatedAt">{{ d(new Date(post.updatedAt), 'date') }}</time></td>
-          <td :data-column-label="t('content')"><span class="content-state" :class="statuses.get(post.id) === 'clean' ? 'clean' : 'muted'">{{ stateText(statuses.get(post.id)) }}</span></td>
+          <td :data-column-label="t('localContent')"><span class="content-state" :class="statuses.get(post.id) === 'clean' ? 'clean' : 'muted'">{{ stateText(statuses.get(post.id)) }}</span></td>
+          <td v-if="capabilities?.deployment" :data-column-label="t('deploymentStatus')"><span class="content-state" :class="deployed.get(post.id) === 'published' ? 'clean' : 'muted'">{{ t(checkingDeployment ? 'checkingDeployment' : deploymentLabels[deployed.get(post.id) ?? 'unknown']) }}</span></td>
         </tr>
       </tbody>
     </table>

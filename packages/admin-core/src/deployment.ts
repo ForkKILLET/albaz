@@ -1,23 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ManifestPostV1 } from '@albaz/schema'
 import type { BlogReader } from './repository'
-import type { BlogSnapshot, PostVersionComparison } from './models'
-
-export type DeploymentState = 'published' | 'changed' | 'unpublished' | 'remote-only' | 'unknown'
-
-export interface PostDeployment {
-  state: DeploymentState
-  differences: string[]
-  localRevision: string | null
-  remoteRevision: string | null
-  remoteRevisionSource: 'manifest' | 'content' | null
-  message?: string
-}
-
-export interface DeploymentEntry {
-  post: ManifestPostV1
-  deployment: PostDeployment
-}
+import type { BlogSnapshot, DeploymentEntry, DeploymentReport, PostDeployment, PostVersionComparison } from './models'
 
 export const metadataDifferences = (local: ManifestPostV1, remote: ManifestPostV1): string[] => {
   const { content: lc, ...lm } = local
@@ -30,7 +14,7 @@ export const metadataDifferences = (local: ManifestPostV1, remote: ManifestPostV
   ]
 }
 
-export const compareBlogs = async (local: BlogReader, remote: BlogReader, options: { verify?: boolean, ids?: readonly string[] } = {}) => {
+export const compareBlogs = async (local: BlogReader, remote: BlogReader, options: { verify?: boolean, ids?: readonly string[] } = {}): Promise<DeploymentReport> => {
   const snapshot = await local.readManifest()
   let deployed: BlogSnapshot | undefined
   let error: string | undefined
