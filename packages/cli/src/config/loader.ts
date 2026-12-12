@@ -18,6 +18,7 @@ export interface ProjectConfigLoadOptions {
 
 export interface ProjectConfigLoader {
   load(options?: ProjectConfigLoadOptions): Promise<ProjectConfigType>
+  readonly source: string | undefined
 }
 
 export interface CreateProjectConfigLoaderOptions {
@@ -34,6 +35,7 @@ export const createProjectConfigLoader = ({
     ? path.resolve(projectRoot, configFile)
     : null
   let configCache: ProjectConfigType | null = null
+  let source: string | undefined
 
   const yamlParser = async (filePath: string) =>
     parseYaml(await fs.readFile(filePath, 'utf8'))
@@ -112,8 +114,9 @@ export const createProjectConfigLoader = ({
     }
 
     configCache = config
+    source = sources[0]
     return config
   }
 
-  return { load }
+  return { load, get source() { return source } }
 }

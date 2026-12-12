@@ -39,12 +39,12 @@ const prepare = async () => {
 const publish = async () => {
   confirming.value = false
   if (busy.value || ! preview.value || ! preview.value.plan.commits.length) return
-  const { target, revision, remoteRevision, sourceBranch } = preview.value.plan
+  const { target, revision, remoteRevision, sourceBranch, settingsRevision } = preview.value.plan
   publishing.value = true
   error.value = undefined
   try {
     result.value = await client.publish({
-      expected: { target, revision, remoteRevision, sourceBranch },
+      expected: { target, revision, remoteRevision, sourceBranch, settingsRevision },
       wait: wait.value && !! capabilities.value?.deployment,
     })
     preview.value = undefined

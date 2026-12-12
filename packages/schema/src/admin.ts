@@ -59,12 +59,31 @@ export const AdminCommit = z.strictObject({
 })
 export type AdminCommit = z.infer<typeof AdminCommit>
 
+const deploymentSite = z.url({ protocol: /^https?$/ }).optional()
+export const DeploymentSettings = z.union([
+  z.strictObject({ site: deploymentSite }),
+  z.strictObject({ using: z.literal('git'), site: deploymentSite, remote: z.string().trim().min(1).optional(), branch: z.string().trim().min(1).optional() }),
+])
+export type DeploymentSettings = z.infer<typeof DeploymentSettings>
+
+export const AdminUpdateDeployment = z.strictObject({ expectedRevision: ContentRevision.nullable(), deployment: DeploymentSettings.nullable() })
+export type AdminUpdateDeployment = z.infer<typeof AdminUpdateDeployment>
+
+export interface AdminDeploymentSettings {
+  deployment: DeploymentSettings | null
+  revision: string | null
+  file: string
+  writable: boolean
+  target?: string
+}
+
 export const AdminPublish = z.strictObject({
   expected: z.strictObject({
     target: z.string(),
     revision: z.string(),
     remoteRevision: z.string().nullable(),
     sourceBranch: z.string(),
+    settingsRevision: z.string().optional(),
   }),
   wait: z.boolean().optional(),
   timeout: z.number().int().min(1).max(300).default(60),
@@ -77,6 +96,7 @@ export interface AdminCapabilities {
   git: boolean
   deployment: boolean
   deploymentUrl?: string
+  deploymentSettings?: boolean
   publish: boolean
 }
 

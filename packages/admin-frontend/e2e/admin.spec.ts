@@ -53,6 +53,11 @@ test.beforeEach(async ({}, testInfo) => {
     await fs.writeFile(config, `data:\n  endpoint: http://127.0.0.1:${address.port}/\n${publish ? 'deployment:\n  using: git\n' : ''}`)
     args.push('--config', config)
   }
+  else if (! watch) {
+    const config = path.join(root, 'project.yaml')
+    await fs.writeFile(config, '# Blog config\n{}\n')
+    args.push('--config', config)
+  }
   server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
   launchUrl = await new Promise<string>((resolve, reject) => {
     let output = ''
@@ -242,6 +247,16 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   await push.click()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(remoteHead()).toBe(initial)
+  const configPath = path.join(root, 'deployment.yaml')
+  const reviewedConfig = await fs.readFile(configPath)
+  await fs.appendFile(configPath, '\n# Edited after review\n')
+  await push.click()
+  await dialog.getByRole('button', { name: 'Push commits' }).click()
+  await expect(page.getByRole('alert')).toContainText('The publication plan changed')
+  expect(remoteHead()).toBe(initial)
+  await fs.writeFile(configPath, reviewedConfig)
+  await review.click()
+  await expect(page.getByText('Prepared title', { exact: false })).toBeVisible()
   await commit('Changed title')
   await push.click()
   await dialog.getByRole('button', { name: 'Push commits' }).click()
@@ -266,8 +281,12 @@ test('explains how to enable publication instead of hiding it in a Git workspace
   seedGit()
   await page.goto(launchUrl)
   await page.getByRole('link', { name: 'Publish', exact: true }).click()
-  await expect(page.getByText('deployment.using: git', { exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Enable Git publishing' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Review publication' })).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Enable Git publishing' }).check()
+  await page.getByRole('button', { name: 'Save configuration' }).click()
+  await expect(page.getByRole('button', { name: 'Review publication' })).toBeVisible()
+  expect(await fs.readFile(path.join(root, 'project.yaml'), 'utf8')).toContain('using: git')
 })
 
 test('edits blog settings locally and preserves a conflicting draft', async ({ page }) => {

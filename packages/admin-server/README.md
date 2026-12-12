@@ -41,6 +41,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |
+| GET, PATCH | `/deployment/settings` | Read or update `deployment` in the selected project config when the CLI provides an editor. PATCH requires the last read revision. |
 | GET | `/publish/deployment?revision=<commit>` | Recheck live data against the exact Git commit, without pushing |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |
@@ -72,7 +73,7 @@ For a separate commit after saving, read `/git/commit/plan`, then confirm with `
 
 ### Publication
 
-First request a plan. Only when the user confirms it, send the plan's `target`, `revision`, `remoteRevision`, and `sourceBranch` in the `expected` object of the publication request. If the prepared plan no longer matches, the server refuses to push. Optional `wait: true` waits for online deployment (timeout in seconds, default 60, maximum 300). Push success and deployment confirmation are separate; an online timeout does not undo publication.
+First request a plan. Only when the user confirms it, send the plan's `target`, `revision`, `remoteRevision`, `sourceBranch`, and `settingsRevision` (when returned) in the `expected` object of the publication request. If the prepared plan no longer matches, the server refuses to push. Optional `wait: true` waits for online deployment (timeout in seconds, default 60, maximum 300). Push success and deployment confirmation are separate; an online timeout does not undo publication.
 
 ### Errors
 

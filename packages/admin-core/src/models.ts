@@ -65,6 +65,7 @@ export interface PublicationPreview {
     revision: string
     remoteRevision: string | null
     sourceBranch: string
+    settingsRevision?: string
     commits: readonly VersionCommit[]
   }
   warnings: ValidationIssue[]

@@ -136,6 +136,34 @@ describe('flat admin commands', () => {
     finally { vi.unstubAllEnvs() }
   })
 
+  it('edits only deployment in the selected YAML, rejects stale saves, and applies changes live', async () => {
+    const config = path.join(tempDir, 'selected.yaml')
+    const original = `# Project settings\ndata:\n  localDir: ${JSON.stringify(tempDir)} # blog files\ngit:\n  autoCommit: true\ndeployment:\n  site: https://old.example/ # public site\n`
+    await fs.writeFile(config, original)
+    const service = await startProjectAdminServer({ port: 0, configFile: config })
+    const headers = { Authorization: `Bearer ${service.token}`, 'Content-Type': 'application/json' }
+    const settingsUrl = service.url + '/api/v1/deployment/settings'
+    const read = () => fetch(settingsUrl, { headers }).then(response => response.json())
+    const save = (expectedRevision: string) => fetch(settingsUrl, { method: 'PATCH', headers,
+      body: JSON.stringify({ expectedRevision, deployment: { using: 'git', site: 'https://new.example/' } }) })
+    try {
+      expect((await fetch(settingsUrl)).status).toBe(401)
+      expect(await read()).toMatchObject({ writable: true, deployment: { site: 'https://old.example/' } })
+      const { revision } = await read()
+      await fs.appendFile(config, '\n# External change\n')
+      expect((await save(revision)).status).toBe(409)
+      expect(await fs.readFile(config, 'utf8')).toBe(original + '\n# External change\n')
+      expect((await save((await read()).revision)).status).toBe(200)
+      expect(await fs.readFile(config, 'utf8')).toContain('site: https://new.example/ # public site')
+      expect(await fs.readFile(config, 'utf8')).toContain('# blog files')
+      expect(await fs.readFile(config, 'utf8')).toContain('# External change')
+      expect(await fetch(service.url + '/api/v1/capabilities', { headers }).then(res => res.json())).toMatchObject({
+        autoCommit: true, deployment: true, deploymentUrl: 'https://new.example/',
+      })
+    }
+    finally { await service.close() }
+  })
+
   it('compares deployed data, supports field selection and downloads the diff', async () => {
     const local = JSON.parse(await fs.readFile(path.join(tempDir, '@albaz/index.json'), 'utf8'))
     const remote = { ...local, posts: [{ ...local.posts[0], content: { ...local.posts[0].content, revision: revisionOf('# Old\n') } }] }

@@ -51,6 +51,7 @@
     "picocolors": "^1.1.1",
     "serve-static": "^2.2.0",
     "unconfig": "^7.4.0",
+    "yaml": "^2.8.1",
     "zod": "^4.1.12"
   },
   "peerDependencies": {

@@ -3,7 +3,7 @@ import type {
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminMoveContent, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminDeploymentSettings, AdminMoveContent, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateDeployment, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -61,6 +61,13 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),
     updateBlog: (body: AdminUpdateBlog) => json<MutationResult>('/blog', 'PATCH', body),
     deployment: (refresh?: boolean) => cachedGet<DeploymentReport>('/deployment', refresh),
+    deploymentSettings: () => json<AdminDeploymentSettings>('/deployment/settings'),
+    updateDeploymentSettings: async (body: AdminUpdateDeployment) => {
+      const result = await json<AdminDeploymentSettings>('/deployment/settings', 'PATCH', body)
+      reads.delete('/git/remote-head')
+      invalidateDeployment()
+      return result
+    },
     gitLog: (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh),
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),

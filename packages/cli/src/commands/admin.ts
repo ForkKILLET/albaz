@@ -6,6 +6,7 @@ import path from 'node:path'
 import serveStatic from 'serve-static'
 import { CliError } from '../errors'
 import { createProjectConfigLoader } from '../config/loader'
+import { deploymentConfigEditor } from '../config/deployment'
 import { logger } from '../utils/logger'
 import { waitForServerShutdown } from '../utils/shutdown'
 
@@ -45,9 +46,9 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
   if (sessionToken !== undefined && options.port === 0) {
     logger.fatal('Admin watch mode needs a fixed port; omit --port or choose a nonzero port.')
   }
-  const config = await createProjectConfigLoader({ configFile: options.configFile }).load()
+  const loader = createProjectConfigLoader({ configFile: options.configFile })
+  const config = await loader.load()
   const endpoint = /^https?:\/\//i.test(config.data.endpoint) ? config.data.endpoint : undefined
-  const site = config.deployment?.site
   return startAdminServer({
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
     port: options.port,
@@ -55,11 +56,10 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
     createFrontend,
     autoCommit: options.commit ?? (options.message !== undefined || config.git?.autoCommit === true),
     commitMessage: options.message,
-    deploymentUrl: site ?? endpoint,
-    resolveDeployment: site
-      ? signal => discoverDataEndpoint(site, fetch, signal)
-      : endpoint ? () => endpoint : undefined,
-    publication: config.deployment && 'using' in config.deployment ? config.deployment : undefined,
+    deploymentEditor: deploymentConfigEditor(loader),
+    deploymentUrl: endpoint,
+    resolveDeployment: endpoint ? () => endpoint : undefined,
+    discoverDeployment: (site, signal) => discoverDataEndpoint(site, fetch, signal),
   })
 }
 

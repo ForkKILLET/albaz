@@ -65,6 +65,7 @@ describe('server shutdown', () => {
     } as unknown as ViteDevServer
     const configLoader = {
       load: vi.fn(async () => ({ data: { endpoint: './data' } })),
+      source: undefined,
     } satisfies ProjectConfigLoader
     const httpServer = http.createServer()
 

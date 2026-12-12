@@ -9,10 +9,10 @@ import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, withGitCommit } from '@albaz/admin-git'
 import type { GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost,
+  AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateDeployment,
   AdminSyncContent, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
 } from '@albaz/schema'
-import type { AdminCapabilities } from '@albaz/schema'
+import type { AdminCapabilities, AdminDeploymentSettings } from '@albaz/schema'
 
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
@@ -24,6 +24,8 @@ export interface AdminApiOptions {
   resolveDeployment?: ResolveDeploymentEndpoint
   deploymentUrl?: string
   publication?: GitPublishOptions
+  deploymentEditor?: { read(): Promise<AdminDeploymentSettings>, write(command: AdminUpdateDeployment): Promise<void> }
+  discoverDeployment?: (site: string, signal: AbortSignal) => Promise<string>
 }
 
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
@@ -35,10 +37,26 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       repository: withGitCommit(admin.repository, await openGit(), request.message ?? options.commitMessage ?? message, sync),
     })
   }
-  const remoteReader = async () => {
+  const deployment = async () => {
+    const settings = await options.deploymentEditor?.read()
+    const configured = settings?.deployment
+    const site = configured?.site
+    const discover = options.discoverDeployment
+    const publish = settings ? (configured && 'using' in configured ? configured : undefined) : options.publication
+    return {
+      settings,
+      url: site ?? options.deploymentUrl,
+      resolve: site && discover
+        ? (signal?: AbortSignal) => discover(site, signal ?? AbortSignal.timeout(15_000))
+        : options.resolveDeployment,
+      publish,
+      revision: settings && createHash('sha256').update(JSON.stringify([settings.revision, configured])).digest('hex'),
+    }
+  }
+  const remoteReader = async (resolve: ResolveDeploymentEndpoint | undefined) => {
     const signal = AbortSignal.timeout(15_000)
     let endpoint: string | undefined
-    try { endpoint = await options.resolveDeployment?.(signal) }
+    try { endpoint = await resolve?.(signal) }
     catch (cause) {
       throw new HttpError(502, 'deployment_unavailable', cause instanceof Error ? cause.message : String(cause))
     }
@@ -50,15 +68,23 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return false
       throw cause
     })
-    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, deploymentUrl: options.deploymentUrl, publish: git && !! options.publication }
+    const current = await deployment()
+    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
+      ...(options.deploymentEditor ? { deploymentSettings: true } : {}) }
   }
-  const publication = async () => {
-    if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
-    const adapter = new GitPublishAdapter(await openGit(), options.publication)
+  const deploymentSettings = async (): Promise<AdminDeploymentSettings> => {
+    const { settings, publish } = await deployment()
+    if (! settings) throw new HttpError(404, 'not_found', 'Project configuration is unavailable')
+    const target = publish && await openGit().then(git => new GitPublishAdapter(git, publish).targetLabel()).catch(() => undefined)
+    return { ...settings, target }
+  }
+  const publication = async (current: Awaited<ReturnType<typeof deployment>>) => {
+    if (! current.publish) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
+    const adapter = new GitPublishAdapter(await openGit(), current.publish)
     const { plan, warnings } = await preparePublication(admin, adapter)
     const { reader, ...preview } = plan
-    const check = createPublicationCheck(reader, options.resolveDeployment ?? (() => undefined))
-    return { adapter, plan, preview, warnings, check }
+    const check = createPublicationCheck(reader, current.resolve ?? (() => undefined))
+    return { adapter, plan, preview: { ...preview, settingsRevision: current.revision }, warnings, check }
   }
   const pendingCommit = async (adapter: GitAdapter) => {
     const status = await adapter.status()
@@ -99,8 +125,9 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       }
       case 'GET /api/v1/git/status': return (await openGit()).status()
       case 'GET /api/v1/git/remote-head': {
-        const adapter = new GitPublishAdapter(await openGit(), options.publication)
-        try { return await adapter.remoteHead(options.publication ? 'publication' : 'upstream', AbortSignal.timeout(10_000)) }
+        const current = await deployment()
+        const adapter = new GitPublishAdapter(await openGit(), current.publish)
+        try { return await adapter.remoteHead(current.publish ? 'publication' : 'upstream', AbortSignal.timeout(10_000)) }
         catch (cause) {
           if (cause instanceof GitAdapterError && cause.code === 'git_publish_failed') {
             throw new HttpError(502, 'git_remote_unavailable', 'Cannot query the Git remote branch')
@@ -124,35 +151,46 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return adapter.commit(plan.files.map(file => file.path), message ?? plan.message, status, async () => { await reviewed() })
       }
       case 'GET /api/v1/deployment': {
-        const report = await compareBlogs(admin.repository, await remoteReader(), { verify: url.searchParams.get('verify') === 'true' })
+        const current = await deployment()
+        const report = await compareBlogs(admin.repository, await remoteReader(current.resolve), { verify: url.searchParams.get('verify') === 'true' })
         if (report.posts.some(entry => entry.deployment.state === 'changed')) {
-          try { return await addDeploymentDirections(report, await openGit(), options.publication) }
+          try { return await addDeploymentDirections(report, await openGit(), current.publish) }
           catch { /* The HTTP comparison remains useful when Git history cannot establish direction. */ }
         }
         return report
       }
+      case 'GET /api/v1/deployment/settings': return deploymentSettings()
+      case 'PATCH /api/v1/deployment/settings': {
+        if (! options.deploymentEditor) throw new HttpError(404, 'not_found', 'Project configuration is unavailable')
+        await options.deploymentEditor.write(await readJson(request, AdminUpdateDeployment))
+        return deploymentSettings()
+      }
       case 'GET /api/v1/publish/deployment': {
-        if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
+        const current = await deployment()
+        if (! current.publish) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
         const revision = url.searchParams.get('revision')
         if (! revision || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
         const reader = await (await openGit()).reader(revision)
-        return createPublicationCheck(reader, options.resolveDeployment ?? (() => undefined))(AbortSignal.timeout(15_000))
+        return createPublicationCheck(reader, current.resolve ?? (() => undefined))(AbortSignal.timeout(15_000))
       }
       case 'POST /api/v1/publish/plan': {
-        const { preview, warnings, check } = await publication()
+        const { preview, warnings, check } = await publication(await deployment())
         return { plan: preview, warnings, deployment: await check(AbortSignal.timeout(15_000)) }
       }
       case 'POST /api/v1/publish': {
         const command = await readJson(request, AdminPublish)
-        const { adapter, plan, preview, warnings, check } = await publication()
         const { expected } = command
+        const current = await deployment()
+        if (expected.settingsRevision !== current.revision) throw new HttpError(409, 'git_publish_plan_stale', 'Publication settings changed; prepare a new plan')
+        const { adapter, plan, preview, warnings, check } = await publication(current)
         if (expected.target !== plan.target || expected.revision !== plan.revision || expected.remoteRevision !== plan.remoteRevision || expected.sourceBranch !== plan.sourceBranch) {
           throw new HttpError(409, 'git_publish_plan_stale', 'Publication changed; prepare a new plan')
         }
         if (command.wait && (await check(AbortSignal.timeout(15_000))).state === 'not-configured') throw new HttpError(409, 'deployment_not_configured', 'Waiting requires a deployed data endpoint')
+        if ((await deployment()).revision !== current.revision) throw new HttpError(409, 'git_publish_plan_stale', 'Publication settings changed; prepare a new plan')
         const result = await adapter.publish(plan)
-        const deployment = command.wait ? await waitForPublication(check, command.timeout * 1000) : await check(AbortSignal.timeout(15_000))
-        return { ...result, plan: preview, warnings, deployment }
+        const confirmation = command.wait ? await waitForPublication(check, command.timeout * 1000) : await check(AbortSignal.timeout(15_000))
+        return { ...result, plan: preview, warnings, deployment: confirmation }
       }
     }
 
@@ -182,7 +220,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           const ref = url.searchParams.get('ref')
           const git = ref !== null ? await openGit() : undefined
           const revision = git && ref !== null ? await git.resolveRef(ref) : undefined
-          const reader = git && revision ? await git.reader(revision) : await remoteReader()
+          const reader = git && revision ? await git.reader(revision) : await remoteReader((await deployment()).resolve)
           const result = await comparePost(admin.repository, reader, id)
           if (! result.local && ! result.remote) throw new PostNotFoundError(id)
           return { ...result, ref: revision }

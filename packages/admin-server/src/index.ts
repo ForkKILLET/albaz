@@ -8,6 +8,7 @@ import type { AdminApiOptions } from './api'
 import { describeError, HttpError } from './errors'
 
 export type { AdminApiOptions } from './api'
+export { HttpError } from './errors'
 
 export interface StartAdminServerOptions extends AdminApiOptions {
   port?: number
