@@ -67,7 +67,7 @@ code { font-size: inherit; }
 .fields { display: flex; flex-direction: column; gap: 1rem; }
 .workspace { display: grid; grid-template-rows: auto 1fr; width: min(100%, 1600px); min-height: 100dvh; background: var(--surface); margin: auto; }
 .workspace-header { display: flex; align-items: center; gap: 1rem; padding: .85rem 1.5rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.crumb { display: flex; gap: .45rem; align-items: baseline; font-size: .9rem; }
+.crumb { display: flex; flex-wrap: wrap; gap: .25rem .45rem; align-items: baseline; min-width: 0; font-size: .9rem; overflow-wrap: anywhere; }
 .header-actions { margin-inline-start: auto; }
 .session-indicator { color: var(--muted); font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
 .status-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--success); }

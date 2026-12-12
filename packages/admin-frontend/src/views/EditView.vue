@@ -5,6 +5,7 @@ import { AdminCreatePost, AdminUpdatePost } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
+import { postLocation } from '../post-route'
 import { createCommand, draftChanged, emptyDraft, postDraft, updateCommand } from '../editor'
 import type { PostDraft } from '../editor'
 import ContentPreview from '../components/ContentPreview.vue'
@@ -15,13 +16,15 @@ import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const props = defineProps<{ id?: string }>()
+const props = defineProps<{ routePath?: string }>()
 const { t, d, n, message, describeError } = useAdminI18n()
 const { client, snapshot, capabilities, commitOnSave, customCommitMessage, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
 const original = shallowRef<PostSnapshot>()
+const id = computed(() => original.value?.post.id)
+const isNew = computed(() => props.routePath === undefined)
 const creationRevision = ref('')
 const loading = ref(true)
 const busy = ref(false)
@@ -31,8 +34,8 @@ const conflict = ref(false)
 const latest = shallowRef<PostSnapshot>()
 const savedButUnavailable = ref(false)
 type EditorTab = 'content' | 'metadata' | 'history'
-const tabs = computed<EditorTab[]>(() => props.id && capabilities.value?.git ? ['content', 'metadata', 'history'] : ['content', 'metadata'])
-const activeTab = ref<EditorTab>(props.id === undefined ? 'metadata' : 'content')
+const tabs = computed<EditorTab[]>(() => id.value && capabilities.value?.git ? ['content', 'metadata', 'history'] : ['content', 'metadata'])
+const activeTab = ref<EditorTab>(isNew.value ? 'metadata' : 'content')
 const editorId = useId()
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
@@ -48,7 +51,6 @@ const confirmCommit = ref(false)
 const saveOptions = useTemplateRef('saveOptions')
 const saveState = ref<'saved' | 'savedPending' | 'committed'>()
 const contentPathEdited = ref(false)
-const isNew = computed(() => props.id === undefined)
 const dirty = computed(() => ! savedButUnavailable.value && (draftChanged(baseline.value, draft) || !! tagInput.value.trim()))
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
 const saveDisabled = computed(() => loading.value || busy.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
@@ -70,8 +72,13 @@ const load = async () => {
   error.value = undefined
   validation.value = {}
   try {
-    if (props.id !== undefined) {
-      const current = await client.post(props.id)
+    if (! isNew.value) {
+      const postId = id.value ?? snapshot.value?.manifest.posts.find(post => post.route.path === props.routePath)?.id
+      if (! postId) {
+        error.value = message('postNotFound')
+        return
+      }
+      const current = await client.post(postId)
       original.value = current
       syncDraft(postDraft(current))
     }
@@ -150,15 +157,17 @@ const afterSave = async (createdId?: string) => {
   // Do not retry a write that succeeded, even if the follow-up read fails.
   try {
     await refresh()
-    if (isNew.value) {
-      createdId ??= snapshot.value?.manifest.posts.find(post => post.route.path === draft.routePath)?.id
-      if (! createdId) throw new Error(t('postNotFound'))
-      busy.value = false
-      await router.replace({ name: 'edit', params: { id: createdId } })
-    }
-    else {
-      original.value = await client.post(props.id!)
+    const postId = id.value ?? createdId
+    const saved = snapshot.value?.manifest.posts.find(post => postId ? post.id === postId : post.route.path === draft.routePath)
+    if (! saved) throw new Error(t('postNotFound'))
+    if (id.value) {
+      original.value = await client.post(saved.id)
       syncDraft(postDraft(original.value))
+    }
+    const path = original.value?.post.route.path ?? saved.route.path
+    if (path !== props.routePath) {
+      busy.value = false
+      await router.replace(postLocation(path))
     }
   }
   catch (cause) {
@@ -194,7 +203,7 @@ const save = async (commit = false, summary?: string) => {
       createdId = created.id
       result = created
     }
-    else result = await client.updatePost(props.id!, AdminUpdatePost.parse(command.data))
+    else result = await client.updatePost(original.value!.post.id, AdminUpdatePost.parse(command.data))
     saveState.value = result.gitCommit?.state === 'committed' ? 'committed' : capabilities.value?.git && result.changes.length ? 'savedPending' : 'saved'
     notice.value = message(saveState.value === 'committed' ? 'savedAndCommitted' : saveState.value)
     await afterSave(createdId)
@@ -222,8 +231,8 @@ const save = async (commit = false, summary?: string) => {
 }
 
 const compareLatest = async () => {
-  if (! props.id) return
-  try { latest.value = await client.post(props.id) }
+  if (! id.value) return
+  try { latest.value = await client.post(id.value) }
   catch (cause) { error.value = describeError(cause) }
 }
 

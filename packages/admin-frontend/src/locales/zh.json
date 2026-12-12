@@ -55,7 +55,6 @@
   "noPosts": "还没有文章，先新建一篇吧。",
   "backToPosts": "← 文章列表",
   "newCrumb": "新建",
-  "editCrumb": "编辑",
   "editPost": "编辑文章",
   "updatedAt": "更新于 {date}",
   "unsaved": "有未保存的修改",

@@ -17,7 +17,8 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'posts', component: PostsView },
     { path: '/new', name: 'create', component: EditView },
-    { path: '/posts/:id', name: 'edit', component: EditView, props: true },
+    { path: '/post/:routePath+', name: 'edit', component: EditView,
+      props: route => ({ routePath: (route.params.routePath as string[]).join('/') }) },
     { path: '/versions', name: 'versions', component: VersionsView },
     { path: '/:path(.*)*', redirect: '/' },
   ],

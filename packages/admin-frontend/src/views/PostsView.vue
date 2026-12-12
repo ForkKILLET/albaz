@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { ContentStatusReport, DeploymentReport, DeploymentState, PostContentState } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
+import { postLocation } from '../post-route'
 import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -119,7 +120,7 @@ onMounted(load)
       <tbody>
         <tr v-for="post in posts" :key="post.id">
           <td class="article-cell">
-            <RouterLink :to="{ name: 'edit', params: { id: post.id } }" class="article-title">{{ post.title || t('untitled') }}</RouterLink>
+            <RouterLink :to="postLocation(post.route.path)" class="article-title">{{ post.title || t('untitled') }}</RouterLink>
             <p class="muted summary" v-if="post.summary">{{ post.summary }}</p>
             <code class="muted route-path">/{{ post.route.path }}</code>
           </td>
