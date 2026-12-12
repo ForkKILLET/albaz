@@ -8,6 +8,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 import { postLocation } from '../post-route'
 import CommitDialog from '../components/CommitDialog.vue'
 import IconButton from '../components/IconButton.vue'
+import BlogSettings from '../components/BlogSettings.vue'
 
 const { client, capabilities, snapshot, refresh, notice } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
@@ -135,6 +136,7 @@ onMounted(load)
         </li>
       </ul>
     </section>
+    <BlogSettings :disabled="checking || syncing" />
   </div>
 
   <CommitDialog v-if="confirming" :title="t('syncSelected')" :custom="false" @cancel="confirming = false" @confirm="sync">

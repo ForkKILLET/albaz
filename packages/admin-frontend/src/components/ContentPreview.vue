@@ -3,7 +3,7 @@ import { onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import type { ManifestMediaType } from '@albaz/schema'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const props = defineProps<{ text: string, mediaType: ManifestMediaType }>()
+const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string }>()
 const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [] }>()
 const frame = useTemplateRef('frame')
@@ -53,7 +53,7 @@ watch(() => [props.text, props.mediaType] as const, async ([text, mediaType], _,
 
 <template>
   <p v-if="error" class="preview-message error" role="alert">{{ error() }}</p>
-  <iframe v-else-if="html" ref="frame" :title="t('articlePreview')" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="html" @load="observeScroll"></iframe>
+  <iframe v-else-if="html" ref="frame" :title="label ?? t('articlePreview')" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="html" @load="observeScroll"></iframe>
   <p v-else class="preview-message" role="status">{{ t('rendering') }}</p>
 </template>
 

@@ -3,7 +3,7 @@ import type {
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminRemovePost, AdminSyncContent, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -54,6 +54,7 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     status: () => json<ContentStatusReport>('/status'),
     validate: () => json<ValidationReport>('/validate'),
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),
+    updateBlog: (body: AdminUpdateBlog) => json<MutationResult>('/blog', 'PATCH', body),
     deployment: (refresh?: boolean) => cachedGet<DeploymentReport>('/deployment', refresh),
     gitLog: (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh),
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),

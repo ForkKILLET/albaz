@@ -44,4 +44,6 @@ pnpm --filter @albaz/admin-frontend test:e2e
 
 E2E 使用构建后的 CLI 和管理页面，每个测试复制 fixture 到临时目录；可以设置 `ALBAZ_CHROMIUM_PATH` 使用已安装的 Chromium/Chrome。
 
-后续阶段：博客 metadata 设置、正文移动、文章线上版本对比、发布工作流。
+概览中的「博客设置」可修改标题和页脚 HTML，支持隔离预览。保存只更新本地清单，留空会移除页脚。
+
+后续阶段：正文移动、文章线上版本对比、发布工作流。
