@@ -43,7 +43,7 @@
     "@albaz/schema": "workspace:^",
     "@commander-js/extra-typings": "^14.0.0",
     "commander": "^14.0.2",
-    "diff": "^8.0.2",
+    "diff": "^8.0.4",
     "js-yaml": "^4.1.0",
     "picocolors": "^1.1.1",
     "zod": "^4.1.12"

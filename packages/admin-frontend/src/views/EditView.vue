@@ -15,6 +15,7 @@ import CommitHistory from '../components/CommitHistory.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import MoveContent from '../components/MoveContent.vue'
+import UnifiedDiff from '../components/UnifiedDiff.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
@@ -338,9 +339,14 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
         <button v-else @click="reload">{{ t('discardAndReload') }}</button>
       </div>
       <RouterLink v-if="savedButUnavailable" to="/">{{ t('returnToPosts') }}</RouterLink>
-      <div v-if="latest" class="comparison">
-        <div><h2>{{ t('yourDraft') }}</h2><pre>{{ JSON.stringify({ ...draft, text: undefined }, null, 2) }}</pre><pre>{{ draft.text }}</pre></div>
-        <div><h2>{{ t('latestOnDisk') }}</h2><pre>{{ JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) }}</pre><pre>{{ latest.content.text }}</pre></div>
+      <div v-if="latest" class="fields">
+        <h2>{{ t('latestOnDisk') }} <span aria-hidden="true">→</span> {{ t('yourDraft') }}</h2>
+        <UnifiedDiff :label="t('content')" :before="latest.content.text" :after="draft.text" />
+        <details class="draft-metadata-diff">
+          <summary>{{ t('metadata') }}</summary>
+          <UnifiedDiff :label="t('metadata')" :before="JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) + '\n'"
+            :after="JSON.stringify({ ...draft, text: undefined }, null, 2) + '\n'" />
+        </details>
       </div>
     </div>
     <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="requestSave">
@@ -494,11 +500,11 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
-.comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.comparison pre { background: var(--input); padding: .5rem; margin-top: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft-metadata-diff summary { cursor: pointer; }
+.draft-metadata-diff[open] summary { margin-block-end: .5rem; }
 @media (max-width: 750px) { .mode-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
-  .metadata-fields, .file-fields, .comparison { grid-template-columns: minmax(0, 1fr); }
+  .metadata-fields, .file-fields { grid-template-columns: minmax(0, 1fr); }
   .save-actions { position: relative; }
   .save-options { position: static; }
   .save-options-panel { inset-inline: 0 auto; }

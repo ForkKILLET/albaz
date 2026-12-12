@@ -7,6 +7,7 @@ import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import CommitDialog from './CommitDialog.vue'
+import UnifiedDiff from './UnifiedDiff.vue'
 
 const props = defineProps<{ postId: string, sourcePath: string, disabled?: boolean }>()
 const emit = defineEmits<{ moved: [] }>()
@@ -84,11 +85,8 @@ const move = async () => {
           <li v-for="(warning, index) in plan.warnings" :key="index">{{ warning }}</li>
         </ul>
         <details v-for="post in plan.affectedPosts.filter(post => post.rewrittenLinks)" :key="post.id">
-            <summary><code>{{ post.destinationPath }}</code> · {{ t('rewrittenLinks', { count: n(post.rewrittenLinks) }) }}</summary>
-            <div class="move-diff">
-              <div><h3>{{ t('beforeMove') }}</h3><pre tabindex="0">{{ post.before }}</pre></div>
-              <div><h3>{{ t('afterMove') }}</h3><pre tabindex="0">{{ post.after }}</pre></div>
-            </div>
+          <summary><code>{{ post.destinationPath }}</code> · {{ t('rewrittenLinks', { count: n(post.rewrittenLinks) }) }}</summary>
+          <UnifiedDiff class="move-diff" :label="post.destinationPath" :before="post.before" :after="post.after" />
         </details>
         <button type="button" class="primary move-trigger" :disabled="disabled || moving" @click="confirming = true">{{ t(moving ? 'movingContent' : 'moveContent') }}</button>
       </template>
@@ -103,7 +101,5 @@ const move = async () => {
 .move-content { border: 1px solid var(--border); border-radius: .3rem; padding: 1rem; margin-top: .75rem; overflow-wrap: anywhere; }
 .move-trigger { align-self: start; }
 summary { cursor: pointer; }
-.move-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .5rem; }
-pre { background: var(--input); padding: .65rem; white-space: pre-wrap; max-height: 20rem; overflow: auto; }
-@media (max-width: 650px) { .move-diff { grid-template-columns: minmax(0, 1fr); } }
+.move-diff { margin-block-start: .5rem; }
 </style>

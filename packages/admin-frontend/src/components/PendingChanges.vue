@@ -8,6 +8,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 import CommitDialog from './CommitDialog.vue'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
+import UnifiedDiff from './UnifiedDiff.vue'
 
 const { client, notice, customCommitMessage } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
@@ -82,7 +83,7 @@ onMounted(load)
               <span v-if="file.blocked" class="muted small">{{ t(file.blocked === 'staged' ? 'stagedFile' : 'unsupportedFile') }}</span>
             </summary>
             <p v-if="file.blocked" class="muted">{{ t(file.blocked === 'staged' ? 'stagedFileHelp' : 'unsupportedFileHelp') }}</p>
-            <pre v-else tabindex="0">{{ file.patch }}</pre>
+            <UnifiedDiff v-else :patch="file.patch" :label="file.path" class="pending-diff" />
           </details>
         </li>
       </ul>
@@ -109,7 +110,6 @@ summary { cursor: pointer; overflow-wrap: anywhere; }
 .file-kind.added { color: var(--success); }
 .file-kind.modified { color: var(--warning); }
 .file-kind.removed { color: var(--danger); }
-.pending-list details p, pre, .excluded ul { margin-block-start: .5rem; }
-pre { max-height: 26rem; overflow: auto; padding: .75rem; border-radius: .3rem; background: var(--input); }
+.pending-list details p, .pending-diff, .excluded ul { margin-block-start: .5rem; }
 .excluded ul { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 </style>

@@ -210,7 +210,8 @@ export class GitAdapter implements VersionControlAdapter {
   }
 
   private async worktreePatch(status: GitStatus, file: GitFileStatus): Promise<string> {
-    const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color']
+    // Include unchanged lines so the review UI can expand the context without rereading the file.
+    const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--unified=33554432']
     const repoPath = this.repoPath(file.path)
     if (! ['?', 'A'].includes(file.worktree) && status.head) {
       return (await this.run(['diff', ...flags, status.head, '--', repoPath])).toString('utf8')
