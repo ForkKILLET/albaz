@@ -36,6 +36,7 @@
   "deploymentUnknown": "Unknown",
   "deploymentUnavailable": "Could not check the live site.",
   "checkingDeployment": "Checking…",
+  "deploymentCheckedAt": "Live site checked {date}",
   "stateUninitialized": "Not initialized",
   "stateModified": "Modified",
   "stateMissing": "Missing",

@@ -30,18 +30,34 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     }
     return response.json() as Promise<T>
   }
+  // These read-only views reuse their last query result for this admin session.
+  // Keep in-flight requests (and failures) too, so navigating never silently retries.
+  const reads = new Map<string, Promise<unknown>>()
+  const cachedGet = <T>(path: string, refresh = false): Promise<T> => {
+    if (! refresh) {
+      const cached = reads.get(path)
+      if (cached) return cached as Promise<T>
+    }
+    const result = json<T>(path)
+    reads.set(path, result)
+    return result
+  }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
+  const diffPath = (id: string) => postPath(id) + '/diff?'
   return {
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     status: () => json<ContentStatusReport>('/status'),
-    deployment: () => json<DeploymentReport>('/deployment'),
-    gitLog: () => json<{ commits: VersionCommit[] }>('/git/log'),
-    remoteHead: () => json<RemoteVersionHead | null>('/git/remote-head'),
+    deployment: (refresh?: boolean) => cachedGet<DeploymentReport>('/deployment', refresh),
+    gitLog: (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh),
+    remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
     commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
-    postLog: (id: string) => json<{ commits: PostVersionCommit[] }>(postPath(id) + '/log'),
-    postDiff: (id: string, ref: string) => json<PostVersionComparison>(postPath(id) + '/diff?' + new URLSearchParams({ ref })),
+    postLog: (id: string, refresh?: boolean) => {
+      if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
+      return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)
+    },
+    postDiff: (id: string, ref: string) => cachedGet<PostVersionComparison>(diffPath(id) + new URLSearchParams({ ref })),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
     createPost: (body: AdminCreatePost) => json<MutationResult & { id: string }>('/posts', 'POST', body),
     updatePost: (id: string, body: AdminUpdatePost) => json<MutationResult>(postPath(id), 'PATCH', body),

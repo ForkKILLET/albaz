@@ -73,6 +73,8 @@ test.afterEach(async () => {
 
 test('shows live deployment separately from local synchronization', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
+  let checks = 0
+  page.on('request', request => { if (new URL(request.url()).pathname === '/api/v1/deployment') checks++ })
   await page.goto(launchUrl)
   const row = page.getByRole('row').filter({ hasText: 'Welcome to Albaz' })
   await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
@@ -83,12 +85,37 @@ test('shows live deployment separately from local synchronization', async ({ pag
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
   await page.getByRole('link', { name: '← Posts' }).click()
   await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
+  await expect(row.getByText('Matches live site')).toBeVisible()
+  expect(checks).toBe(1)
+  await page.setViewportSize({ width: 1060, height: 812 })
+  const deploymentColumn = page.getByRole('columnheader', { name: 'Deployment', exact: true })
+  const before = (await deploymentColumn.boundingBox())!
+  let finishDeployment!: () => void
+  const pauseDeployment = new Promise<void>(resolve => { finishDeployment = resolve })
+  await page.route('**/api/v1/deployment', async route => {
+    await pauseDeployment
+    await route.continue()
+  }, { times: 1 })
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  try {
+    await expect(row.getByText('Checking…')).toBeVisible()
+    const checking = (await deploymentColumn.boundingBox())!
+    expect(checking.x).toBeCloseTo(before.x)
+    expect(checking.width).toBeCloseTo(before.width)
+  }
+  finally { finishDeployment() }
   await expect(row.getByText('Local version differs')).toBeVisible()
+  expect(checks).toBe(2)
+  const after = (await deploymentColumn.boundingBox())!
+  expect(after.x).toBeCloseTo(before.x)
+  expect(after.width).toBeCloseTo(before.width)
+  await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   await new Promise<void>(resolve => { liveSite!.close(() => resolve()) })
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(row.getByText('Unknown', { exact: true })).toBeVisible()
   await expect(row.getByText('Synchronized', { exact: true })).toBeVisible()
+  expect(checks).toBe(3)
 })
 
 for (const width of [1360, 375]) {
@@ -259,6 +286,11 @@ test('shows blog and post history and compares against disk without changing the
   await fs.writeFile(path.join(root, 'posts/welcome.md'), '# Local commit')
   git('add', 'posts/welcome.md')
   git('commit', '-qm', 'Local commit')
+  const queries = new Map<string, number>()
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    queries.set(pathname, (queries.get(pathname) ?? 0) + 1)
+  })
   await page.goto(launchUrl)
   await page.getByRole('link', { name: 'Versions' }).click()
   await page.getByRole('link', { name: 'Commit history' }).click()
@@ -268,6 +300,10 @@ test('shows blog and post history and compares against disk without changing the
   await expect(page.getByRole('listitem').filter({ hasText: 'Local commit' }).getByText('Upstream HEAD')).toHaveCount(0)
   await expect(page.getByText('origin/main', { exact: true })).toBeVisible()
   await expect(initial.locator('code')).toHaveText(remoteHead.slice(0, 8))
+  await page.getByRole('link', { name: 'Pending changes' }).click()
+  await page.getByRole('link', { name: 'Commit history' }).click()
+  await expect(initial.getByText('Upstream HEAD', { exact: true })).toBeVisible()
+  expect(queries.get('/api/v1/git/log')).toBe(1)
   await page.getByRole('link', { name: 'Posts' }).click()
   await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
   const editor = page.getByLabel('Article content')
@@ -275,13 +311,28 @@ test('shows blog and post history and compares against disk without changing the
   await fs.writeFile(path.join(root, 'posts/welcome.md'), '# Already on disk')
   await page.getByRole('tab', { name: 'Metadata' }).press('End')
   await expect(page.getByRole('tab', { name: 'History' })).toBeFocused()
+  await expect(initial.getByText('Upstream HEAD', { exact: true })).toBeVisible()
+  expect(queries.get('/api/v1/git/remote-head')).toBe(1)
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(initial.getByText('Upstream HEAD', { exact: true })).toBeVisible()
-  await initial.getByRole('button', { name: 'Compare with saved version' }).click()
+  expect(queries.get('/api/v1/git/remote-head')).toBe(2)
+  const compare = initial.getByRole('button', { name: 'Compare with saved version' })
+  await expect(compare.locator('svg')).toBeVisible()
+  await compare.hover()
+  await expect(compare.getByText('Compare with saved version', { exact: true })).toBeVisible()
+  await compare.click()
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('# Already on disk', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'History' }).press('Home')
   await expect(editor).toHaveValue('# Not saved')
+  await page.getByRole('tab', { name: 'History' }).click()
+  await compare.click()
+  await expect(page.getByText('# Already on disk', { exact: true })).toBeVisible()
+  expect(queries.get('/api/v1/git/remote-head')).toBe(2)
+  const queryCount = (suffix: string) => [...queries].find(([pathname]) => pathname.startsWith('/api/v1/posts/') && pathname.endsWith(suffix))?.[1]
+  expect(queryCount('/log')).toBe(2)
+  expect(queryCount('/diff')).toBe(1)
 })
 
 test('reviews and commits saved files without pulling in unrelated staged work', async ({ page }) => {

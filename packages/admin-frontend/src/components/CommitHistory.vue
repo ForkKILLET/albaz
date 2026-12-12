@@ -28,22 +28,22 @@ const fields = (changes: string[]) => changes.map(field => {
   return key ? t(key) : field
 }).join(' · ')
 
-const load = async () => {
-  void loadRemote()
+const load = async (reload = false) => {
+  void loadRemote(reload)
   loading.value = true
   error.value = undefined
   selected.value = undefined
   comparison.value = undefined
-  try { commits.value = (await (props.postId ? client.postLog(props.postId) : client.gitLog())).commits }
+  try { commits.value = (await (props.postId ? client.postLog(props.postId, reload) : client.gitLog(reload))).commits }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
 }
 
-const loadRemote = async () => {
+const loadRemote = async (reload: boolean) => {
   remoteHead.value = null
   remoteError.value = false
   checkingRemote.value = true
-  try { remoteHead.value = await client.remoteHead() }
+  try { remoteHead.value = await client.remoteHead(reload) }
   catch { remoteError.value = true }
   finally { checkingRemote.value = false }
 }
@@ -66,7 +66,7 @@ onMounted(load)
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
       <h2>{{ t('commitHistory') }}</h2>
-      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || comparing || checkingRemote" @click="load" />
+      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || comparing || checkingRemote" @click="load(true)" />
     </div>
     <p v-if="checkingRemote" class="muted small" role="status">{{ t('checkingRemoteHead') }}</p>
     <p v-else-if="remoteError" class="muted small" role="status">{{ t('remoteHeadUnavailable') }}</p>
@@ -90,7 +90,7 @@ onMounted(load)
           </div>
           <p v-if="commit.changes?.length" class="muted small">{{ fields(commit.changes) }}</p>
         </div>
-        <button v-if="postId" type="button" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)">{{ t('compareWithSaved') }}</button>
+        <IconButton v-if="postId" icon="file-diff" :label="t('compareWithSaved')" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)" />
       </li>
     </ol>
     <p v-if="comparing" role="status">{{ t('loading') }}</p>

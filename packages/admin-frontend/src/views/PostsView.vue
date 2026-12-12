@@ -36,6 +36,7 @@ const deploymentLabels = {
   published: 'deploymentPublished', changed: 'deploymentChanged', unpublished: 'deploymentUnpublished',
   'remote-only': 'deploymentRemoteOnly', unknown: 'deploymentUnknown',
 } as const satisfies Record<DeploymentState, string>
+const deploymentWidthLabels = ['checkingDeployment', ...Object.values(deploymentLabels)] as const
 const deployed = computed(() => new Map(deployment.value?.posts.map(entry => [entry.post.id, entry.deployment.state])))
 const countText = (key: 'postCount' | 'resultCount' | 'attentionCount', count: number) => t(key, { count: n(count) }, count)
 const attentionCount = computed(() => status.value?.posts.filter(post => post.state !== 'clean').length ?? 0)
@@ -49,24 +50,24 @@ const posts = computed(() => {
   ).sort((a, b) => order.value === 'title' ? a.title.localeCompare(b.title, locale.value) : Date.parse(b[order.value === 'created' ? 'createdAt' : 'updatedAt']) - Date.parse(a[order.value === 'created' ? 'createdAt' : 'updatedAt']))
 })
 
-const load = async () => {
+const load = async (reload = false) => {
   loading.value = true
   error.value = undefined
   try {
     await refresh()
-    if (capabilities.value?.deployment) void loadDeployment()
+    if (capabilities.value?.deployment) void loadDeployment(reload)
     status.value = await client.status()
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
 }
 
-const loadDeployment = async () => {
+const loadDeployment = async (reload: boolean) => {
   checkingDeployment.value = true
   deployment.value = undefined
   deploymentError.value = undefined
   try {
-    const report = await client.deployment()
+    const report = await client.deployment(reload)
     deployment.value = report
     if (report.error) deploymentError.value = message('deploymentUnavailable', {}, report.error)
   }
@@ -83,7 +84,7 @@ onMounted(load)
       <p class="muted">{{ countText('postCount', allPosts.length) }}<template v-if="status"> · {{ status.clean ? t('synchronized') : countText('attentionCount', attentionCount) }}</template></p>
     </div>
     <div class="actions">
-      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load" />
+      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load(true)" />
       <RouterLink class="button primary" to="/new"><AppIcon name="plus" />{{ t('newPost') }}</RouterLink>
     </div>
   </div>
@@ -95,10 +96,26 @@ onMounted(load)
     <AppSelect v-model="statusFilter" :label="t('localContent')" :options="statusOptions" :disabled="! status" />
     <AppSelect v-model="order" :label="t('sortBy')" :options="orderOptions" />
   </div>
-  <p class="muted results-count" role="status">{{ loading ? t('refreshing') : countText('resultCount', posts.length) }}</p>
+  <p class="muted results-count" role="status">
+    {{ loading ? t('refreshing') : countText('resultCount', posts.length) }}
+    <template v-if="deployment && ! deploymentError"> · {{ t('deploymentCheckedAt', { date: d(new Date(deployment.checkedAt), 'datetime') }) }}</template>
+  </p>
   <div class="table-wrap" v-if="posts.length">
     <table class="post-table">
-      <thead><tr><th>{{ t('titleRoute') }}</th><th>{{ t('tags') }}</th><th>{{ t('updated') }}</th><th>{{ t('localContent') }}</th><th v-if="capabilities?.deployment">{{ t('deploymentStatus') }}</th></tr></thead>
+      <thead>
+        <tr>
+          <th>{{ t('titleRoute') }}</th>
+          <th>{{ t('tags') }}</th>
+          <th>{{ t('updated') }}</th>
+          <th>{{ t('localContent') }}</th>
+          <th v-if="capabilities?.deployment">
+            <span class="deployment-heading">
+              <span>{{ t('deploymentStatus') }}</span>
+              <span v-for="label in deploymentWidthLabels" :key="label" class="content-state deployment-sizing" aria-hidden="true">{{ t(label) }}</span>
+            </span>
+          </th>
+        </tr>
+      </thead>
       <tbody>
         <tr v-for="post in posts" :key="post.id">
           <td class="article-cell">
@@ -116,3 +133,10 @@ onMounted(load)
   </div>
   <p v-else-if="! loading" class="empty">{{ t(allPosts.length ? 'noMatches' : 'noPosts') }}</p>
 </template>
+
+<style scoped>
+/* Keep the table's intrinsic column width independent of the current result. */
+.deployment-heading { display: inline-grid; }
+.deployment-heading > span { grid-area: 1 / 1; }
+.deployment-sizing { font-weight: 400; visibility: hidden; }
+</style>

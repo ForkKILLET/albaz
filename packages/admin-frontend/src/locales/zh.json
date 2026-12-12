@@ -36,6 +36,7 @@
   "deploymentUnknown": "未知",
   "deploymentUnavailable": "无法检查线上部署。",
   "checkingDeployment": "查询中…",
+  "deploymentCheckedAt": "上次检查线上部署：{date}",
   "stateUninitialized": "未初始化",
   "stateModified": "有修改",
   "stateMissing": "文件缺失",
