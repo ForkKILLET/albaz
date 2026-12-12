@@ -13,10 +13,11 @@ const preview = shallowRef<PublicationPreview>()
 const result = shallowRef<PublicationResult>()
 const error = shallowRef<UiMessage>()
 const checking = ref(false)
+const rechecking = ref(false)
 const publishing = ref(false)
 const confirming = ref(false)
 const wait = ref(false)
-const busy = computed(() => checking.value || publishing.value)
+const busy = computed(() => checking.value || publishing.value || rechecking.value)
 const states = {
   confirmed: 'publicationConfirmed', pending: 'publicationPending', unknown: 'publicationUnknown',
   timeout: 'publicationTimeout', 'not-configured': 'deploymentNotConfigured',
@@ -55,6 +56,20 @@ const publish = async () => {
   }
   finally { publishing.value = false }
 }
+
+const recheck = async () => {
+  const reviewed = result.value ?? preview.value
+  if (! reviewed || busy.value) return
+  rechecking.value = true
+  error.value = undefined
+  try {
+    const deployment = await client.checkPublication(reviewed.plan.revision)
+    if (result.value) result.value = { ...result.value, deployment }
+    else if (preview.value) preview.value = { ...preview.value, deployment }
+  }
+  catch (cause) { error.value = describeError(cause) }
+  finally { rechecking.value = false }
+}
 </script>
 
 <template>
@@ -66,11 +81,11 @@ const publish = async () => {
       </div>
       <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
     </div>
-    <p v-if="busy" role="status">{{ t(publishing ? 'publishing' : 'preparingPublication') }}</p>
+    <p v-if="busy" role="status">{{ t(publishing ? 'publishing' : rechecking ? 'checkingDeployment' : 'preparingPublication') }}</p>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <template v-if="result">
       <p role="status">{{ t(result.state === 'published' ? 'publicationPushed' : 'publicationAlreadyPushed', { target: result.target }) }} <code>{{ result.revision.slice(0, 8) }}</code></p>
-      <p :class="result.deployment.state === 'confirmed' ? 'clean' : 'muted'">{{ t(states[result.deployment.state]) }}</p>
+      <p role="status" :class="result.deployment.state === 'confirmed' ? 'clean' : 'muted'">{{ t(states[result.deployment.state]) }}</p>
     </template>
     <template v-if="preview">
       <p>{{ t('publicationTarget') }}: <code>{{ preview.plan.target }}</code> · <code>{{ preview.plan.revision.slice(0, 8) }}</code></p>
@@ -90,6 +105,9 @@ const publish = async () => {
       </template>
       <p v-else class="muted">{{ t('noCommitsToPush') }}</p>
     </template>
+    <div v-if="capabilities?.deployment && (result || preview && ! preview.plan.commits.length)" class="actions">
+      <button type="button" :disabled="busy" @click="recheck">{{ t('recheckDeployment') }}</button>
+    </div>
     <CommitDialog v-if="confirming && preview" :title="t('pushCommits')" :custom="false" @cancel="confirming = false" @confirm="publish">
       <p>{{ t('confirmPublication', { target: preview.plan.target }) }}</p>
     </CommitDialog>

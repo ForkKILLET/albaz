@@ -48,6 +48,11 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
   }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
+  const invalidateDeployment = () => {
+    for (const key of reads.keys()) {
+      if (key === '/deployment' || /^\/posts\/[^/]+\/diff$/.test(key)) reads.delete(key)
+    }
+  }
   return {
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
@@ -61,7 +66,17 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
     commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
     planPublish: () => json<PublicationPreview>('/publish/plan', 'POST'),
-    publish: (body: AdminPublish) => json<PublicationResult>('/publish', 'POST', body),
+    publish: async (body: AdminPublish) => {
+      const result = await json<PublicationResult>('/publish', 'POST', body)
+      reads.delete('/git/remote-head')
+      invalidateDeployment()
+      return result
+    },
+    checkPublication: async (revision: string) => {
+      const result = await json<PublicationResult['deployment']>('/publish/deployment?' + new URLSearchParams({ revision }))
+      invalidateDeployment()
+      return result
+    },
     postLog: (id: string, refresh?: boolean) => {
       if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
       return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)

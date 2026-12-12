@@ -19,10 +19,15 @@ const view = computed(() => route.query.view === 'history' || route.query.view =
     <nav :aria-label="t('versions')" class="actions version-nav">
       <RouterLink class="nav-link" :class="{ active: view === 'pending' }" :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink>
       <RouterLink class="nav-link" :class="{ active: view === 'history' }" :to="{ name: 'versions', query: { view: 'history' } }">{{ t('commitHistory') }}</RouterLink>
-      <RouterLink v-if="capabilities.publish" class="nav-link" :class="{ active: view === 'publish' }" :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('publication') }}</RouterLink>
+      <RouterLink class="nav-link" :class="{ active: view === 'publish' }" :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('publication') }}</RouterLink>
     </nav>
     <CommitHistory v-if="view === 'history'" />
-    <PublishChanges v-else-if="view === 'publish' && capabilities.publish" />
+    <template v-else-if="view === 'publish'">
+      <PublishChanges v-if="capabilities.publish" />
+      <i18n-t v-else keypath="publicationNotConfigured" tag="p" scope="global" class="muted">
+        <template #config><code>deployment.using: git</code></template>
+      </i18n-t>
+    </template>
     <PendingChanges v-else />
   </template>
   <p v-else class="muted">{{ t('gitUnavailable') }}</p>

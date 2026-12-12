@@ -91,6 +91,7 @@ onMounted(load)
     </div>
     <div class="actions">
       <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load(true)" />
+      <RouterLink v-if="capabilities?.git" class="button" :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('publication') }}</RouterLink>
       <RouterLink class="button primary" to="/new"><AppIcon name="plus" />{{ t('newPost') }}</RouterLink>
     </div>
   </div>

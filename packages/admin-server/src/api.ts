@@ -131,6 +131,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
         return report
       }
+      case 'GET /api/v1/publish/deployment': {
+        if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
+        const revision = url.searchParams.get('revision')
+        if (! revision || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
+        const reader = await (await openGit()).reader(revision)
+        return createPublicationCheck(reader, options.resolveDeployment ?? (() => undefined))(AbortSignal.timeout(15_000))
+      }
       case 'POST /api/v1/publish/plan': {
         const { preview, warnings, check } = await publication()
         return { plan: preview, warnings, deployment: await check(AbortSignal.timeout(15_000)) }

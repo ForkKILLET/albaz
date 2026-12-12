@@ -10,6 +10,8 @@ let root: string
 let server: ChildProcess
 let launchUrl: string
 let liveSite: http.Server | undefined
+let liveManifest: Buffer
+let liveBody: Buffer
 const watchConfig = (root: string) => path.join(root, 'watch.config.json')
 const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
 const seedGit = () => {
@@ -41,9 +43,9 @@ test.beforeEach(async ({}, testInfo) => {
   else args.unshift(bin.pathname, 'admin', '--port', '0', ...(dev ? ['--dev'] : []))
   const publish = testInfo.title.includes('reviewed publication')
   if (testInfo.title.includes('live deployment') || publish) {
-    const manifest = await fs.readFile(path.join(root, '@albaz/index.json'))
-    const body = await fs.readFile(path.join(root, 'posts/welcome.md'))
-    liveSite = http.createServer((request, response) => response.end(request.url === '/@albaz/index.json' ? manifest : body))
+    liveManifest = await fs.readFile(path.join(root, '@albaz/index.json'))
+    liveBody = await fs.readFile(path.join(root, 'posts/welcome.md'))
+    liveSite = http.createServer((request, response) => response.end(request.url === '/@albaz/index.json' ? liveManifest : liveBody))
     await new Promise<void>(resolve => { liveSite!.listen(0, '127.0.0.1', resolve) })
     const address = liveSite.address()
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
@@ -211,6 +213,7 @@ test('can inspect an invalid manifest from Overview', async ({ page }) => {
 })
 
 test('pushes only a reviewed publication and distinguishes online deployment', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
   seedGit()
   const remote = path.join(root, '.git', 'publish-remote')
   execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote])
@@ -222,13 +225,14 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
   const commit = async (title: string) => {
     manifest.blog.title = title
+    manifest.posts[0].title = title
     await fs.writeFile(manifestPath, JSON.stringify(manifest))
     git('add', '@albaz/index.json')
     git('commit', '-qm', title)
   }
   await commit('Prepared title')
   await page.goto(launchUrl)
-  await page.getByRole('link', { name: 'Versions', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Local version is newer', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Publish', exact: true }).click()
   const review = page.getByRole('button', { name: 'Review publication' })
   await review.click()
@@ -250,6 +254,20 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   await expect(page.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
   await expect(page.getByText('The live site does not match this version yet.', { exact: true })).toBeVisible()
   expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  liveManifest = await fs.readFile(manifestPath)
+  await page.getByRole('button', { name: 'Recheck live site' }).click()
+  await expect(page.getByText('The live site matches this version.', { exact: true })).toBeVisible()
+  expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  await page.getByRole('link', { name: 'Posts', exact: false }).click()
+  await expect(page.getByRole('cell', { name: /Matches live site/ })).toBeVisible()
+})
+
+test('explains how to enable publication instead of hiding it in a Git workspace', async ({ page }) => {
+  seedGit()
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Publish', exact: true }).click()
+  await expect(page.getByText('deployment.using: git', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review publication' })).toHaveCount(0)
 })
 
 test('edits blog settings locally and preserves a conflicting draft', async ({ page }) => {

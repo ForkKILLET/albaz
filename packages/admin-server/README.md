@@ -40,7 +40,8 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, and review revision |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
-| GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false |
+| GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |
+| GET | `/publish/deployment?revision=<commit>` | Recheck live data against the exact Git commit, without pushing |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |
 | POST | `/publish/plan` | No body; validated Git plan, warnings and deployment status |
