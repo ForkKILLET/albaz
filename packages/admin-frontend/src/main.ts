@@ -5,6 +5,7 @@ import './style.css'
 import App from './App.vue'
 import PostsView from './views/PostsView.vue'
 import EditView from './views/EditView.vue'
+import VersionsView from './views/VersionsView.vue'
 import { readSession } from './session'
 import { createAdminI18n, localeKey, resolveLocale } from './i18n'
 
@@ -17,6 +18,7 @@ const router = createRouter({
     { path: '/', name: 'posts', component: PostsView },
     { path: '/new', name: 'create', component: EditView },
     { path: '/posts/:id', name: 'edit', component: EditView, props: true },
+    { path: '/versions', name: 'versions', component: VersionsView },
     { path: '/:path(.*)*', redirect: '/' },
   ],
 })

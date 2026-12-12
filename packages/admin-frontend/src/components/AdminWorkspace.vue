@@ -59,7 +59,7 @@ onMounted(load)
       <nav class="crumb" :aria-label="t('breadcrumb')">
         <RouterLink to="/">~</RouterLink><span>/</span>
         <RouterLink to="/">{{ t('admin') }}</RouterLink>
-        <template v-if="route.name !== 'posts'"><span>/</span><span>{{ t(route.name === 'create' ? 'newCrumb' : 'editCrumb') }}</span></template>
+        <template v-if="route.name !== 'posts'"><span>/</span><span>{{ t(route.name === 'versions' ? 'versions' : route.name === 'create' ? 'newCrumb' : 'editCrumb') }}</span></template>
       </nav>
       <div class="actions header-actions">
         <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
@@ -69,7 +69,8 @@ onMounted(load)
     <main class="workspace-main">
       <aside class="sidebar">
         <nav :aria-label="t('adminNavigation')">
-          <RouterLink to="/" class="nav-link active">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
+          <RouterLink to="/" class="nav-link" :class="{ active: route.name !== 'versions' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
+          <RouterLink v-if="capabilities?.git" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
         </nav>
       </aside>
       <section class="page">

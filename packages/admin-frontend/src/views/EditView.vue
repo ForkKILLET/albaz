@@ -10,6 +10,7 @@ import type { PostDraft } from '../editor'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
 import CommitDialog from '../components/CommitDialog.vue'
+import CommitHistory from '../components/CommitHistory.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
@@ -27,8 +28,8 @@ const validation = ref<Record<string, UiMessage>>({})
 const conflict = ref(false)
 const latest = shallowRef<PostSnapshot>()
 const savedButUnavailable = ref(false)
-const tabs = ['content', 'metadata'] as const
-type EditorTab = typeof tabs[number]
+type EditorTab = 'content' | 'metadata' | 'history'
+const tabs = computed<EditorTab[]>(() => props.id && capabilities.value?.git ? ['content', 'metadata', 'history'] : ['content', 'metadata'])
 const activeTab = ref<EditorTab>(props.id === undefined ? 'metadata' : 'content')
 const editorId = useId()
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
@@ -106,10 +107,11 @@ const removeTag = (index: number) => {
 }
 
 const navigateTabs = (event: KeyboardEvent, current: EditorTab) => {
+  const items = tabs.value
   let next: EditorTab
-  if (event.key === 'Home') next = 'content'
-  else if (event.key === 'End') next = 'metadata'
-  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = current === 'content' ? 'metadata' : 'content'
+  if (event.key === 'Home') next = items[0]!
+  else if (event.key === 'End') next = items[items.length - 1]!
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = items[(items.indexOf(current) + (event.key === 'ArrowLeft' ? -1 : 1) + items.length) % items.length]!
   else return
   event.preventDefault()
   activeTab.value = next
@@ -386,7 +388,10 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
           <span v-if="mode !== 'source'">{{ t('previewHint') }}</span>
         </div>
       </section>
-      <section v-if="! isNew" class="remove-post" :aria-label="t('postRemoval')">
+      <section v-if="id && capabilities?.git" v-show="activeTab === 'history'" :id="panelId('history')" role="tabpanel" :aria-labelledby="tabId('history')">
+        <CommitHistory v-if="activeTab === 'history'" :post-id="id" />
+      </section>
+      <section v-if="! isNew && activeTab !== 'history'" class="remove-post" :aria-label="t('postRemoval')">
         <button type="button" class="danger-button" :disabled="busy || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
         <p class="muted small">{{ t('retained') }}</p>
       </section>

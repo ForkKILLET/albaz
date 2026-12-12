@@ -1,4 +1,4 @@
-import type { BlogSnapshot, ContentStatusReport, MutationResult, PostSnapshot, RemovePostResult } from '@albaz/admin-core/models'
+import type { BlogSnapshot, ContentStatusReport, MutationResult, PostSnapshot, PostVersionCommit, PostVersionComparison, RemovePostResult, VersionCommit } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCreatePost, AdminRemovePost, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
@@ -35,6 +35,9 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     status: () => json<ContentStatusReport>('/status'),
+    gitLog: () => json<{ commits: VersionCommit[] }>('/git/log'),
+    postLog: (id: string) => json<{ commits: PostVersionCommit[] }>(postPath(id) + '/log'),
+    postDiff: (id: string, ref: string) => json<PostVersionComparison>(postPath(id) + '/diff?' + new URLSearchParams({ ref })),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
     createPost: (body: AdminCreatePost) => json<MutationResult & { id: string }>('/posts', 'POST', body),
     updatePost: (id: string, body: AdminUpdatePost) => json<MutationResult>(postPath(id), 'PATCH', body),

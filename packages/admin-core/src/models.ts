@@ -1,5 +1,6 @@
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import type { VersionCommitResult } from './adapters'
+export type { PostVersionCommit, VersionCommit, VersionCommitResult } from './adapters'
 
 export type Revision = string
 
@@ -17,6 +18,13 @@ export interface PostSnapshot {
   post: ManifestPostV1
   manifestRevision: Revision
   content: ContentSnapshot
+}
+
+export interface PostVersionComparison {
+  local: Pick<PostSnapshot, 'post' | 'content'> | undefined
+  remote: Pick<PostSnapshot, 'post' | 'content'> | undefined
+  differences: string[]
+  remoteRevisionMismatch: boolean
 }
 
 export type FileChangeKind = 'created' | 'modified' | 'deleted'

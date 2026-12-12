@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ManifestPostV1 } from '@albaz/schema'
 import type { BlogReader } from './repository'
-import type { BlogSnapshot } from './models'
+import type { BlogSnapshot, PostVersionComparison } from './models'
 
 export type DeploymentState = 'published' | 'changed' | 'unpublished' | 'remote-only' | 'unknown'
 
@@ -85,7 +85,7 @@ export const compareBlogs = async (local: BlogReader, remote: BlogReader, option
   return { manifestRevision: snapshot.revision, remoteManifestRevision: deployed?.revision ?? null, checkedAt: new Date().toISOString(), error, manifestMatches: deployed ? isDeepStrictEqual(snapshot.manifest, deployed.manifest) : false, posts }
 }
 
-export const comparePost = async (local: BlogReader, remote: BlogReader, id: string) => {
+export const comparePost = async (local: BlogReader, remote: BlogReader, id: string): Promise<PostVersionComparison> => {
   const [before, after] = await Promise.all([remote.readManifest(), local.readManifest()])
   const localPost = after.manifest.posts.find(post => post.id === id)
   const remotePost = before.manifest.posts.find(post => post.id === id)
