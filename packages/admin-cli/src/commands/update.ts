@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { openMutationAdmin } from '../mutation'
 import type { PostSnapshot } from '@albaz/admin-core'
+import { postUpdateCommitMessage } from '@albaz/admin-git'
 
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
@@ -249,7 +250,7 @@ export const updatePost = async (
     ...request,
     color: request.color ?? context.color,
   })
-  const admin = await openMutationAdmin(context, `albaz: update ${formatPostReference(reference)}`)
+  const admin = await openMutationAdmin(context, postUpdateCommitMessage(reference.kind === 'id' ? { id: reference.value } : { routePath: reference.value }))
   const workflow = createAdminCliWorkflow(admin)
   const referenceText = formatPostReference(reference)
   let patch: UpdatePostIntent['patch'] = {}

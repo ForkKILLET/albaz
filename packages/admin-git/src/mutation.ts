@@ -1,9 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { revisionOf } from '@albaz/admin-core'
+import { PostNotFoundError, RevisionConflictError, revisionOf } from '@albaz/admin-core'
 import type { BlogRepository, MutationResult } from '@albaz/admin-core'
 import { MANIFEST_PATH } from '@albaz/schema'
+import type { ManifestV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
 
@@ -18,8 +19,17 @@ export class GitCommitError extends GitAdapterError {
   }
 }
 
+export type GitCommitMessage = string | ((before: ManifestV1, after: ManifestV1) => string)
+
+export const postUpdateCommitMessage = (selector: { id: string } | { routePath: string }): GitCommitMessage => (before, after) => {
+  const post = before.posts.find(post => 'id' in selector ? post.id === selector.id : post.route.path === selector.routePath)
+  if (! post) throw new PostNotFoundError('id' in selector ? selector.id : selector.routePath)
+  const next = after.posts.find(entry => entry.id === post.id)?.route.path
+  return `albaz: update ${post.route.path}${next && next !== post.route.path ? ` → ${next}` : ''}`
+}
+
 /** Git wraps persistence rather than individual domain commands. */
-export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, message: string, sync = false): BlogRepository => ({
+export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, message: GitCommitMessage, sync = false): BlogRepository => ({
   readManifest: () => repository.readManifest(),
   readContent: file => repository.readContent(file),
   validate: () => repository.validate(),
@@ -33,6 +43,14 @@ export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, m
       ...external,
     ])]
     const expected = await adapter.prepare(paths, external)
+    let summary = message
+    if (typeof summary !== 'string') {
+      const before = await repository.readManifest()
+      if (before.revision !== mutation.expectedManifestRevision) {
+        throw new RevisionConflictError('manifest', MANIFEST_PATH, mutation.expectedManifestRevision, before.revision)
+      }
+      summary = summary(before.manifest, mutation.manifest)
+    }
     const result = await repository.apply(mutation)
     const changed = [...new Set([...result.changes.map(change => change.path), ...external])]
     try {
@@ -51,7 +69,7 @@ export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, m
         }
         if (! revisions.has(file) || revisions.get(file) !== actual) throw new GitAdapterError('git_content_changed', `File changed after saving: ${file}`)
       }
-      const gitCommit = await adapter.commit(changed, message, expected)
+      const gitCommit = await adapter.commit(changed, summary, expected)
       return { ...result, gitCommit }
     }
     catch (cause) {

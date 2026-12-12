@@ -86,6 +86,15 @@ describe('Git-backed admin commands', () => {
     expect(git('status', '--porcelain')).toBe(' M blog/notes/other.md')
   })
 
+  it('uses routes in update commit messages even when the post is selected by ID', async () => {
+    await run('post', 'update', '--id', 'hello-id', '--title', 'New title', '--commit')
+    expect(git('log', '-1', '--format=%s')).toBe('albaz: update hello')
+    await run('post', 'update', 'hello', '--route-path', 'guides/hello', '--commit')
+    expect(git('log', '-1', '--format=%s')).toBe('albaz: update hello → guides/hello')
+    await run('post', 'update', '--id', 'hello-id', '--title', 'Third title', '--message', 'Custom update')
+    expect(git('log', '-1', '--format=%s')).toBe('Custom update')
+  })
+
   it('honors configured auto-commit, explicit opt-out and no-op commands', async () => {
     cliOptions.resolveCommit = () => true
     const before = git('rev-parse', 'HEAD')

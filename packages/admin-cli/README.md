@@ -148,6 +148,8 @@ albaz post sync notes/hello --message 'Update hello'
 
 写命令默认不提交。统一 CLI 的项目配置可设置 `git.autoCommit: true`；`--commit` 显式启用，`--no-commit` 显式关闭，`--message <message>` 自定义消息并启用提交（除非显式关闭）。所有成功的实际数据写入都可提交；取消、dry-run 或无变化不产生 commit。Git adapter 从 canonical data root 发现 repository，只暂存并提交本次 change set 中的文件。已有未提交修改的受影响文件会阻止操作；其他文件（包括已经暂存的文件）保留原状。`sync --commit` 还会提交本次确认的未暂存正文修改。若 Git 提交失败，数据不会回滚，错误 `git_commit_failed` 附带保存结果及文件路径，用户可手动处理 Git。Git hook、用户身份及签名配置沿用本机 Git。任何命令都不会自动 push、pull 或 fetch。
 
+`post update` 的默认提交说明使用文章路由，即使通过 `--id` 选择文章也是如此。修改路由时会同时记录旧、新路径，例如 `albaz: update notes/hello → guides/hello`。
+
 ### 发布
 
 ```sh

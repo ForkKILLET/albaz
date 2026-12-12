@@ -6,8 +6,8 @@ import {
   openFileSystemRepository, preparePublication, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
-import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, withGitCommit } from '@albaz/admin-git'
-import type { GitPublishOptions } from '@albaz/admin-git'
+import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
+import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateDeployment,
   AdminSyncContent, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
@@ -31,7 +31,7 @@ export interface AdminApiOptions {
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
   const workspaceId = createHash('sha256').update(options.dataDir).digest('hex')
   const openGit = () => GitAdapter.open(options.dataDir)
-  const mutation = async (request: { commit?: boolean, message?: string }, message: string, sync = false) => {
+  const mutation = async (request: { commit?: boolean, message?: string }, message: GitCommitMessage, sync = false) => {
     if (! (request.commit ?? (request.message !== undefined || options.autoCommit === true))) return admin
     return createAdminService({
       repository: withGitCommit(admin.repository, await openGit(), request.message ?? options.commitMessage ?? message, sync),
@@ -201,7 +201,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         case 'GET ': return admin.getPost(id)
         case 'PATCH ': {
           const { commit, message, ...command } = await readJson(request, AdminUpdatePost)
-          return (await mutation({ commit, message }, `albaz: update ${id}`)).updatePost({ id, ...command })
+          return (await mutation({ commit, message }, postUpdateCommitMessage({ id }))).updatePost({ id, ...command })
         }
         case 'DELETE ': {
           const { commit, message, ...command } = await readJson(request, AdminRemovePost)

@@ -197,6 +197,18 @@ describe('local admin HTTP API', () => {
     expect((await request(postPath + '/diff?ref=HEAD~1')).body).toMatchObject({ local: { post: { title: 'Git title' } }, remote: { post: { title: 'Hello' } }, differences: expect.arrayContaining(['title']) })
   })
 
+  it('uses the article route in automatic update and rename messages', async () => {
+    initGit()
+    await start({ autoCommit: true })
+    const update = async (patch: Record<string, string>) => {
+      const post = (await request(postPath)).body
+      return request(postPath, 'PATCH', { expected: { manifestRevision: post.manifestRevision }, patch })
+    }
+    expect(await update({ title: 'Git title' })).toMatchObject({ status: 200, body: { gitCommit: { message: 'albaz: update hello' } } })
+    expect(await update({ routePath: 'guides/hello' })).toMatchObject({ status: 200, body: { gitCommit: { message: 'albaz: update hello → guides/hello' } } })
+    expect(git(data, 'log', '-1', '--format=%s')).toBe('albaz: update hello → guides/hello')
+  })
+
   it('commits a reviewed set of blog files and leaves unrelated staged changes alone', async () => {
     initGit()
     const initial = git(data, 'rev-parse', 'HEAD')
