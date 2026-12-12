@@ -2,13 +2,14 @@ import { inject, type InjectionKey, type ShallowRef } from 'vue'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from './api'
+import type { UiMessage } from './i18n'
 
 export interface AdminContext {
   client: AdminClient
   snapshot: ShallowRef<BlogSnapshot | null>
   capabilities: ShallowRef<AdminCapabilities | null>
   refresh(): Promise<void>
-  notice: ShallowRef<string>
+  notice: ShallowRef<UiMessage | undefined>
 }
 
 export const adminContext: InjectionKey<AdminContext> = Symbol('admin')

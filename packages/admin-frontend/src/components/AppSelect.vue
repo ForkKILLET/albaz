@@ -3,8 +3,9 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 
 const props = defineProps<{
   label: string
-  options: readonly { value: T, label: string }[]
+  options: readonly { value: T, label: string, lang?: string }[]
   disabled?: boolean
+  hideLabel?: boolean
 }>()
 const model = defineModel<T>({ required: true })
 const id = useId()
@@ -77,7 +78,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 
 <template>
   <div class="select-field">
-    <span :id="id">{{ label }}</span>
+    <span :id="id" :class="{ 'select-label-hidden': hideLabel }">{{ label }}</span>
     <div class="select-control">
       <button
         class="select-trigger" type="button" role="combobox" :disabled="disabled || ! options.length"
@@ -85,12 +86,13 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
         :aria-activedescendant="open ? optionId(active) : undefined"
         @click="open ? open = false : show()" @blur="open = false" @keydown="onKeydown"
       >
-        <span>{{ options[selected]?.label }}</span>
+        <span :lang="options[selected]?.lang">{{ options[selected]?.label }}</span>
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" /></svg>
       </button>
       <ul v-if="open" :id="listId" class="select-popup" :aria-labelledby="id" role="listbox">
         <li
           v-for="(option, index) in options" :id="optionId(index)" :key="option.value" role="option"
+          :lang="option.lang"
           :aria-selected="index === selected" :class="{ active: index === active }"
           @mouseenter="active = index" @mousedown.prevent @click="choose(index)"
         >{{ option.label }}</li>
@@ -100,6 +102,7 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 </template>
 
 <style scoped>
+.select-label-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .select-control { position: relative; min-width: 0; }
 .select-trigger { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; text-align: left; }
 .select-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

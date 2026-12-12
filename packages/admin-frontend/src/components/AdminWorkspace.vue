@@ -4,15 +4,17 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from '../api'
-import { errorMessage } from '../api'
 import { adminContext } from '../context'
+import LanguageSwitch from './LanguageSwitch.vue'
+import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ client: AdminClient }>()
+const { t, n, describeError } = useAdminI18n()
 const route = useRoute()
 const snapshot = shallowRef<BlogSnapshot | null>(null)
 const capabilities = shallowRef<AdminCapabilities | null>(null)
-const notice = shallowRef('')
-const error = shallowRef('')
+const notice = shallowRef<UiMessage>()
+const error = shallowRef<UiMessage>()
 const loading = shallowRef(true)
 
 const refresh = async () => {
@@ -23,9 +25,9 @@ const refresh = async () => {
 
 const load = async () => {
   loading.value = true
-  error.value = ''
+  error.value = undefined
   try { await refresh() }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
 }
 
@@ -36,25 +38,28 @@ onMounted(load)
 <template>
   <div class="workspace">
     <header class="workspace-header">
-      <nav class="crumb" aria-label="Breadcrumb">
+      <nav class="crumb" :aria-label="t('breadcrumb')">
         <RouterLink to="/">~</RouterLink><span>/</span>
-        <RouterLink to="/">admin</RouterLink>
-        <template v-if="route.name !== 'posts'"><span>/</span><span>{{ route.name === 'create' ? 'new' : 'edit' }}</span></template>
+        <RouterLink to="/">{{ t('admin') }}</RouterLink>
+        <template v-if="route.name !== 'posts'"><span>/</span><span>{{ t(route.name === 'create' ? 'newCrumb' : 'editCrumb') }}</span></template>
       </nav>
-      <span class="session-indicator"><span class="status-dot"></span> Local session</span>
+      <div class="actions header-actions">
+        <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
+        <LanguageSwitch />
+      </div>
     </header>
     <main class="workspace-main">
       <aside class="sidebar">
-        <nav aria-label="Admin navigation">
-          <RouterLink to="/" class="nav-link active">Posts <span v-if="snapshot" class="count">{{ snapshot.manifest.posts.length }}</span></RouterLink>
+        <nav :aria-label="t('adminNavigation')">
+          <RouterLink to="/" class="nav-link active">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
         </nav>
       </aside>
       <section class="page">
-        <div v-if="notice" class="notice" role="status">{{ notice }} <button class="text-button" @click="notice = ''">Dismiss</button></div>
-        <div v-if="loading" role="status">Loading…</div>
+        <div v-if="notice" class="notice" role="status">{{ notice() }} <button class="text-button" @click="notice = undefined">{{ t('dismiss') }}</button></div>
+        <div v-if="loading" role="status">{{ t('loading') }}</div>
         <div v-else-if="error" class="fields">
-          <p role="alert" class="error">{{ error }}</p>
-          <button @click="load">Retry</button>
+          <p role="alert" class="error">{{ error() }}</p>
+          <button @click="load">{{ t('retry') }}</button>
         </div>
         <RouterView v-else :key="route.fullPath" />
       </section>

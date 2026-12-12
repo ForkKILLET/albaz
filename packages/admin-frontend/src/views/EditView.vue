@@ -9,8 +9,10 @@ import { createCommand, draftChanged, emptyDraft, postDraft, updateCommand } fro
 import type { PostDraft } from '../editor'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
+import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
+const { t, d, n, message, describeError } = useAdminI18n()
 const { client, snapshot, capabilities, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
@@ -19,13 +21,13 @@ const original = shallowRef<PostSnapshot>()
 const creationRevision = ref('')
 const loading = ref(true)
 const busy = ref(false)
-const error = ref('')
-const validation = ref<Record<string, string>>({})
+const error = ref<UiMessage>()
+const validation = ref<Record<string, UiMessage>>({})
 const conflict = ref(false)
 const latest = shallowRef<PostSnapshot>()
 const savedButUnavailable = ref(false)
-const tabs = [{ id: 'content', label: 'Content' }, { id: 'metadata', label: 'Metadata' }] as const
-type EditorTab = typeof tabs[number]['id']
+const tabs = ['content', 'metadata'] as const
+type EditorTab = typeof tabs[number]
 const activeTab = ref<EditorTab>(props.id === undefined ? 'metadata' : 'content')
 const editorId = useId()
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
@@ -51,7 +53,7 @@ const syncDraft = (next: PostDraft) => {
 
 const load = async () => {
   loading.value = true
-  error.value = ''
+  error.value = undefined
   validation.value = {}
   try {
     if (props.id !== undefined) {
@@ -71,7 +73,7 @@ const load = async () => {
     latest.value = undefined
     tagInput.value = ''
   }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
 }
 
@@ -104,8 +106,8 @@ const navigateTabs = (event: KeyboardEvent, current: EditorTab) => {
   document.getElementById(tabId(next))?.focus()
 }
 
-const revealMetadataError = async (message: string) => {
-  error.value = message
+const revealMetadataError = async (feedback: UiMessage) => {
+  error.value = feedback
   activeTab.value = 'metadata'
   await nextTick()
   errorNotice.value?.focus()
@@ -128,21 +130,24 @@ const syncScroll = (from?: Element | null, to?: Element | null) => {
 }
 
 const mutationNotice = (result: MutationResult) => result.gitCommit?.state === 'committed'
-  ? 'Saved and committed to Git.'
-  : 'Saved locally.'
+  ? message('savedAndCommitted')
+  : message('saved')
 
 const save = async () => {
   if (loading.value || busy.value || savedButUnavailable.value || conflict.value || (! isNew.value && ! dirty.value)) return
   if (! isNew.value && ! original.value) return
   addTag()
   validation.value = {}
-  error.value = ''
+  error.value = undefined
   const command = isNew.value
     ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions() })
     : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions() })
   if (! command.success) {
-    validation.value = Object.fromEntries(command.error.issues.map(issue => [issue.path.join('.'), issue.message]))
-    await revealMetadataError('Check the highlighted fields before saving.')
+    validation.value = Object.fromEntries(command.error.issues.map(issue => {
+      const path = issue.path.join('.')
+      return [path, ['routePath', 'patch.routePath', 'content.path'].includes(path) ? message('invalidPath') : () => issue.message]
+    }))
+    await revealMetadataError(message('checkFields'))
     return
   }
   busy.value = true
@@ -171,23 +176,23 @@ const save = async () => {
     }
     catch (cause) {
       savedButUnavailable.value = true
-      error.value = 'Saved, but could not reload the current data: ' + errorMessage(cause)
+      error.value = message('savedReloadFailed', {}, errorMessage(cause))
     }
   }
   catch (cause) {
     if (cause instanceof ApiError && cause.code === 'revision_conflict') {
       conflict.value = true
-      error.value = 'The article or manifest changed outside this editor. Your edits are preserved. Compare the latest version or reload it explicitly.'
+      error.value = message('conflict')
     }
     else if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
       savedButUnavailable.value = true
-      error.value = 'The data was saved, but Git commit failed. ' + cause.message
-      notice.value = 'Review the Git working tree before publishing.'
+      error.value = message('commitFailed', {}, cause.message)
+      notice.value = message('reviewGit')
     }
     else if (cause instanceof ApiError && ['manifest_invalid', 'content_already_exists'].includes(cause.code)) {
-      await revealMetadataError(errorMessage(cause))
+      await revealMetadataError(describeError(cause))
     }
-    else error.value = errorMessage(cause)
+    else error.value = describeError(cause)
   }
   finally { busy.value = false }
 }
@@ -195,11 +200,11 @@ const save = async () => {
 const compareLatest = async () => {
   if (! props.id) return
   try { latest.value = await client.post(props.id) }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) { error.value = describeError(cause) }
 }
 
 const reload = async () => {
-  if (busy.value || (dirty.value && ! window.confirm('Discard unsaved changes and reload the latest version?'))) return
+  if (busy.value || (dirty.value && ! window.confirm(t('confirmReload')))) return
   await load()
 }
 
@@ -211,20 +216,20 @@ const refreshCreationRevision = async () => {
     snapshot.value = current
     creationRevision.value = current.revision
     conflict.value = false
-    error.value = ''
+    error.value = undefined
   }
-  catch (cause) { error.value = errorMessage(cause) }
+  catch (cause) { error.value = describeError(cause) }
   finally { busy.value = false }
 }
 
 const remove = async () => {
   if (! original.value || busy.value || dirty.value || conflict.value || savedButUnavailable.value) return
-  if (! window.confirm(`Remove "${original.value.post.title}" from the blog? The content file will be retained.`)) return
+  if (! window.confirm(t('confirmRemove', { title: original.value.post.title }))) return
   busy.value = true
-  error.value = ''
+  error.value = undefined
   try {
     const result = await client.removePost(original.value.post.id, { expectedManifestRevision: original.value.manifestRevision, ...commitOptions() })
-    notice.value = `Removed article reference. Content retained at ${result.retainedContentPath}.`
+    notice.value = message('removed', { path: result.retainedContentPath })
     busy.value = false
     await router.push('/')
   }
@@ -232,14 +237,14 @@ const remove = async () => {
     if (cause instanceof ApiError && cause.code === 'revision_conflict') conflict.value = true
     if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
       savedButUnavailable.value = true
-      notice.value = 'Article reference removed, but Git commit failed. Review the Git working tree.'
+      notice.value = message('removedCommitFailed')
     }
-    error.value = errorMessage(cause)
+    error.value = describeError(cause)
   }
   finally { busy.value = false }
 }
 
-const leave = () => ! busy.value && (! dirty.value || window.confirm('Discard unsaved changes?'))
+const leave = () => ! busy.value && (! dirty.value || window.confirm(t('confirmDiscard')))
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
 const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.value) event.preventDefault() }
@@ -259,108 +264,108 @@ onUnmounted(() => {
   window.removeEventListener('keydown', shortcuts)
 })
 
-const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)
+const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
 </script>
 
 <template>
   <div class="page-heading">
     <div>
-      <RouterLink to="/" class="back-link">← Posts</RouterLink>
-      <h1>{{ isNew ? 'New post' : draft.title || 'Edit post' }}</h1>
-      <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">Updated {{ new Date(original.post.updatedAt).toLocaleString() }}</time></p>
+      <RouterLink to="/" class="back-link">{{ t('backToPosts') }}</RouterLink>
+      <h1>{{ isNew ? t('newPost') : draft.title || t('editPost') }}</h1>
+      <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
     </div>
     <div class="actions">
-      <span v-if="dirty" class="unsaved" role="status">Unsaved changes</span>
-      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || loading" @click="reload">Reload</button>
-      <button class="primary" :disabled="busy || loading || conflict || savedButUnavailable || (! isNew && (! original || ! dirty))" @click="save">{{ busy ? 'Saving…' : isNew ? 'Create post' : 'Save' }}</button>
+      <span v-if="dirty" class="unsaved" role="status">{{ t('unsaved') }}</span>
+      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || loading" @click="reload">{{ t('reload') }}</button>
+      <button class="primary" :disabled="busy || loading || conflict || savedButUnavailable || (! isNew && (! original || ! dirty))" @click="save">{{ t(busy ? 'saving' : isNew ? 'createPost' : 'save') }}</button>
     </div>
   </div>
-  <p v-if="loading" role="status">Loading article…</p>
+  <p v-if="loading" role="status">{{ t('loadingArticle') }}</p>
   <template v-else>
     <div v-if="error" class="editor-error">
-      <p ref="errorNotice" class="error" role="alert" tabindex="-1">{{ error }}</p>
+      <p ref="errorNotice" class="error" role="alert" tabindex="-1">{{ error() }}</p>
       <div class="actions" v-if="conflict">
-        <button v-if="! isNew" @click="compareLatest">Compare latest</button>
-        <button v-if="isNew" @click="refreshCreationRevision">Keep draft and use latest manifest</button>
-        <button v-else @click="reload">Discard draft and reload</button>
+        <button v-if="! isNew" @click="compareLatest">{{ t('compareLatest') }}</button>
+        <button v-if="isNew" @click="refreshCreationRevision">{{ t('keepDraft') }}</button>
+        <button v-else @click="reload">{{ t('discardAndReload') }}</button>
       </div>
-      <RouterLink v-if="savedButUnavailable" to="/">Return to posts</RouterLink>
+      <RouterLink v-if="savedButUnavailable" to="/">{{ t('returnToPosts') }}</RouterLink>
       <div v-if="latest" class="comparison">
-        <div><h2>Your draft</h2><pre>{{ JSON.stringify({ ...draft, text: undefined }, null, 2) }}</pre><pre>{{ draft.text }}</pre></div>
-        <div><h2>Latest on disk</h2><pre>{{ JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) }}</pre><pre>{{ latest.content.text }}</pre></div>
+        <div><h2>{{ t('yourDraft') }}</h2><pre>{{ JSON.stringify({ ...draft, text: undefined }, null, 2) }}</pre><pre>{{ draft.text }}</pre></div>
+        <div><h2>{{ t('latestOnDisk') }}</h2><pre>{{ JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) }}</pre><pre>{{ latest.content.text }}</pre></div>
       </div>
     </div>
     <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="save">
-      <div class="editor-tabs" role="tablist" aria-label="Post editor">
-        <button v-for="tab in tabs" :id="tabId(tab.id)" :key="tab.id" type="button" role="tab"
-          :aria-selected="activeTab === tab.id" :aria-controls="panelId(tab.id)" :tabindex="activeTab === tab.id ? 0 : -1"
-          @click="activeTab = tab.id" @keydown="navigateTabs($event, tab.id)">{{ tab.label }}</button>
+      <div class="editor-tabs" role="tablist" :aria-label="t('editor')">
+        <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab"
+          :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
+          @click="activeTab = tab" @keydown="navigateTabs($event, tab)">{{ t(tab) }}</button>
       </div>
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
-        <fieldset class="metadata-fields" aria-label="Post metadata" :disabled="busy || savedButUnavailable">
-          <label>Title <input v-model="draft.title" placeholder="Article title" /></label>
+        <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || savedButUnavailable">
+          <label>{{ t('title') }} <input v-model="draft.title" :placeholder="t('articleTitle')" /></label>
           <div class="tag-editor">
-            <label for="tag-input">Tags</label>
+            <label for="tag-input">{{ t('tags') }}</label>
             <div v-if="draft.tags.length" class="tags">
               <span v-for="(tag, index) in draft.tags" :key="index" class="tag editable-tag">
                 <span class="tag-label">{{ tag }}</span>
-                <button type="button" class="tag-remove" :aria-label="'Remove tag ' + tag" @click="removeTag(index)"><span aria-hidden="true">×</span></button>
+                <button type="button" class="tag-remove" :aria-label="t('removeTag', { tag })" @click="removeTag(index)"><span aria-hidden="true">×</span></button>
               </span>
             </div>
-            <div class="actions tag-input"><input id="tag-input" ref="tagField" v-model="tagInput" placeholder="Add a tag" @keydown.enter.prevent="addTag" /><button type="button" :disabled="! tagInput.trim()" @click="addTag">Add</button></div>
+            <div class="actions tag-input"><input id="tag-input" ref="tagField" v-model="tagInput" :placeholder="t('addTag')" @keydown.enter.prevent="addTag" /><button type="button" :disabled="! tagInput.trim()" @click="addTag">{{ t('add') }}</button></div>
           </div>
-          <label class="full-width">Summary <textarea v-model="draft.summary" rows="2" placeholder="Short description"></textarea></label>
+          <label class="full-width">{{ t('summary') }} <textarea v-model="draft.summary" rows="2" :placeholder="t('summaryPlaceholder')"></textarea></label>
           <div class="file-fields full-width">
             <label>
-              Route path
+              {{ t('routePath') }}
               <input v-model="draft.routePath" spellcheck="false" :aria-invalid="!! fieldError('routePath', 'patch.routePath')" :aria-describedby="fieldError('routePath', 'patch.routePath') ? 'route-path-error route-path-help' : 'route-path-help'" placeholder="notes/hello" />
               <span v-if="fieldError('routePath', 'patch.routePath')" id="route-path-error" class="error">{{ fieldError('routePath', 'patch.routePath') }}</span>
-              <span id="route-path-help" class="muted">Public route, relative to /post.</span>
+              <span id="route-path-help" class="muted">{{ t('routeHelp') }}</span>
             </label>
             <label v-if="isNew">
-              Content path
+              {{ t('contentPath') }}
               <input v-model="draft.contentPath" spellcheck="false" :aria-invalid="!! fieldError('content.path')" :aria-describedby="fieldError('content.path') ? 'content-path-error content-path-help' : 'content-path-help'" @input="contentPathEdited = true" />
               <span v-if="fieldError('content.path')" id="content-path-error" class="error">{{ fieldError('content.path') }}</span>
-              <span id="content-path-help" class="muted">File path relative to the data directory.</span>
+              <span id="content-path-help" class="muted">{{ t('contentPathHelp') }}</span>
             </label>
             <dl v-else class="file-path">
-              <dt>Content path</dt>
+              <dt>{{ t('contentPath') }}</dt>
               <dd><code>{{ draft.contentPath }}</code></dd>
             </dl>
-            <AppSelect v-model="draft.mediaType" label="Media type" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
+            <AppSelect v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
         </fieldset>
       </section>
       <section v-show="activeTab === 'content'" :id="panelId('content')" role="tabpanel" :aria-labelledby="tabId('content')" class="body-editor">
-        <div v-if="draft.routePath || draft.tags.length" class="metadata-overview" role="group" aria-label="Post summary">
+        <div v-if="draft.routePath || draft.tags.length" class="metadata-overview" role="group" :aria-label="t('postSummary')">
           <code v-if="draft.routePath" class="muted">/{{ draft.routePath }}</code>
           <span v-if="draft.tags.length" class="tags">
             <span v-for="(tag, index) in draft.tags" :key="index" class="tag">{{ tag }}</span>
           </span>
         </div>
         <div class="editor-toolbar">
-          <div class="mode-switch" role="group" aria-label="Editor mode">
-            <button type="button" v-for="value in (['source', 'preview', 'split'] as const)" :key="value" :aria-pressed="mode === value" @click="mode = value">{{ value[0].toUpperCase() + value.slice(1) }}</button>
+          <div class="mode-switch" role="group" :aria-label="t('editorMode')">
+            <button type="button" v-for="value in (['source', 'preview', 'split'] as const)" :key="value" :aria-pressed="mode === value" @click="mode = value">{{ t(value) }}</button>
           </div>
           <span class="muted media-label">{{ draft.mediaType }}</span>
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
-          <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" aria-label="Article content" spellcheck="false" placeholder="Write your article…" :disabled="busy || savedButUnavailable" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
+          <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
           <ContentPreview v-if="mode !== 'source'" ref="preview" :text="draft.text" :media-type="draft.mediaType" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
-          <span>{{ draft.text.length }} characters · Ctrl/Cmd+S to save</span>
-          <span v-if="mode !== 'source'">Isolated preview · external resources are not loaded.</span>
+          <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>
+          <span v-if="mode !== 'source'">{{ t('previewHint') }}</span>
         </div>
       </section>
       <fieldset v-if="capabilities?.git" class="save-options" :disabled="busy || savedButUnavailable">
-        <legend>Save options</legend>
-        <label class="check-label"><input type="checkbox" :checked="shouldCommit" @change="commit = ($event.target as HTMLInputElement).checked" /> Commit on save</label>
-        <label v-if="shouldCommit">Commit message <input v-model="commitMessage" placeholder="Default message" /></label>
+        <legend>{{ t('saveOptions') }}</legend>
+        <label class="check-label"><input type="checkbox" :checked="shouldCommit" @change="commit = ($event.target as HTMLInputElement).checked" /> {{ t('commitOnSave') }}</label>
+        <label v-if="shouldCommit">{{ t('commitMessage') }} <input v-model="commitMessage" :placeholder="t('commitPlaceholder')" /></label>
       </fieldset>
-      <section v-if="! isNew" class="remove-post" aria-label="Post removal">
-        <button type="button" class="danger-button" :disabled="busy || savedButUnavailable || dirty || conflict" @click="remove">Remove post</button>
-        <p class="muted small">The article's content file is retained.</p>
+      <section v-if="! isNew" class="remove-post" :aria-label="t('postRemoval')">
+        <button type="button" class="danger-button" :disabled="busy || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
+        <p class="muted small">{{ t('retained') }}</p>
       </section>
     </form>
   </template>

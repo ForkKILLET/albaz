@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import '@albaz/frontend-shared/style.css'
 import './style.css'
@@ -6,6 +6,7 @@ import App from './App.vue'
 import PostsView from './views/PostsView.vue'
 import EditView from './views/EditView.vue'
 import { readSession } from './session'
+import { createAdminI18n, localeKey, resolveLocale } from './i18n'
 
 const session = readSession(new URL(window.location.href), sessionStorage)
 history.replaceState(history.state, '', session.cleanUrl)
@@ -20,4 +21,10 @@ const router = createRouter({
   ],
 })
 
-createApp(App, { initialToken: session.token }).use(router).mount('#app')
+const i18n = createAdminI18n(resolveLocale(localStorage.getItem(localeKey), navigator.languages))
+watch(i18n.global.locale, locale => {
+  document.documentElement.lang = locale
+  document.title = i18n.global.t('appTitle')
+}, { immediate: true })
+
+createApp(App, { initialToken: session.token }).use(router).use(i18n).mount('#app')

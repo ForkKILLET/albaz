@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import type { ManifestMediaType } from '@albaz/schema'
+import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ text: string, mediaType: ManifestMediaType }>()
+const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [] }>()
 const frame = useTemplateRef('frame')
 const html = ref('')
-const error = ref('')
+const error = ref<UiMessage>()
 let scrollListener: AbortController | undefined
 
 // Same-origin access is for measuring and scrolling the document only. The
@@ -39,20 +41,20 @@ body{padding:1rem;margin:0}a{color:#646cff}img{max-width:100%}pre{white-space:pr
 watch(() => [props.text, props.mediaType] as const, async ([text, mediaType], _, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
-  error.value = ''
+  error.value = undefined
   try {
     // Keep the preview self-contained. Local asset serving is a separate feature.
     const body = mediaType === 'text/html' ? text : await (await import('@albaz/frontend-shared')).renderMarkdown(text, (href, kind) => kind === 'image' && href.startsWith('data:image/') ? href : href.startsWith('#') ? href : '#')
     if (current) html.value = previewDocument(body)
   }
-  catch (cause) { if (current) error.value = cause instanceof Error ? cause.message : String(cause) }
+  catch (cause) { if (current) error.value = message('previewFailed', {}, cause instanceof Error ? cause.message : String(cause)) }
 }, { immediate: true })
 </script>
 
 <template>
-  <p v-if="error" class="preview-message error" role="alert">{{ error }}</p>
-  <iframe v-else-if="html" ref="frame" title="Article preview" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="html" @load="observeScroll"></iframe>
-  <p v-else class="preview-message" role="status">Rendering preview…</p>
+  <p v-if="error" class="preview-message error" role="alert">{{ error() }}</p>
+  <iframe v-else-if="html" ref="frame" :title="t('articlePreview')" sandbox="allow-same-origin" referrerpolicy="no-referrer" :srcdoc="html" @load="observeScroll"></iframe>
+  <p v-else class="preview-message" role="status">{{ t('rendering') }}</p>
 </template>
 
 <style scoped>

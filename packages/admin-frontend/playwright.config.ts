@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: './e2e',
   use: {
     browserName: 'chromium',
+    locale: 'en-US',
     launchOptions: {
       executablePath: process.env.ALBAZ_CHROMIUM_PATH,
     },
