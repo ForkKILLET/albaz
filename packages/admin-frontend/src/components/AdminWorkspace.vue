@@ -38,9 +38,12 @@ const commitOnSave = preference('commitOnSave', () => capabilities.value?.autoCo
 const customCommitMessage = preference('customCommitMessage', () => false)
 
 const refresh = async () => {
-  const [next, nextCapabilities] = await Promise.all([props.client.snapshot(), props.client.capabilities()])
-  snapshot.value = next
-  capabilities.value = nextCapabilities
+  const [next, nextCapabilities] = await Promise.allSettled([props.client.snapshot(), props.client.capabilities()])
+  if (nextCapabilities.status === 'rejected') throw nextCapabilities.reason
+  capabilities.value = nextCapabilities.value
+  snapshot.value = next.status === 'fulfilled' ? next.value : null
+  error.value = next.status === 'rejected' ? describeError(next.reason) : undefined
+  if (next.status === 'rejected') throw next.reason
 }
 
 const load = async () => {
@@ -67,7 +70,7 @@ onMounted(load)
             <span>/</span><span :aria-current="index === postSegments.length - 1 ? 'page' : undefined">{{ segment }}</span>
           </template>
         </template>
-        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'versions' ? 'versions' : 'newCrumb') }}</span></template>
+        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'versions' ? 'versions' : route.name === 'overview' ? 'overview' : 'newCrumb') }}</span></template>
       </nav>
       <div class="actions header-actions">
         <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
@@ -77,7 +80,8 @@ onMounted(load)
     <main class="workspace-main">
       <aside class="sidebar">
         <nav :aria-label="t('adminNavigation')">
-          <RouterLink to="/" class="nav-link" :class="{ active: route.name !== 'versions' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
+          <RouterLink to="/overview" class="nav-link" active-class="active">{{ t('overview') }}</RouterLink>
+          <RouterLink to="/" class="nav-link" :class="{ active: route.name !== 'versions' && route.name !== 'overview' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
           <RouterLink v-if="capabilities?.git" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
         </nav>
       </aside>
@@ -87,7 +91,7 @@ onMounted(load)
           <IconButton icon="x" :label="t('dismiss')" @click="notice = undefined" />
         </div>
         <div v-if="loading" role="status">{{ t('loading') }}</div>
-        <div v-else-if="error" class="fields">
+        <div v-else-if="error && (route.name !== 'overview' || ! capabilities)" class="fields">
           <p role="alert" class="error">{{ error() }}</p>
           <button @click="load">{{ t('retry') }}</button>
         </div>

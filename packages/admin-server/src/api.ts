@@ -22,6 +22,7 @@ export interface AdminApiOptions {
   autoCommit?: boolean
   commitMessage?: string
   resolveDeployment?: ResolveDeploymentEndpoint
+  deploymentUrl?: string
   publication?: GitPublishOptions
 }
 
@@ -49,7 +50,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return false
       throw cause
     })
-    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, publish: git && !! options.publication }
+    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, deploymentUrl: options.deploymentUrl, publish: git && !! options.publication }
   }
   const publication = async () => {
     if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')

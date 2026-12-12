@@ -49,6 +49,7 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
     createFrontend,
     autoCommit: options.commit ?? (options.message !== undefined || config.git?.autoCommit === true),
     commitMessage: options.message,
+    deploymentUrl: site ?? endpoint,
     resolveDeployment: site
       ? signal => discoverDataEndpoint(site, fetch, signal)
       : endpoint ? () => endpoint : undefined,

@@ -48,4 +48,5 @@ export interface RemovePostCommand {
 export interface SyncContentCommand {
   expectedManifestRevision: Revision
   ids?: string[]
+  contentRevisions?: Record<string, Revision>
 }

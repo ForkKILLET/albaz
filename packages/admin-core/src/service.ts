@@ -200,6 +200,10 @@ export class AdminService {
 
     for (const post of selected) {
       const content = await this.repository.readContent(post.content.path)
+      const expectedRevision = command.contentRevisions?.[post.id]
+      if (expectedRevision !== undefined && expectedRevision !== content.revision) {
+        throw new RevisionConflictError('content', post.content.path, expectedRevision, content.revision)
+      }
       const previousRevision = post.content.revision ?? null
       const state = previousRevision === null
         ? 'initialized'

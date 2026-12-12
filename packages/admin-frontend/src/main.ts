@@ -6,6 +6,7 @@ import App from './App.vue'
 import PostsView from './views/PostsView.vue'
 import EditView from './views/EditView.vue'
 import VersionsView from './views/VersionsView.vue'
+import OverviewView from './views/OverviewView.vue'
 import { readSession } from './session'
 import { createAdminI18n, localeKey, resolveLocale } from './i18n'
 
@@ -16,6 +17,7 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'posts', component: PostsView },
+    { path: '/overview', name: 'overview', component: OverviewView },
     { path: '/new', name: 'create', component: EditView },
     { path: '/post/:routePath+', name: 'edit', component: EditView,
       props: route => ({ routePath: (route.params.routePath as string[]).join('/') }) },

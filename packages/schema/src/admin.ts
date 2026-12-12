@@ -41,7 +41,7 @@ export type AdminUpdatePost = z.infer<typeof AdminUpdatePost>
 
 export const AdminRemovePost = z.strictObject({ ...revision, ...commit })
 export type AdminRemovePost = z.infer<typeof AdminRemovePost>
-export const AdminSyncContent = z.strictObject({ ...revision, ...commit, ids: z.array(id).optional() })
+export const AdminSyncContent = z.strictObject({ ...revision, ...commit, ids: z.array(id).optional(), contentRevisions: z.record(id, ContentRevision).optional() })
 export type AdminSyncContent = z.infer<typeof AdminSyncContent>
 export const AdminPlanMove = z.strictObject({ destinationPath: ManifestRelativePath })
 export type AdminPlanMove = z.infer<typeof AdminPlanMove>
@@ -76,6 +76,7 @@ export interface AdminCapabilities {
   autoCommit: boolean
   git: boolean
   deployment: boolean
+  deploymentUrl?: string
   publish: boolean
 }
 

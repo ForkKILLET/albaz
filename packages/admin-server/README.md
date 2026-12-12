@@ -31,7 +31,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | POST | `/posts` | `AdminCreatePost` → mutation result and new ID |
 | PATCH | `/posts/:id` | `AdminUpdatePost` → mutation result |
 | DELETE | `/posts/:id` | `AdminRemovePost` → removal result (retains content file) |
-| POST | `/sync` | `AdminSyncContent` → content sync result |
+| POST | `/sync` | `AdminSyncContent` → content sync result; optional `contentRevisions` checks reviewed revisions by post ID |
 | POST | `/posts/:id/move/plan` | `AdminPlanMove` → content move plan |
 | POST | `/posts/:id/move` | `AdminMoveContent` → content move result |
 | GET | `/git/status` | Local Git status |
