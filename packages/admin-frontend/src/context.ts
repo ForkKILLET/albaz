@@ -1,4 +1,4 @@
-import { inject, type InjectionKey, type ShallowRef } from 'vue'
+import { inject, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from './api'
@@ -8,6 +8,8 @@ export interface AdminContext {
   client: AdminClient
   snapshot: ShallowRef<BlogSnapshot | null>
   capabilities: ShallowRef<AdminCapabilities | null>
+  commitOnSave: Ref<boolean>
+  customCommitMessage: Ref<boolean>
   refresh(): Promise<void>
   notice: ShallowRef<UiMessage | undefined>
 }

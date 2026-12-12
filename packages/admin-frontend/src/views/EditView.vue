@@ -9,11 +9,12 @@ import { createCommand, draftChanged, emptyDraft, postDraft, updateCommand } fro
 import type { PostDraft } from '../editor'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
+import CommitDialog from '../components/CommitDialog.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
 const { t, d, n, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, refresh, notice } = useAdmin()
+const { client, snapshot, capabilities, commitOnSave, customCommitMessage, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -39,13 +40,22 @@ const errorNotice = useTemplateRef('errorNotice')
 const tagField = useTemplateRef('tagField')
 const mediaOptions = [{ value: 'text/markdown', label: 'Markdown' }, { value: 'text/html', label: 'HTML' }] as const
 const tagInput = ref('')
-const commit = ref<boolean | undefined>()
-const commitMessage = ref('')
+const confirmCommit = ref(false)
+const saveOptions = useTemplateRef('saveOptions')
+const saveState = ref<'saved' | 'savedPending' | 'committed'>()
 const contentPathEdited = ref(false)
 const isNew = computed(() => props.id === undefined)
 const dirty = computed(() => ! savedButUnavailable.value && (draftChanged(baseline.value, draft) || !! tagInput.value.trim()))
-const shouldCommit = computed(() => commit.value ?? capabilities.value?.autoCommit ?? false)
-const commitOptions = () => ({ ...(commit.value !== undefined ? { commit: commit.value } : {}), ...(shouldCommit.value && commitMessage.value.trim() ? { message: commitMessage.value.trim() } : {}) })
+const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
+const saveDisabled = computed(() => loading.value || busy.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
+const closeSaveOptions = (focus = false) => {
+  if (saveOptions.value) saveOptions.value.open = false
+  if (focus) saveOptions.value?.querySelector('summary')?.focus()
+}
+const requestSave = () => {
+  if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = true
+  else void save(shouldCommit.value)
+}
 const syncDraft = (next: PostDraft) => {
   Object.assign(draft, next, { tags: [...next.tags] })
   baseline.value = { ...next, tags: [...next.tags] }
@@ -129,19 +139,38 @@ const syncScroll = (from?: Element | null, to?: Element | null) => {
   mirrored.set(to, to.scrollTop)
 }
 
-const mutationNotice = (result: MutationResult) => result.gitCommit?.state === 'committed'
-  ? message('savedAndCommitted')
-  : message('saved')
+const afterSave = async (createdId?: string) => {
+  syncDraft(draft)
+  // Do not retry a write that succeeded, even if the follow-up read fails.
+  try {
+    await refresh()
+    if (isNew.value) {
+      createdId ??= snapshot.value?.manifest.posts.find(post => post.route.path === draft.routePath)?.id
+      if (! createdId) throw new Error(t('postNotFound'))
+      busy.value = false
+      await router.replace({ name: 'edit', params: { id: createdId } })
+    }
+    else {
+      original.value = await client.post(props.id!)
+      syncDraft(postDraft(original.value))
+    }
+  }
+  catch (cause) {
+    savedButUnavailable.value = true
+    error.value = message('savedReloadFailed', {}, errorMessage(cause))
+  }
+}
 
-const save = async () => {
-  if (loading.value || busy.value || savedButUnavailable.value || conflict.value || (! isNew.value && ! dirty.value)) return
-  if (! isNew.value && ! original.value) return
+const save = async (commit = false, summary?: string) => {
+  confirmCommit.value = false
+  if (saveDisabled.value) return
   addTag()
   validation.value = {}
   error.value = undefined
+  const commitOptions = { commit, ...(summary === undefined ? {} : { message: summary }) }
   const command = isNew.value
-    ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions() })
-    : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions() })
+    ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions })
+    : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions })
   if (! command.success) {
     validation.value = Object.fromEntries(command.error.issues.map(issue => {
       const path = issue.path.join('.')
@@ -160,24 +189,9 @@ const save = async () => {
       result = created
     }
     else result = await client.updatePost(props.id!, AdminUpdatePost.parse(command.data))
-    syncDraft(draft)
-    notice.value = mutationNotice(result)
-    // The mutation has already succeeded. A subsequent refresh failure must not cause a duplicate save.
-    try {
-      await refresh()
-      if (createdId !== undefined) {
-        busy.value = false
-        await router.replace({ name: 'edit', params: { id: createdId } })
-      }
-      else {
-        original.value = await client.post(props.id!)
-        syncDraft(postDraft(original.value))
-      }
-    }
-    catch (cause) {
-      savedButUnavailable.value = true
-      error.value = message('savedReloadFailed', {}, errorMessage(cause))
-    }
+    saveState.value = result.gitCommit?.state === 'committed' ? 'committed' : capabilities.value?.git && result.changes.length ? 'savedPending' : 'saved'
+    notice.value = message(saveState.value === 'committed' ? 'savedAndCommitted' : saveState.value)
+    await afterSave(createdId)
   }
   catch (cause) {
     if (cause instanceof ApiError && cause.code === 'revision_conflict') {
@@ -185,9 +199,13 @@ const save = async () => {
       error.value = message('conflict')
     }
     else if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
-      savedButUnavailable.value = true
+      saveState.value = 'savedPending'
+      await afterSave()
       error.value = message('commitFailed', {}, cause.message)
-      notice.value = message('reviewGit')
+      notice.value = error.value
+    }
+    else if (cause instanceof ApiError && cause.code === 'git_dirty_paths') {
+      error.value = message('saveCommitBlocked', {}, cause.message)
     }
     else if (cause instanceof ApiError && ['manifest_invalid', 'content_already_exists'].includes(cause.code)) {
       await revealMetadataError(describeError(cause))
@@ -228,17 +246,13 @@ const remove = async () => {
   busy.value = true
   error.value = undefined
   try {
-    const result = await client.removePost(original.value.post.id, { expectedManifestRevision: original.value.manifestRevision, ...commitOptions() })
+    const result = await client.removePost(original.value.post.id, { expectedManifestRevision: original.value.manifestRevision, commit: false })
     notice.value = message('removed', { path: result.retainedContentPath })
     busy.value = false
     await router.push('/')
   }
   catch (cause) {
     if (cause instanceof ApiError && cause.code === 'revision_conflict') conflict.value = true
-    if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
-      savedButUnavailable.value = true
-      notice.value = message('removedCommitFailed')
-    }
     error.value = describeError(cause)
   }
   finally { busy.value = false }
@@ -251,7 +265,7 @@ const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.val
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    void save()
+    if (! confirmCommit.value) void save()
   }
 }
 onMounted(() => {
@@ -275,11 +289,25 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
     </div>
     <div class="actions">
-      <span v-if="dirty" class="unsaved" role="status">{{ t('unsaved') }}</span>
+      <span v-if="dirty || saveState" :class="dirty ? 'unsaved' : 'muted'" role="status">{{ t(dirty ? 'unsaved' : saveState!) }}</span>
       <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || loading" @click="reload">{{ t('reload') }}</button>
-      <button class="primary" :disabled="busy || loading || conflict || savedButUnavailable || (! isNew && (! original || ! dirty))" @click="save">{{ t(busy ? 'saving' : isNew ? 'createPost' : 'save') }}</button>
+      <div class="actions save-actions">
+        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
+        <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
+          @keydown.esc.stop.prevent="closeSaveOptions(true)"
+          @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
+          <summary class="button">{{ t('saveOptions') }}</summary>
+          <div class="save-options-panel">
+            <p class="muted">{{ t('savePreferencesScope') }}</p>
+            <label class="check-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /> {{ t('commitOnSave') }}</label>
+            <label class="check-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /> {{ t('customCommitMessage') }}</label>
+            <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
+          </div>
+        </details>
+      </div>
     </div>
   </div>
+  <CommitDialog v-if="confirmCommit" :title="t('saveAndCommit')" custom @confirm="save(true, $event)" @cancel="confirmCommit = false" />
   <p v-if="loading" role="status">{{ t('loadingArticle') }}</p>
   <template v-else>
     <div v-if="error" class="editor-error">
@@ -295,7 +323,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
         <div><h2>{{ t('latestOnDisk') }}</h2><pre>{{ JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) }}</pre><pre>{{ latest.content.text }}</pre></div>
       </div>
     </div>
-    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="save">
+    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="requestSave">
       <div class="editor-tabs" role="tablist" :aria-label="t('editor')">
         <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
@@ -358,11 +386,6 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
           <span v-if="mode !== 'source'">{{ t('previewHint') }}</span>
         </div>
       </section>
-      <fieldset v-if="capabilities?.git" class="save-options" :disabled="busy || savedButUnavailable">
-        <legend>{{ t('saveOptions') }}</legend>
-        <label class="check-label"><input type="checkbox" :checked="shouldCommit" @change="commit = ($event.target as HTMLInputElement).checked" /> {{ t('commitOnSave') }}</label>
-        <label v-if="shouldCommit">{{ t('commitMessage') }} <input v-model="commitMessage" :placeholder="t('commitPlaceholder')" /></label>
-      </fieldset>
       <section v-if="! isNew" class="remove-post" :aria-label="t('postRemoval')">
         <button type="button" class="danger-button" :disabled="busy || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
         <p class="muted small">{{ t('retained') }}</p>
@@ -395,9 +418,12 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .file-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: .75rem 1rem; padding-top: .75rem; border-top: 1px solid var(--border); }
 .file-path { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
-.save-options, .remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
-.save-options legend { padding-inline-end: .5rem; font-weight: 600; }
-.save-options label:not(.check-label) { flex: 0 1 22rem; }
+.save-options { position: relative; }
+.save-options summary::after { content: ''; width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-.1rem) rotate(45deg); margin-inline-start: .6rem; }
+.save-options summary::-webkit-details-marker { display: none; }
+.save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
+.save-options-panel button { margin-top: .4rem; }
+.remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
 .full-width { grid-column: 1 / -1; }
 .tag-editor { display: grid; gap: .5rem; }
 .editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
@@ -444,5 +470,10 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .comparison pre { background: var(--input); padding: .5rem; margin-top: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 750px) { .mode-split { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) { .metadata-fields, .file-fields, .comparison { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .metadata-fields, .file-fields, .comparison { grid-template-columns: minmax(0, 1fr); }
+  .save-actions { position: relative; }
+  .save-options { position: static; }
+  .save-options-panel { inset-inline: 0 auto; }
+}
 </style>

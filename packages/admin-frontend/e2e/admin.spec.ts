@@ -7,6 +7,15 @@ import path from 'node:path'
 let root: string
 let server: ChildProcess
 let launchUrl: string
+const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
+const seedGit = () => {
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Albaz Test')
+  git('config', 'user.email', 'test@example.test')
+  git('config', 'commit.gpgsign', 'false')
+  git('add', '.')
+  git('commit', '-qm', 'Initial')
+}
 
 test.beforeEach(async ({}, testInfo) => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-ui-'))
@@ -118,6 +127,43 @@ test('preserves a draft on an outside edit and prevents accidental navigation', 
   await expect(editor).toHaveValue('# Outside change')
 })
 
+test('keeps save preferences between editors and only prompts for a custom commit', async ({ page }) => {
+  seedGit()
+  const head = git('rev-parse', 'HEAD')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  await page.getByText('Save options', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Default to Save and commit' }).check()
+  await page.getByRole('checkbox', { name: 'Custom commit message' }).check()
+  await page.reload()
+
+  const editor = page.getByLabel('Article content')
+  await editor.fill('# My pending draft')
+  const saveAndCommit = page.getByRole('button', { name: 'Save and commit', exact: true })
+  await saveAndCommit.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Commit message')).toBeFocused()
+  await dialog.getByLabel('Commit message').press('Escape')
+  await expect(saveAndCommit).toBeFocused()
+  expect(git('status', '--porcelain')).toBe('')
+  await editor.press('Control+s')
+  await expect(page.getByText('Saved · pending commit', { exact: true }).first()).toBeVisible()
+  expect(await fs.readFile(path.join(root, 'posts/welcome.md'), 'utf8')).toBe('# My pending draft')
+  expect(git('rev-parse', 'HEAD')).toBe(head)
+
+  await editor.fill('# Draft after saving')
+  await saveAndCommit.click()
+  await dialog.getByLabel('Commit message').fill('My commit')
+  await dialog.getByRole('button', { name: 'Save and commit' }).click()
+  await expect(page.getByRole('alert')).toContainText('These files already have pending changes.')
+  await expect(editor).toHaveValue('# Draft after saving')
+  expect(git('rev-parse', 'HEAD')).toBe(head)
+  await page.getByText('Save options', { exact: true }).click()
+  await page.getByRole('button', { name: 'Save only' }).click()
+  await expect(saveAndCommit).toBeDisabled()
+  expect(await fs.readFile(path.join(root, 'posts/welcome.md'), 'utf8')).toBe('# Draft after saving')
+})
+
 test('keeps raw HTML preview isolated and supports a narrow light-mode layout', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
@@ -176,12 +222,13 @@ test('uses compact themed controls and switches editor tabs by keyboard', async 
   await expect(summary).toContainText('/welcome')
   await expect(summary.getByText('fixture', { exact: true })).toBeVisible()
   await expect(fields).toBeHidden()
-  const checkbox = page.getByRole('checkbox', { name: 'Commit on save' })
+  await page.getByText('Save options', { exact: true }).click()
+  const checkbox = page.getByRole('checkbox', { name: 'Default to Save and commit' })
   await checkbox.focus()
   await checkbox.press('Space')
   await expect(checkbox).toBeChecked()
   await expect(checkbox).toHaveCSS('appearance', 'none')
-  await expect(page.getByLabel('Commit message')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Commit message', exact: true })).toHaveCount(0)
   await content.press('ArrowRight')
   await expect(metadata).toBeFocused()
   await expect(metadata).toHaveAttribute('aria-selected', 'true')
@@ -209,6 +256,7 @@ test('uses compact themed controls and switches editor tabs by keyboard', async 
   await expect(content).toBeFocused()
   await expect(fields).toBeHidden()
   await expect(summary.getByText('fixture', { exact: true })).toHaveCount(0)
+  await page.getByText('Save options', { exact: true }).click()
   await expect(checkbox).toBeChecked()
   await expect(page.getByRole('button', { name: 'Remove post' })).toBeDisabled()
   await expect(page.getByLabel('Article content')).toBeVisible()

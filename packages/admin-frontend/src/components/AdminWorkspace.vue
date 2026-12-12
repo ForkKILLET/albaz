@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide, shallowRef, onMounted } from 'vue'
+import { computed, provide, ref, shallowRef, onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
@@ -17,6 +17,24 @@ const notice = shallowRef<UiMessage>()
 const error = shallowRef<UiMessage>()
 const loading = shallowRef(true)
 
+const preference = (name: string, fallback: () => boolean) => {
+  const key = computed(() => capabilities.value && `albaz.admin.${capabilities.value.workspaceId}.${name}`)
+  const value = ref<boolean>()
+  watch(key, key => {
+    const saved = key ? localStorage.getItem(key) : null
+    value.value = saved === null ? undefined : saved === 'true'
+  }, { flush: 'sync' })
+  return computed({
+    get: () => value.value ?? fallback(),
+    set: next => {
+      value.value = next
+      if (key.value) localStorage.setItem(key.value, String(next))
+    },
+  })
+}
+const commitOnSave = preference('commitOnSave', () => capabilities.value?.autoCommit ?? false)
+const customCommitMessage = preference('customCommitMessage', () => false)
+
 const refresh = async () => {
   const [next, nextCapabilities] = await Promise.all([props.client.snapshot(), props.client.capabilities()])
   snapshot.value = next
@@ -31,7 +49,7 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-provide(adminContext, { client: props.client, snapshot, capabilities, refresh, notice })
+provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, refresh, notice })
 onMounted(load)
 </script>
 

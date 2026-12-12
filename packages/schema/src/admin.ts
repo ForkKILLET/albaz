@@ -66,6 +66,7 @@ export const AdminPublish = z.strictObject({
 export type AdminPublish = z.input<typeof AdminPublish>
 
 export interface AdminCapabilities {
+  workspaceId: string
   autoCommit: boolean
   git: boolean
   deployment: boolean

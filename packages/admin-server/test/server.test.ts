@@ -83,7 +83,7 @@ describe('local admin HTTP API', () => {
     })
     expect(wrongHost).toBe(403)
     expect(await request('/snapshot', 'GET', undefined, { Origin: service.url })).toMatchObject({ status: 200, body: { manifest } })
-    expect((await request('/capabilities')).body).toEqual({ git: false, autoCommit: false, deployment: false, publish: false })
+    expect((await request('/capabilities')).body).toEqual({ workspaceId: expect.any(String), git: false, autoCommit: false, deployment: false, publish: false })
     expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')
   })
 

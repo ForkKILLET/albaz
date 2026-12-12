@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http'
+import { createHash } from 'node:crypto'
 
 import {
   compareBlogs, comparePost, createAdminService, createPublicationCheck, HttpBlogReader,
@@ -25,6 +26,7 @@ export interface AdminApiOptions {
 }
 
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
+  const workspaceId = createHash('sha256').update(options.dataDir).digest('hex')
   const openGit = () => GitAdapter.open(options.dataDir)
   const mutation = async (request: { commit?: boolean, message?: string }, message: string, sync = false) => {
     if (! (request.commit ?? (request.message !== undefined || options.autoCommit === true))) return admin
@@ -47,7 +49,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return false
       throw cause
     })
-    return { autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, publish: git && !! options.publication }
+    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! options.resolveDeployment, publish: git && !! options.publication }
   }
   const publication = async () => {
     if (! options.publication) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
