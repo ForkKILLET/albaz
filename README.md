@@ -141,7 +141,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、`./dist` 或 prebuilt frontend；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist` 并写入 runtime config |
-| `albaz admin` | 启动本地管理界面与 HTTP API，默认 `127.0.0.1:1802` |
+| `albaz admin` | 启动本地管理界面与 HTTP API，默认 `localhost:1802` |
 | `albaz completion bash\|zsh` | 生成 shell 补全脚本 |
 
 `dev` 和 `preview` 支持三种数据模式：
@@ -271,7 +271,15 @@ pnpm --filter @albaz/schema test
 pnpm --filter @albaz/cli typecheck
 ```
 
-开发管理界面可运行 `pnpm --filter @albaz/admin-frontend dev`，或用 `pnpm dev:admin --data-dir <path>` 指定数据目录。前端支持 HMR；后端自动重启后复用原标签页的登录会话，无须先构建。浏览器端到端测试使用 Playwright：完成 workspace build 后运行 `pnpm --filter @albaz/admin-frontend test:e2e`。浏览器安装及其他开发方式见 [admin-frontend](packages/admin-frontend/README.md)。GitHub Actions 在主分支推送和 PR 上运行构建、类型检查、Vitest 和浏览器测试，使用仓库内的 fixture。
+在仓库根目录运行以下命令，无须先构建。两个开发服务默认读取根 `albaz.config.yaml` 中的同一份 fixture，可用 `--config <file>` 或 `--data-dir <path>` 切换博客（admin 编辑会实际写入数据）。
+
+```sh
+pnpm dev:frontend                      # 展示端：localhost:1800
+pnpm dev:admin                         # 管理端：localhost:1802
+pnpm albaz post --data-dir ~/Logs       # 直接调试 CLI 源码（脚本输出可用 pnpm --silent）
+```
+
+两个开发服务均支持 Vite HMR 和后端自动重启；admin 原标签页会复用本次开发会话。`pnpm test` 跑单元/集成测试；先执行 `pnpm build` 再运行 `pnpm test:e2e` 跑浏览器测试。浏览器安装见 [admin-frontend](packages/admin-frontend/README.md)。GitHub Actions 在主分支推送和 PR 上运行构建、类型检查、Vitest 和浏览器测试。
 
 frontend 的发布构建是独立的标准 Vite build；CLI 只在 dev/preview 时组合 renderer 与数据服务。每个独立改动应单独提交，并至少运行相关包的类型检查与测试。
 

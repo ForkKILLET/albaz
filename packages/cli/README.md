@@ -20,7 +20,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz build` | 构建当前 Vite renderer，并生成 `@albaz/runtime.json` |
 | `albaz preview` | 预览 vite、local 或 prebuilt 产物；默认 `localhost:1801`、direct 数据模式 |
 | `albaz export` | 将 prebuilt frontend 复制到 `./dist`，并用项目配置写入 `@albaz/runtime.json` |
-| `albaz admin` | 启动本地管理界面与 API；默认 `127.0.0.1:1802`，用 `--port` 修改端口 |
+| `albaz admin` | 启动本地管理界面与 API；默认 `localhost:1802`，用 `--port` 修改端口 |
 | `albaz completion bash\|zsh` | 生成当前 shell 的命令补全注册脚本 |
 | `albaz status` / `sync` | 检查或确认直接编辑产生的正文 revision 变化 |
 | `albaz validate` | 校验本地 manifest 与所有引用正文 |

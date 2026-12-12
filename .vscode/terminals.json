@@ -3,18 +3,23 @@
   "terminals": [
     {
       "name": "dev:cli",
-      "cwd": "${workspaceFolder}/packages/cli",
-      "command": "pnpm dev"
+      "cwd": "${workspaceFolder}",
+      "command": "pnpm --filter @albaz/cli dev"
     },
     {
       "name": "dev:schema",
-      "cwd": "${workspaceFolder}/packages/schema",
-      "command": "pnpm dev"
+      "cwd": "${workspaceFolder}",
+      "command": "pnpm --filter @albaz/schema dev"
     },
     {
-      "name": "albaz:dev:frontend",
-      "cwd": "${workspaceFolder}/packages/frontend",
-      "command": "pnpm exec albaz dev -d ~/log"
+      "name": "dev:frontend",
+      "cwd": "${workspaceFolder}",
+      "command": "pnpm dev:frontend"
+    },
+    {
+      "name": "dev:admin",
+      "cwd": "${workspaceFolder}",
+      "command": "pnpm dev:admin"
     }
   ]
 }

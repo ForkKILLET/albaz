@@ -34,9 +34,9 @@ test.beforeEach(async ({}, testInfo) => {
     const address = port.address()
     await new Promise<void>(resolve => { port.close(() => resolve()) })
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
-    const launcher = new URL('../../../scripts/admin-dev.mjs', import.meta.url)
+    const launcher = new URL('../../../scripts/dev.mjs', import.meta.url)
     await fs.writeFile(watchConfig(root), '{}\n')
-    args.unshift(launcher.pathname, '--port', String(address.port), '--config', watchConfig(root))
+    args.unshift(launcher.pathname, 'admin', '--port', String(address.port), '--config', watchConfig(root))
   }
   else args.unshift(bin.pathname, 'admin', '--port', '0', ...(dev ? ['--dev'] : []))
   const publish = testInfo.title.includes('reviewed publication')
@@ -798,6 +798,7 @@ test('keeps the dark theme and supports the desktop editor layout', async ({ pag
 })
 
 test('serves the same app and API through development middleware', async ({ page }) => {
+  expect(new URL(launchUrl).hostname).toBe('localhost')
   await page.goto(launchUrl)
   await expect(page.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
   expect(await page.evaluate(() => [...document.scripts].some(script => script.src.includes('/@vite/client')))).toBe(true)

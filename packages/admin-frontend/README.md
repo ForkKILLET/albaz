@@ -31,20 +31,20 @@ albaz admin
 安装 workspace 依赖后就能直接从源码启动，不需要先构建：
 
 ```sh
-pnpm --filter @albaz/admin-frontend dev
+pnpm dev:admin
 pnpm dev:admin --data-dir /path/to/blog-data
 pnpm dev:admin --config /path/to/albaz.config.yaml
 ```
 
 Vue 和 CSS 改动走 Vite HMR；后端源码或项目配置改动会自动重启服务。启动时打开输出的 URL 一次，之后原标签页会自动重新加载，并沿用同一次开发会话的 token 和端口，无须再粘贴 token。退出 `pnpm dev:admin` 后再启动会生成新 token。后端重启会刷新页面，改后端前请先保存草稿。
 
-包级 `dev` 默认使用展示端 fixture（编辑会实际写入这个目录，请使用临时副本进行写入测试）。在博客项目目录可直接运行 `albaz admin`，或用 `node /path/to/albaz/scripts/admin-dev.mjs` 从当前目录读取项目配置并启用自动重启。`albaz admin --dev` 本身只启用 Vite middleware/HMR。
+`pnpm dev:admin` 和包级 `pnpm --filter @albaz/admin-frontend dev` 与展示端共用仓库根配置，默认使用同一份 fixture（编辑会实际写入该目录，请使用临时副本进行写入测试）。要直接读取博客项目目录自己的配置，可在那里运行 `albaz admin`，或用 `node /path/to/albaz/scripts/dev.mjs admin` 从 Albaz 源码启动并启用自动重启。`albaz admin --dev` 本身只启用 Vite middleware/HMR。
 
 ```sh
 pnpm --filter @albaz/admin-frontend typecheck
 pnpm --filter @albaz/admin-frontend test
 pnpm --filter @albaz/admin-frontend exec playwright install chromium
-pnpm --filter @albaz/admin-frontend test:e2e
+pnpm test:e2e
 ```
 
 运行 E2E 前先执行 `pnpm build`。E2E 覆盖构建后的 CLI 和管理页面，也会验证开发服务重启后的浏览器重连。每个测试复制 fixture 到临时目录；可以设置 `ALBAZ_CHROMIUM_PATH` 使用已安装的 Chromium/Chrome。

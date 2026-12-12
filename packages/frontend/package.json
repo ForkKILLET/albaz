@@ -22,7 +22,7 @@
   },
   "scripts": {
     "albaz": "albaz",
-    "dev": "albaz dev --data-dir ./fixtures/blog-data",
+    "dev": "pnpm -w run dev:frontend",
     "build": "vue-tsc -b && vite build",
     "typecheck": "vue-tsc -b",
     "test": "vitest run --root ../.. --config vitest.config.ts packages/frontend/test",

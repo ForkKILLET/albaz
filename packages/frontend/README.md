@@ -43,16 +43,16 @@ runtime config 必须符合 `RuntimeConfigV1`。配置加载完成后 frontend �
 frontend 使用标准 Vite build；CLI 只用于带本地数据的 dev/preview：
 
 ```sh
-pnpm --filter @albaz/frontend dev
+pnpm dev:frontend
 pnpm --filter @albaz/frontend typecheck
 pnpm --filter @albaz/frontend test
 pnpm --filter @albaz/frontend build
 ```
 
-`dev` 默认读取 `fixtures/blog-data` 中的 manifest v1 与 Markdown 示例，因此克隆仓库并安装依赖后即可启动，不需要额外准备博客配置。fixture 只用于仓库开发；发布包的 `files` 白名单仅包含 `dist`，不会将其发布。
+从仓库根运行 `pnpm dev:frontend`，或使用包级 `pnpm --filter @albaz/frontend dev`。两者都直接运行 CLI 源码，以 `packages/frontend` 为 Vite root，从仓库根配置读取 `fixtures/blog-data`。fixture 只用于仓库开发，不随发布包分发。
 
-需要使用自己的数据时，可直接调用包内 CLI 并覆盖数据目录：
+需要使用自己的数据时，从仓库根运行：
 
 ```sh
-pnpm --filter @albaz/frontend albaz dev --data-dir /path/to/blog-data
+pnpm dev:frontend --data-dir /path/to/blog-data
 ```

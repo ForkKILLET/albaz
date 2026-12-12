@@ -71,6 +71,7 @@ describe('local admin HTTP API', () => {
 
   it('requires the session token and rejects requests from another origin or host', async () => {
     expect(service.server.address()).toMatchObject({ address: '127.0.0.1' })
+    expect(new URL(service.url).hostname).toBe('localhost')
     const unauthorized = await request('/snapshot', 'GET', undefined, { Authorization: '' })
     expect(unauthorized).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } })
     expect(unauthorized.headers.get('cache-control')).toBe('no-store')
@@ -82,6 +83,10 @@ describe('local admin HTTP API', () => {
       }).on('error', reject)
     })
     expect(wrongHost).toBe(403)
+    const ipv4Url = new URL('/api/v1/snapshot', service.url)
+    ipv4Url.hostname = '127.0.0.1'
+    expect((await fetch(ipv4Url, { headers: { Authorization: `Bearer ${service.token}` } })).status).toBe(403)
+    expect((await request('/snapshot', 'GET', undefined, { Origin: ipv4Url.origin })).status).toBe(403)
     expect(await request('/snapshot', 'GET', undefined, { Origin: service.url })).toMatchObject({ status: 200, body: { manifest } })
     expect((await request('/capabilities')).body).toEqual({ workspaceId: expect.any(String), git: false, autoCommit: false, deployment: false, publish: false })
     expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')

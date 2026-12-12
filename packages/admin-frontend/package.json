@@ -11,7 +11,7 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "node ../../scripts/admin-dev.mjs --data-dir ../frontend/fixtures/blog-data",
+    "dev": "pnpm -w run dev:admin",
     "build": "vue-tsc -b && vite build",
     "typecheck": "vue-tsc -b",
     "test": "vitest run --root ../.. --config vitest.config.ts packages/admin-frontend/test",

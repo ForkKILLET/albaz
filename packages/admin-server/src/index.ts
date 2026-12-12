@@ -88,7 +88,7 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
       server.once('error', reject)
       server.listen(port, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
-        url = new URL(`http://127.0.0.1:${address.port}`)
+        url = new URL(`http://localhost:${address.port}`)
         server.off('error', reject)
         resolve()
       })

@@ -5,10 +5,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev:admin": "node scripts/admin-dev.mjs",
+    "albaz": "tsx --conditions=@albaz/source packages/cli/src/index.ts",
+    "dev:frontend": "node scripts/dev.mjs frontend",
+    "dev:admin": "node scripts/dev.mjs admin",
     "build": "pnpm --filter @albaz/schema build && pnpm --filter @albaz/frontend-shared build && pnpm --filter @albaz/admin-core build && pnpm --filter @albaz/admin-git build && pnpm --filter @albaz/admin-server build && pnpm --filter @albaz/admin-cli build && pnpm --filter @albaz/admin-frontend build && pnpm --filter @albaz/cli build && pnpm --filter @albaz/frontend build && pnpm --filter create-albaz build",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
+    "test:e2e": "pnpm --filter @albaz/admin-frontend test:e2e",
     "test:real-data": "vitest run packages/frontend/test/real-data.test.ts packages/admin-core/test/real-data.test.ts packages/admin-cli/test/real-data.test.ts packages/admin-server/test/real-data.test.ts packages/cli/test/real-data.test.ts",
     "test:watch": "vitest"
   },

@@ -1,0 +1,4 @@
+# Workspace development data. Use --data-dir or --config for another blog.
+data:
+  endpoint: /data/
+  localDir: ./packages/frontend/fixtures/blog-data

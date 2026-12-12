@@ -34,7 +34,7 @@ const resolveFrontend = (dev: boolean): NonNullable<StartAdminServerOptions['cre
     const vite = await createServer({
       root,
       clearScreen: false,
-      server: { middlewareMode: { server }, hmr: { server }, host: '127.0.0.1' },
+      server: { middlewareMode: { server }, hmr: { server }, host: 'localhost' },
     })
     return { middleware: vite.middlewares, close: () => vite.close() }
   }
