@@ -22,10 +22,10 @@ button, .button, input:not([type="checkbox"]) { min-height: var(--control-height
 button, .button { cursor: pointer; }
 button:hover:not(:disabled), .button:hover { border-color: var(--color-primary); }
 button:disabled { opacity: .5; cursor: default; }
-.button { display: inline-flex; align-items: center; justify-content: center; color: var(--color-fg); }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; color: var(--color-fg); }
+.button > svg { flex: none; }
 .primary { background: var(--color-primary-accent); border-color: var(--color-primary-accent); color: #fff; font-weight: 500; }
 .primary:hover:not(:disabled), .button.primary:hover { color: #fff; background: #454bd0; }
-.text-button { padding: .25rem .5rem; background: none; border: none; color: var(--link); }
 input:focus, textarea:focus, .select-trigger:is(:focus, [aria-expanded="true"]) { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: 1px; }
 label, .select-field { display: flex; flex-direction: column; gap: .3rem; font-size: .875rem; min-width: 0; }
 input, textarea { min-width: 0; width: 100%; }
@@ -58,7 +58,9 @@ code { font-size: inherit; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 .clean { color: var(--success); }
-.notice { padding: .65rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--color-primary); margin-bottom: 1rem; }
+.notice { display: flex; align-items: start; justify-content: space-between; gap: .5rem; padding: .65rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--color-primary); margin-bottom: 1rem; }
+.notice > span { align-self: center; overflow-wrap: anywhere; }
+.notice > button { flex: none; background: none; border-color: transparent; color: var(--link); }
 .session-panel { max-width: 30rem; padding: 2rem; margin: 3rem auto; background: var(--surface); }
 .session-panel h1 { margin: 1.5rem 0 .5rem; }
 .session-panel .fields { margin-top: 1.5rem; }

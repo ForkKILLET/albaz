@@ -11,6 +11,8 @@ import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
 import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
+import AppIcon from '../components/AppIcon.vue'
+import IconButton from '../components/IconButton.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ id?: string }>()
@@ -35,6 +37,7 @@ const editorId = useId()
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = ref<'source' | 'preview' | 'split'>('source')
+const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
 const source = useTemplateRef('source')
 const preview = useTemplateRef('preview')
 const errorNotice = useTemplateRef('errorNotice')
@@ -343,7 +346,9 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
             <div v-if="draft.tags.length" class="tags">
               <span v-for="(tag, index) in draft.tags" :key="index" class="tag editable-tag">
                 <span class="tag-label">{{ tag }}</span>
-                <button type="button" class="tag-remove" :aria-label="t('removeTag', { tag })" @click="removeTag(index)"><span aria-hidden="true">×</span></button>
+                <IconButton class="tag-remove" icon="x" :label="t('removeTag', { tag })" @click="removeTag(index)">
+                  <span class="tag-remove-circle"><AppIcon name="x" /></span>
+                </IconButton>
               </span>
             </div>
             <div class="actions tag-input"><input id="tag-input" ref="tagField" v-model="tagInput" :placeholder="t('addTag')" @keydown.enter.prevent="addTag" /><button type="button" :disabled="! tagInput.trim()" @click="addTag">{{ t('add') }}</button></div>
@@ -379,7 +384,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
         </div>
         <div class="editor-toolbar">
           <div class="mode-switch" role="group" :aria-label="t('editorMode')">
-            <button type="button" v-for="value in (['source', 'preview', 'split'] as const)" :key="value" :aria-pressed="mode === value" @click="mode = value">{{ t(value) }}</button>
+            <IconButton v-for="(icon, value) in modeIcons" :key="value" :icon="icon" :label="t(value)" :aria-pressed="mode === value" @click="mode = value" />
           </div>
           <span class="muted media-label">{{ draft.mediaType }}</span>
         </div>
@@ -437,7 +442,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .tag-editor { display: grid; gap: .5rem; }
 .editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
 .tag-label { min-width: 0; }
-.tag-remove {
+.icon-button.tag-remove {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
@@ -460,7 +465,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
   height: max(24px, 100%);
   transform: translateY(-50%);
 }
-.tag-remove span {
+.tag-remove-circle {
   display: grid;
   place-items: center;
   block-size: 100%;
@@ -468,9 +473,9 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
   max-inline-size: 100%;
   border-radius: inherit;
 }
-.tag-remove:hover:not(:disabled) span { background: var(--accent-soft); }
+.tag-remove:hover:not(:disabled) .tag-remove-circle { background: var(--accent-soft); }
 .tag-remove:focus-visible { outline: none; }
-.tag-remove:focus-visible span { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .tag-input { flex-wrap: nowrap; max-width: 25rem; }
 .tag-input input { flex: 1; }
 .check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }

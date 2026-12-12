@@ -4,6 +4,8 @@ import type { ContentStatusReport, DeploymentReport, DeploymentState, PostConten
 import { useAdmin } from '../context'
 import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
+import AppIcon from '../components/AppIcon.vue'
+import IconButton from '../components/IconButton.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const { snapshot, client, capabilities, refresh } = useAdmin()
@@ -81,8 +83,8 @@ onMounted(load)
       <p class="muted">{{ countText('postCount', allPosts.length) }}<template v-if="status"> · {{ status.clean ? t('synchronized') : countText('attentionCount', attentionCount) }}</template></p>
     </div>
     <div class="actions">
-      <button :disabled="loading || checkingDeployment" @click="load">{{ t('refresh') }}</button>
-      <RouterLink class="button primary" to="/new">+ {{ t('newPost') }}</RouterLink>
+      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load" />
+      <RouterLink class="button primary" to="/new"><AppIcon name="plus" />{{ t('newPost') }}</RouterLink>
     </div>
   </div>
   <p v-if="error" class="error" role="alert">{{ error() }}</p>

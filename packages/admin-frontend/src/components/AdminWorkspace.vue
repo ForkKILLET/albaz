@@ -6,6 +6,7 @@ import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from '../api'
 import { adminContext } from '../context'
 import LanguageSwitch from './LanguageSwitch.vue'
+import IconButton from './IconButton.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ client: AdminClient }>()
@@ -74,7 +75,10 @@ onMounted(load)
         </nav>
       </aside>
       <section class="page">
-        <div v-if="notice" class="notice" role="status">{{ notice() }} <button class="text-button" @click="notice = undefined">{{ t('dismiss') }}</button></div>
+        <div v-if="notice" class="notice">
+          <span role="status">{{ notice() }}</span>
+          <IconButton icon="x" :label="t('dismiss')" @click="notice = undefined" />
+        </div>
         <div v-if="loading" role="status">{{ t('loading') }}</div>
         <div v-else-if="error" class="fields">
           <p role="alert" class="error">{{ error() }}</p>

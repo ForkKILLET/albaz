@@ -3,6 +3,7 @@ import { onMounted, ref, shallowRef } from 'vue'
 import type { PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
+import IconButton from './IconButton.vue'
 
 const props = defineProps<{ postId?: string }>()
 const { client } = useAdmin()
@@ -65,7 +66,7 @@ onMounted(load)
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
       <h2>{{ t('commitHistory') }}</h2>
-      <button type="button" :disabled="loading || comparing || checkingRemote" @click="load">{{ t('refresh') }}</button>
+      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || comparing || checkingRemote" @click="load" />
     </div>
     <p v-if="checkingRemote" class="muted small" role="status">{{ t('checkingRemoteHead') }}</p>
     <p v-else-if="remoteError" class="muted small" role="status">{{ t('remoteHeadUnavailable') }}</p>

@@ -6,6 +6,8 @@ import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import CommitDialog from './CommitDialog.vue'
+import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
 
 const { client, notice, customCommitMessage } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
@@ -15,6 +17,8 @@ const loading = ref(true)
 const submitting = ref(false)
 const confirming = ref(false)
 const blocked = computed(() => ! plan.value?.branch || plan.value.files.some(file => file.blocked))
+const fileKind = (worktree: string) => worktree === 'D' ? 'removed' : worktree === '?' || worktree === 'A' ? 'added' : 'modified'
+const fileLabels = { removed: 'fileDeleted', added: 'fileAdded', modified: 'fileModified' } as const
 onBeforeRouteLeave(() => ! submitting.value)
 onBeforeRouteUpdate(() => ! submitting.value)
 
@@ -58,7 +62,7 @@ onMounted(load)
         <p class="muted">{{ t('pendingIntro') }}</p>
       </div>
       <div class="actions">
-        <button :disabled="loading || submitting" @click="load">{{ t('refresh') }}</button>
+        <IconButton icon="sync" :label="t('refresh')" :disabled="loading || submitting" @click="load" />
         <button class="primary" :disabled="loading || submitting || blocked || ! plan?.files.length" @click="confirming = true">{{ t(submitting ? 'committing' : 'commitChanges') }}</button>
       </div>
     </div>
@@ -72,8 +76,10 @@ onMounted(load)
         <li v-for="file in plan.files" :key="file.path">
           <details>
             <summary>
+              <AppIcon v-if="! file.blocked" :name="`diff-${fileKind(file.worktree)}`" :label="t(fileLabels[fileKind(file.worktree)])"
+                class="file-kind" :class="fileKind(file.worktree)" />
               <code>{{ file.path }}</code>
-              <span class="muted small">{{ t(file.blocked === 'staged' ? 'stagedFile' : file.blocked ? 'unsupportedFile' : file.worktree === 'D' ? 'fileDeleted' : ['?', 'A'].includes(file.worktree) ? 'fileAdded' : 'fileModified') }}</span>
+              <span v-if="file.blocked" class="muted small">{{ t(file.blocked === 'staged' ? 'stagedFile' : 'unsupportedFile') }}</span>
             </summary>
             <p v-if="file.blocked" class="muted">{{ t(file.blocked === 'staged' ? 'stagedFileHelp' : 'unsupportedFileHelp') }}</p>
             <pre v-else tabindex="0">{{ file.patch }}</pre>
@@ -99,6 +105,10 @@ onMounted(load)
 .pending-list details { padding-block: .75rem; }
 summary { cursor: pointer; overflow-wrap: anywhere; }
 .pending-list summary .small { margin-inline-start: .65rem; font-size: .85rem; }
+.file-kind { margin-inline: .25rem; vertical-align: -.15em; }
+.file-kind.added { color: var(--success); }
+.file-kind.modified { color: var(--warning); }
+.file-kind.removed { color: var(--danger); }
 .pending-list details p, pre, .excluded ul { margin-block-start: .5rem; }
 pre { max-height: 26rem; overflow: auto; padding: .75rem; border-radius: .3rem; background: var(--input); }
 .excluded ul { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
