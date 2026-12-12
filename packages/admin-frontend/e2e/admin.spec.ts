@@ -25,7 +25,8 @@ test.beforeEach(async ({}, testInfo) => {
   const bin = new URL('../../cli/dist/index.js', import.meta.url)
   const dev = testInfo.title.includes('development middleware')
   const args = [bin.pathname, 'admin', '--port', '0', '--data-dir', root, '--json', ...(dev ? ['--dev'] : [])]
-  if (testInfo.title.includes('live deployment')) {
+  const publish = testInfo.title.includes('reviewed publication')
+  if (testInfo.title.includes('live deployment') || publish) {
     const manifest = await fs.readFile(path.join(root, '@albaz/index.json'))
     const body = await fs.readFile(path.join(root, 'posts/welcome.md'))
     liveSite = http.createServer((request, response) => response.end(request.url === '/@albaz/index.json' ? manifest : body))
@@ -33,7 +34,7 @@ test.beforeEach(async ({}, testInfo) => {
     const address = liveSite.address()
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
     const config = path.join(root, 'deployment.yaml')
-    await fs.writeFile(config, `data:\n  endpoint: http://127.0.0.1:${address.port}/\n`)
+    await fs.writeFile(config, `data:\n  endpoint: http://127.0.0.1:${address.port}/\n${publish ? 'deployment:\n  using: git\n' : ''}`)
     args.push('--config', config)
   }
   server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
@@ -192,6 +193,48 @@ test('can inspect an invalid manifest from Overview', async ({ page }) => {
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.getByText('Passed', { exact: true })).toBeVisible()
   await expect(page.getByText('Albaz Frontend Fixture', { exact: true })).toBeVisible()
+})
+
+test('pushes only a reviewed publication and distinguishes online deployment', async ({ page }) => {
+  seedGit()
+  const remote = path.join(root, '.git', 'publish-remote')
+  execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote])
+  git('remote', 'add', 'origin', remote)
+  git('push', '-qu', 'origin', 'main')
+  const remoteHead = () => execFileSync('git', ['-C', remote, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const initial = remoteHead()
+  const manifestPath = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+  const commit = async (title: string) => {
+    manifest.blog.title = title
+    await fs.writeFile(manifestPath, JSON.stringify(manifest))
+    git('add', '@albaz/index.json')
+    git('commit', '-qm', title)
+  }
+  await commit('Prepared title')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Versions', exact: true }).click()
+  await page.getByRole('link', { name: 'Publish', exact: true }).click()
+  const review = page.getByRole('button', { name: 'Review publication' })
+  await review.click()
+  await expect(page.getByText('Prepared title', { exact: false })).toBeVisible()
+  const push = page.getByRole('button', { name: 'Push commits' })
+  const dialog = page.getByRole('dialog')
+  await push.click()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(remoteHead()).toBe(initial)
+  await commit('Changed title')
+  await push.click()
+  await dialog.getByRole('button', { name: 'Push commits' }).click()
+  await expect(page.getByRole('alert')).toContainText('The publication plan changed')
+  expect(remoteHead()).toBe(initial)
+  await review.click()
+  await expect(page.getByText('Changed title', { exact: false })).toBeVisible()
+  await push.click()
+  await dialog.getByRole('button', { name: 'Push commits' }).click()
+  await expect(page.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
+  await expect(page.getByText('The live site does not match this version yet.', { exact: true })).toBeVisible()
+  expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
 })
 
 test('edits blog settings locally and preserves a conflicting draft', async ({ page }) => {

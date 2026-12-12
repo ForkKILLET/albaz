@@ -1,9 +1,9 @@
 import type {
   BlogSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
-  ValidationReport, VersionCommit, VersionCommitResult,
+  PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -60,6 +60,8 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
     commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
+    planPublish: () => json<PublicationPreview>('/publish/plan', 'POST'),
+    publish: (body: AdminPublish) => json<PublicationResult>('/publish', 'POST', body),
     postLog: (id: string, refresh?: boolean) => {
       if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
       return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)

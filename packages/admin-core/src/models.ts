@@ -1,5 +1,5 @@
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
-import type { VersionCommitResult } from './adapters'
+import type { PublishResult, VersionCommit, VersionCommitResult } from './adapters'
 export type { PendingVersionCommit, PostVersionCommit, RemoteVersionHead, VersionCommit, VersionCommitResult } from './adapters'
 
 export type Revision = string
@@ -51,6 +51,26 @@ export interface DeploymentReport {
   manifestMatches: boolean
   posts: DeploymentEntry[]
 }
+
+export interface PublicationConfirmation {
+  state: 'confirmed' | 'pending' | 'unknown' | 'timeout' | 'not-configured'
+  report?: DeploymentReport
+  message?: string
+}
+
+export interface PublicationPreview {
+  plan: {
+    target: string
+    revision: string
+    remoteRevision: string | null
+    sourceBranch: string
+    commits: readonly VersionCommit[]
+  }
+  warnings: ValidationIssue[]
+  deployment: PublicationConfirmation
+}
+
+export type PublicationResult = PublishResult & PublicationPreview
 
 export type FileChangeKind = 'created' | 'modified' | 'deleted'
 

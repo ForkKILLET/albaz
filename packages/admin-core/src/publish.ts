@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { BlogReader } from './repository'
 import type { PublishAdapter, PublishPlan } from './adapters'
-import type { BlogSnapshot } from './models'
+import type { BlogSnapshot, PublicationConfirmation } from './models'
 import { AdminCoreError, InvalidCommandError } from './errors'
 import { compareBlogs } from './deployment'
 import { HttpBlogReader } from './adapters/http'
@@ -39,11 +39,7 @@ export type ResolveDeploymentEndpoint = (signal?: AbortSignal) => string | undef
 
 export type DeploymentComparison = Awaited<ReturnType<typeof compareBlogs>>
 
-export interface PublicationConfirmation {
-  state: 'confirmed' | 'pending' | 'unknown' | 'timeout' | 'not-configured'
-  report?: DeploymentComparison
-  message?: string
-}
+export type { PublicationConfirmation } from './models'
 
 export const checkPublication = async (
   snapshot: BlogReader,
