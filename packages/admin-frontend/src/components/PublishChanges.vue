@@ -73,12 +73,9 @@ const recheck = async () => {
 </script>
 
 <template>
-  <section class="fields" :aria-label="t('publication')">
+  <div class="fields">
     <div class="actions publish-heading">
-      <div>
-        <h2>{{ t('publication') }}</h2>
-        <p class="muted">{{ t('publicationHelp') }}</p>
-      </div>
+      <p class="muted">{{ t('publicationHelp') }}</p>
       <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
     </div>
     <p v-if="busy" role="status">{{ t(publishing ? 'publishing' : rechecking ? 'checkingDeployment' : 'preparingPublication') }}</p>
@@ -111,7 +108,7 @@ const recheck = async () => {
     <CommitDialog v-if="confirming && preview" :title="t('pushCommits')" :custom="false" @cancel="confirming = false" @confirm="publish">
       <p>{{ t('confirmPublication', { target: preview.plan.target }) }}</p>
     </CommitDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -119,5 +116,5 @@ const recheck = async () => {
 .publish-list { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 .publish-list li + li { margin-top: .35rem; }
 .wait-check { flex-direction: row; align-items: center; }
-section { overflow-wrap: anywhere; }
+.fields { overflow-wrap: anywhere; }
 </style>

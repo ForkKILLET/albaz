@@ -7,6 +7,7 @@ import PostsView from './views/PostsView.vue'
 import EditView from './views/EditView.vue'
 import VersionsView from './views/VersionsView.vue'
 import OverviewView from './views/OverviewView.vue'
+import SettingsView from './views/SettingsView.vue'
 import DeployedPostView from './views/DeployedPostView.vue'
 import { readSession } from './session'
 import { createAdminI18n, localeKey, resolveLocale } from './i18n'
@@ -25,6 +26,7 @@ const router = createRouter({
     { path: '/compare/:routePath+', name: 'deployed-post', component: DeployedPostView,
       props: route => ({ routePath: (route.params.routePath as string[]).join('/') }) },
     { path: '/versions', name: 'versions', component: VersionsView },
+    { path: '/settings', name: 'settings', component: SettingsView },
     { path: '/:path(.*)*', redirect: '/' },
   ],
 })

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import ContentPreview from './ContentPreview.vue'
 
-const props = defineProps<{ disabled?: boolean }>()
 const { client, snapshot, notice } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
@@ -19,9 +18,11 @@ const stale = ref(false)
 const error = shallowRef<UiMessage>()
 const dirty = computed(() => !! original.value && (title.value !== original.value.manifest.blog.title || html.value !== (original.value.manifest.blog.footer?.html ?? '')))
 const canDiscard = () => ! dirty.value || window.confirm(t('confirmDiscard'))
-onBeforeRouteLeave(() => ! busy.value && canDiscard())
+const leave = () => ! busy.value && canDiscard()
+onBeforeRouteLeave(leave)
+onBeforeRouteUpdate(leave)
 
-const edit = (current: BlogSnapshot) => {
+const reset = (current: BlogSnapshot) => {
   original.value = current
   title.value = current.manifest.blog.title
   html.value = current.manifest.blog.footer?.html ?? ''
@@ -29,6 +30,7 @@ const edit = (current: BlogSnapshot) => {
   preview.value = false
   error.value = undefined
 }
+if (snapshot.value) reset(snapshot.value)
 
 const reload = async () => {
   if (! canDiscard()) return
@@ -36,14 +38,14 @@ const reload = async () => {
   try {
     const current = await client.snapshot()
     snapshot.value = current
-    edit(current)
+    reset(current)
   }
   catch (cause) { error.value = describeError(cause) }
   finally { busy.value = false }
 }
 
 const save = async () => {
-  if (! original.value || props.disabled || busy.value || stale.value || ! dirty.value || ! title.value.trim()) return
+  if (! original.value || busy.value || stale.value || ! dirty.value || ! title.value.trim()) return
   const before = original.value.manifest.blog
   busy.value = true
   error.value = undefined
@@ -59,8 +61,8 @@ const save = async () => {
       if (footer === null) delete blog.footer
       else blog.footer = footer
     }
-    snapshot.value = { manifest: { ...original.value.manifest, blog }, revision: result.manifestRevision }
-    original.value = undefined
+    const saved = { manifest: { ...original.value.manifest, blog }, revision: result.manifestRevision }
+    snapshot.value = original.value = saved
     notice.value = message('blogSettingsSaved')
   }
   catch (cause) {
@@ -72,11 +74,7 @@ const save = async () => {
 </script>
 
 <template>
-  <section class="fields" :aria-label="t('blogSettings')">
-    <div class="actions settings-heading">
-      <h2>{{ t('blogSettings') }}</h2>
-      <button v-if="snapshot && ! original" type="button" :disabled="disabled" @click="edit(snapshot)">{{ t('editBlogSettings') }}</button>
-    </div>
+  <section class="fields" :aria-label="t('settingsBlog')">
     <form v-if="original" class="fields" @submit.prevent="save">
       <label>{{ t('blogTitle') }}<input v-model="title" required :disabled="busy" /></label>
       <label>{{ t('footerHtml') }}<textarea v-model="html" rows="4" spellcheck="false" :disabled="busy" /></label>
@@ -87,16 +85,15 @@ const save = async () => {
       <ContentPreview v-if="preview && html.trim()" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       <p v-if="error" class="error" role="alert">{{ error() }}</p>
       <div class="actions">
-        <button type="submit" class="primary" :disabled="disabled || busy || stale || ! dirty || ! title.trim()">{{ t(busy ? 'saving' : 'save') }}</button>
+        <button type="submit" class="primary" :disabled="busy || stale || ! dirty || ! title.trim()">{{ t(busy ? 'saving' : 'save') }}</button>
         <button v-if="stale" type="button" :disabled="busy" @click="reload">{{ t('discardAndReload') }}</button>
-        <button type="button" :disabled="busy" @click="original = undefined">{{ t('cancel') }}</button>
+        <button v-else type="button" :disabled="busy || ! dirty" @click="reset(original)">{{ t('resetChanges') }}</button>
       </div>
     </form>
   </section>
 </template>
 
 <style scoped>
-.settings-heading { justify-content: space-between; }
 .footer-preview { --pane-height: 10rem; }
 textarea { font-family: ui-monospace, monospace; }
 </style>

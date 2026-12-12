@@ -1,42 +1,50 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import CommitHistory from '../components/CommitHistory.vue'
 import PendingChanges from '../components/PendingChanges.vue'
 import PublishChanges from '../components/PublishChanges.vue'
-import DeploymentSettings from '../components/DeploymentSettings.vue'
 import { useAdmin } from '../context'
 import { useAdminI18n } from '../i18n'
 
 const { capabilities } = useAdmin()
 const { t } = useAdminI18n()
 const route = useRoute()
-const view = computed(() => route.query.view === 'history' || route.query.view === 'publish' ? route.query.view : 'pending')
-const publicationKey = ref(0)
+const view = computed(() => ! capabilities.value?.git || route.query.view === 'publish' ? 'publish' : route.query.view === 'history' ? 'history' : 'pending')
 </script>
 
 <template>
   <div class="page-heading"><h1>{{ t('versions') }}</h1></div>
   <template v-if="capabilities?.git || capabilities?.deploymentSettings">
-    <nav :aria-label="t('versions')" class="actions version-nav">
-      <RouterLink v-if="capabilities.git" class="nav-link" :class="{ active: view === 'pending' }" :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink>
-      <RouterLink v-if="capabilities.git" class="nav-link" :class="{ active: view === 'history' }" :to="{ name: 'versions', query: { view: 'history' } }">{{ t('commitHistory') }}</RouterLink>
-      <RouterLink class="nav-link" :class="{ active: view === 'publish' }" :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('publication') }}</RouterLink>
+    <nav :aria-label="t('versions')" class="section-tabs">
+      <RouterLink v-if="capabilities.git" :to="{ name: 'versions' }" custom v-slot="{ href, navigate }">
+        <a :href="href" class="section-tab" :aria-current="view === 'pending' ? 'page' : undefined" @click="navigate">{{ t('pendingChanges') }}</a>
+      </RouterLink>
+      <RouterLink v-if="capabilities.git" :to="{ name: 'versions', query: { view: 'history' } }" custom v-slot="{ href, navigate }">
+        <a :href="href" class="section-tab" :aria-current="view === 'history' ? 'page' : undefined" @click="navigate">{{ t('commitHistory') }}</a>
+      </RouterLink>
+      <RouterLink :to="{ name: 'versions', query: { view: 'publish' } }" custom v-slot="{ href, navigate }">
+        <a :href="href" class="section-tab" :aria-current="view === 'publish' ? 'page' : undefined" @click="navigate">{{ t('publication') }}</a>
+      </RouterLink>
     </nav>
     <CommitHistory v-if="view === 'history' && capabilities.git" />
-    <template v-else-if="view === 'publish' || ! capabilities.git">
-      <DeploymentSettings v-if="capabilities.deploymentSettings" @saved="publicationKey++" />
-      <PublishChanges v-if="capabilities.publish" :key="publicationKey" />
-      <i18n-t v-else-if="! capabilities.deploymentSettings" keypath="publicationNotConfigured" tag="p" scope="global" class="muted">
+    <section v-else-if="view === 'publish'" class="fields" :aria-label="t('publication')">
+      <div class="actions publication-heading">
+        <h2>{{ t('publication') }}</h2>
+        <RouterLink v-if="capabilities.deploymentSettings" class="button" :to="{ name: 'settings', query: { view: 'deployment' } }">{{ t('settings') }}</RouterLink>
+      </div>
+      <PublishChanges v-if="capabilities.publish" />
+      <p v-else-if="! capabilities.git" class="muted">{{ t('gitUnavailable') }}</p>
+      <p v-else-if="capabilities.deploymentSettings" class="muted">{{ t('enablePublicationInSettings') }}</p>
+      <i18n-t v-else keypath="publicationNotConfigured" tag="p" scope="global" class="muted">
         <template #config><code>deployment.using: git</code></template>
       </i18n-t>
-      <p v-if="! capabilities.git" class="muted">{{ t('gitUnavailable') }}</p>
-    </template>
+    </section>
     <PendingChanges v-else />
   </template>
   <p v-else class="muted">{{ t('gitUnavailable') }}</p>
 </template>
 
 <style scoped>
-.version-nav { margin-bottom: 1.25rem; padding-bottom: .5rem; border-bottom: 1px solid var(--border); }
+.publication-heading { justify-content: space-between; }
 </style>

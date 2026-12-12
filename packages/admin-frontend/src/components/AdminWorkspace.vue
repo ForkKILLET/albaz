@@ -13,6 +13,14 @@ const props = defineProps<{ client: AdminClient }>()
 const { t, n, describeError } = useAdminI18n()
 const route = useRoute()
 const postSegments = computed(() => route.name === 'edit' || route.name === 'deployed-post' ? route.params.routePath as string[] : [])
+const section = computed(() => {
+  switch (route.name) {
+    case 'versions': return 'versions'
+    case 'overview': return 'overview'
+    case 'settings': return 'settings'
+    default: return 'posts'
+  }
+})
 const snapshot = shallowRef<BlogSnapshot | null>(null)
 const capabilities = shallowRef<AdminCapabilities | null>(null)
 const notice = shallowRef<UiMessage>()
@@ -71,7 +79,7 @@ onMounted(load)
           </template>
           <template v-if="route.name === 'deployed-post'"><span>/</span><span aria-current="page">{{ t('deploymentStatus') }}</span></template>
         </template>
-        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'versions' ? 'versions' : route.name === 'overview' ? 'overview' : 'newCrumb') }}</span></template>
+        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(section === 'posts' ? 'newCrumb' : section) }}</span></template>
       </nav>
       <div class="actions header-actions">
         <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
@@ -83,8 +91,9 @@ onMounted(load)
       <aside class="sidebar">
         <nav :aria-label="t('adminNavigation')">
           <RouterLink to="/overview" class="nav-link" active-class="active">{{ t('overview') }}</RouterLink>
-          <RouterLink to="/" class="nav-link" :class="{ active: route.name !== 'versions' && route.name !== 'overview' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
+          <RouterLink to="/" class="nav-link" :class="{ active: section === 'posts' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
           <RouterLink v-if="capabilities?.git || capabilities?.deploymentSettings" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
+          <RouterLink :to="{ name: 'settings' }" class="nav-link" active-class="active">{{ t('settings') }}</RouterLink>
         </nav>
       </aside>
       <section class="page">

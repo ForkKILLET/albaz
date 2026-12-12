@@ -362,8 +362,8 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       </div>
     </div>
     <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="requestSave">
-      <div class="editor-tabs" role="tablist" :aria-label="t('editor')">
-        <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab"
+      <div class="section-tabs editor-tabs" role="tablist" :aria-label="t('editor')">
+        <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab" class="section-tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
           :aria-describedby="dirtyTab[tab] ? unsavedId : undefined"
           :disabled="movingContent" @click="activeTab = tab" @keydown="navigateTabs($event, tab)">
@@ -447,11 +447,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .unsaved-dot { display: inline-block; inline-size: .45em; block-size: .45em; margin-inline-end: .45em; vertical-align: .12em; border-radius: 50%; background: var(--warning); }
 .editor-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.editor-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); }
-.editor-tabs button { position: relative; background: transparent; border-color: transparent; border-radius: .3rem .3rem 0 0; padding-inline: 1rem; }
 .editor-tabs .unsaved-dot { position: absolute; inset-block-start: -.225em; inset-inline-start: -.225em; margin: 0; }
-.editor-tabs button[aria-selected="true"] { border-bottom-color: var(--color-primary); box-shadow: inset 0 -1px var(--color-primary); background: var(--accent-soft); color: var(--link); }
-.editor-tabs button:hover:not([aria-selected="true"]) { background: var(--input); }
 .body-editor { min-width: 0; }
 .editor-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .65rem; flex-wrap: wrap; }
 .mode-switch { display: flex; gap: .25rem; flex-wrap: wrap; }
