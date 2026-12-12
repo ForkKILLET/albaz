@@ -38,9 +38,9 @@ const VITE_CONFIG_FILES = [
   'vite.config.cts',
 ]
 
-export const resolveViteConfigPath = async () => {
+export const resolveViteConfigPath = async (root = process.cwd()) => {
   for (const filename of VITE_CONFIG_FILES) {
-    const filePath = path.resolve(filename)
+    const filePath = path.resolve(root, filename)
     if (await isFile(filePath)) return filePath
   }
   return null

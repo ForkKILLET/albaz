@@ -1,4 +1,5 @@
 import http from 'node:http'
+import path from 'node:path'
 
 import * as Vite from 'vite'
 
@@ -12,6 +13,7 @@ import { warnIfContentUnsynchronized } from '../utils/content'
 
 export interface DevOptions extends ServeOptions {
   configFile?: string
+  viteRoot?: string
 }
 
 const albazDevServerPlugin = (httpServer: http.Server): Vite.Plugin => ({
@@ -38,13 +40,15 @@ export async function startDevServer(options: DevOptions) {
   })
   const httpServer = http.createServer()
 
-  if (! await resolveViteConfigPath()) {
-    logger.fatal(`missing Vite config file`)
-  }
+  const viteRoot = options.viteRoot === undefined ? undefined : path.resolve(options.viteRoot)
+  const viteConfig = await resolveViteConfigPath(viteRoot)
+  if (! viteConfig) logger.fatal(`missing Vite config file in ${viteRoot ?? process.cwd()} (use --vite-root to select the renderer directory)`)
   const config = await configLoader.load()
   await warnIfContentUnsynchronized(options.dataDir ?? config.data.localDir)
 
   const viteServer = await Vite.createServer({
+    root: viteRoot,
+    configFile: viteConfig,
     server: {
       host: options.host,
       port: options.port,

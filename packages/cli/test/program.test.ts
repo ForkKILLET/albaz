@@ -34,9 +34,11 @@ describe('CLI defaults', () => {
     if (! dev) throw new Error('Missing dev command')
     let dataDir: unknown
     let config: unknown
+    let viteRoot: unknown
     dev.action(function() {
       dataDir = this.optsWithGlobals().dataDir
       config = this.optsWithGlobals().config
+      viteRoot = this.opts().viteRoot
     })
 
     await cli.parseAsync([
@@ -45,10 +47,12 @@ describe('CLI defaults', () => {
       'dev',
       '--data-dir', './fixture',
       '--config', './custom.yaml',
+      '--vite-root', './renderer',
     ])
 
     expect(dataDir).toBe('./fixture')
     expect(config).toBe('./custom.yaml')
+    expect(viteRoot).toBe('./renderer')
   })
 
   it('keeps dev defaults independent from preview defaults', () => {

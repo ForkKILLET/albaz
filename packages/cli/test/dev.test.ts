@@ -119,6 +119,32 @@ describe('dev server', () => {
     }
   })
 
+  it('loads a separate Vite project while keeping blog config and data relative to cwd', async () => {
+    await fs.rm('vite.config.mjs')
+    await fs.mkdir('renderer', { recursive: true })
+    await fs.mkdir('data/@albaz', { recursive: true })
+    await fs.writeFile('renderer/index.html', '<!doctype html><title>Separate renderer</title>')
+    await fs.writeFile('renderer/vite.config.mjs', 'export default { server: { hmr: false } }')
+    await fs.writeFile('albaz.config.yaml', 'data:\n  localDir: ./data\n')
+    const manifest = { version: 1, blog: { title: 'Blog from cwd' }, posts: [] }
+    await fs.writeFile('data/@albaz/index.json', JSON.stringify(manifest))
+
+    const service = await startDevServer({ host: '127.0.0.1', port: 0, dataMode: 'static', viteRoot: './renderer' })
+    try {
+      const address = service.server.address()
+      if (! address || typeof address === 'string') throw new Error('Missing dev server address')
+      const url = `http://127.0.0.1:${address.port}`
+
+      expect(service.viteServer.config.server.hmr).toBe(false)
+      expect(await fetch(`${url}/`).then(response => response.text())).toContain('<title>Separate renderer</title>')
+      expect(await fetch(`${url}/data/@albaz/index.json`).then(response => response.json())).toEqual(manifest)
+      expect(await fetch(`${url}/@albaz/runtime.json`).then(response => response.json())).toMatchObject({ dataEndpoint: '/data/' })
+    }
+    finally {
+      await service.close()
+    }
+  })
+
   it('warns about unsynchronized local content without blocking dev', async () => {
     await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
     await fs.mkdir(path.join(tempDir, 'data/content'), { recursive: true })

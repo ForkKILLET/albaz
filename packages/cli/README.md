@@ -29,7 +29,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 | `albaz post` / `post get` / `post edit` | 列出、读取或通过编辑器安全修改文章正文 |
 | `albaz post create` / `update` / `remove` | 修改本地文章并自动处理 revision；remove 保留正文 |
 
-数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。
+数据模式为 `static | proxy | direct`；preview 的产物模式为 `vite | local | prebuilt | auto`。如果 Vite renderer 不在博客项目目录，从博客目录运行 `albaz dev --vite-root <renderer-dir>` 即可。该目录用于查找 `vite.config.*` 并启动 Vite；`albaz.config.*`、`--config` 和数据路径仍以命令的当前目录为基准。未传 `--vite-root` 时沿用当前目录中的 Vite 项目。
 
 ## Shell 补全
 
@@ -116,4 +116,4 @@ pnpm --filter @albaz/cli test
 pnpm --filter @albaz/cli build
 ```
 
-`dev` 脚本是 CLI 包自身的 Vite watch build；要启动博客开发服务请运行构建后的 `albaz dev`。
+包级 `dev` 是 CLI 自身的 Vite watch build。在仓库根运行 `pnpm albaz <命令>` 可直接调试 CLI 源码，`pnpm dev:frontend` 和 `pnpm dev:admin` 分别启动带自动重启的展示端和管理端。

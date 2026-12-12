@@ -245,6 +245,7 @@ export const createCli = ({
     .addOption(hostOption())
     .addOption(portOption(1800))
     .addOption(dataModeOption('static'))
+    .option('--vite-root <dir>', 'Vite renderer directory (defaults to the current directory)')
     .action(runDev)
 
   cli
