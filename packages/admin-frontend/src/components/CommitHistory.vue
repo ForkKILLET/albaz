@@ -4,6 +4,7 @@ import type { PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/mod
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
+import PostComparison from './PostComparison.vue'
 
 const props = defineProps<{ postId?: string }>()
 const { client } = useAdmin()
@@ -95,24 +96,8 @@ onMounted(load)
     </ol>
     <p v-if="comparing" role="status">{{ t('loading') }}</p>
     <section v-if="comparison" class="fields" :aria-label="t('compareWithSaved')">
-      <div>
-        <h2>{{ t('compareWithSaved') }}</h2>
-        <p v-if="comparison.differences.length" class="muted">{{ fields(comparison.differences) }}</p>
-        <p v-else-if="comparison.local && comparison.remote" class="muted">{{ t('noVersionDifferences') }}</p>
-      </div>
-      <div class="history-compare">
-        <div v-for="(entry, side) in { remote: comparison.remote, local: comparison.local }" :key="side" class="fields">
-          <h3>{{ t(side === 'remote' ? 'historicalVersion' : 'latestOnDisk') }} <code v-if="side === 'remote'">{{ selected?.slice(0, 8) }}</code></h3>
-          <template v-if="entry">
-            <details>
-              <summary>{{ t('metadata') }}</summary>
-              <pre>{{ JSON.stringify(entry.post, null, 2) }}</pre>
-            </details>
-            <pre>{{ entry.content.text }}</pre>
-          </template>
-          <p v-else class="muted">{{ t('postAbsentInVersion') }}</p>
-        </div>
-      </div>
+      <h2>{{ t('compareWithSaved') }}</h2>
+      <PostComparison :comparison="comparison" :remote-label="t('historicalVersion')" :revision="selected" />
     </section>
   </section>
 </template>
@@ -127,9 +112,4 @@ onMounted(load)
 .small { font-size: .85rem; }
 .remote-badge { border-radius: 999px; padding: .1rem .5rem; background: var(--accent-soft); color: var(--link); }
 .actions code { overflow-wrap: anywhere; }
-.history-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.history-compare > div { border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; }
-.history-compare summary { cursor: pointer; }
-pre { background: var(--input); border-radius: .3rem; padding: .75rem; max-height: 26rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 650px) { .history-compare { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -127,7 +127,10 @@ onMounted(load)
           <td><div class="tags"><span v-for="(value, index) in post.tags" :key="index" class="tag">{{ value }}</span><span v-if="! post.tags.length" class="muted">—</span></div></td>
           <td class="date-cell" :data-column-label="t('updated')"><time :datetime="post.updatedAt">{{ d(new Date(post.updatedAt), 'date') }}</time></td>
           <td :data-column-label="t('localContent')"><span class="content-state" :class="statuses.get(post.id) === 'clean' ? 'clean' : 'muted'">{{ stateText(statuses.get(post.id)) }}</span></td>
-          <td v-if="capabilities?.deployment" :data-column-label="t('deploymentStatus')"><span class="content-state" :class="deployed.get(post.id) === 'published' ? 'clean' : 'muted'">{{ t(checkingDeployment ? 'checkingDeployment' : deploymentLabels[deployed.get(post.id) ?? 'unknown']) }}</span></td>
+          <td v-if="capabilities?.deployment" :data-column-label="t('deploymentStatus')">
+            <RouterLink v-if="! checkingDeployment && deployed.get(post.id) === 'changed'" class="content-state" :to="postLocation(post.route.path, 'deployed-post')">{{ t('deploymentChanged') }}</RouterLink>
+            <span v-else class="content-state" :class="deployed.get(post.id) === 'published' ? 'clean' : 'muted'">{{ t(checkingDeployment ? 'checkingDeployment' : deploymentLabels[deployed.get(post.id) ?? 'unknown']) }}</span>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -139,5 +142,5 @@ onMounted(load)
 /* Keep the table's intrinsic column width independent of the current result. */
 .deployment-heading { display: inline-grid; }
 .deployment-heading > span { grid-area: 1 / 1; }
-.deployment-sizing { font-weight: 400; visibility: hidden; }
+.deployment-sizing { font-weight: 500; visibility: hidden; }
 </style>

@@ -12,7 +12,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 const props = defineProps<{ client: AdminClient }>()
 const { t, n, describeError } = useAdminI18n()
 const route = useRoute()
-const postSegments = computed(() => route.name === 'edit' ? route.params.routePath as string[] : [])
+const postSegments = computed(() => route.name === 'edit' || route.name === 'deployed-post' ? route.params.routePath as string[] : [])
 const snapshot = shallowRef<BlogSnapshot | null>(null)
 const capabilities = shallowRef<AdminCapabilities | null>(null)
 const notice = shallowRef<UiMessage>()
@@ -67,8 +67,9 @@ onMounted(load)
         <template v-if="postSegments.length">
           <span>/</span><RouterLink to="/">{{ t('posts') }}</RouterLink>
           <template v-for="(segment, index) in postSegments" :key="index">
-            <span>/</span><span :aria-current="index === postSegments.length - 1 ? 'page' : undefined">{{ segment }}</span>
+            <span>/</span><span :aria-current="index === postSegments.length - 1 && route.name === 'edit' ? 'page' : undefined">{{ segment }}</span>
           </template>
+          <template v-if="route.name === 'deployed-post'"><span>/</span><span aria-current="page">{{ t('deploymentStatus') }}</span></template>
         </template>
         <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'versions' ? 'versions' : route.name === 'overview' ? 'overview' : 'newCrumb') }}</span></template>
       </nav>

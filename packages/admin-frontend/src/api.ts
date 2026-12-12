@@ -65,6 +65,7 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
       return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)
     },
     postDiff: (id: string, ref: string) => cachedGet<PostVersionComparison>(diffPath(id) + new URLSearchParams({ ref })),
+    deployedPostDiff: (id: string, refresh?: boolean) => cachedGet<PostVersionComparison>(postPath(id) + '/diff', refresh),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
     createPost: (body: AdminCreatePost) => json<MutationResult & { id: string }>('/posts', 'POST', body),
     updatePost: (id: string, body: AdminUpdatePost) => json<MutationResult>(postPath(id), 'PATCH', body),
