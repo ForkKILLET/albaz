@@ -101,6 +101,8 @@
   "updatedAt": "更新于 {date}",
   "unsaved": "有未保存的修改",
   "reload": "重新加载",
+  "reloadArticle": "从磁盘重载文章",
+  "refreshHistory": "刷新提交历史",
   "saving": "正在保存…",
   "createPost": "创建文章",
   "save": "保存",

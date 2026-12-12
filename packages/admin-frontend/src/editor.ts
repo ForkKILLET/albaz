@@ -25,7 +25,10 @@ export const postDraft = (snapshot: PostSnapshot): PostDraft => ({
   text: snapshot.content.text,
 })
 
-export const draftChanged = (before: PostDraft, after: PostDraft) => JSON.stringify(before) !== JSON.stringify(after)
+export const draftChanges = ({ text: beforeText, ...before }: PostDraft, { text: afterText, ...after }: PostDraft) => ({
+  content: beforeText !== afterText,
+  metadata: JSON.stringify(before) !== JSON.stringify(after),
+})
 
 export const createCommand = (revision: string, draft: PostDraft): AdminCreatePost => ({
   expectedManifestRevision: revision, title: draft.title, summary: draft.summary,

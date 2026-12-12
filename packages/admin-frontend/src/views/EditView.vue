@@ -6,7 +6,7 @@ import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
-import { createCommand, draftChanged, emptyDraft, postDraft, updateCommand } from '../editor'
+import { createCommand, draftChanges, emptyDraft, postDraft, updateCommand } from '../editor'
 import type { PostDraft } from '../editor'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
@@ -40,6 +40,7 @@ type EditorTab = 'content' | 'metadata' | 'history'
 const tabs = computed<EditorTab[]>(() => id.value && capabilities.value?.git ? ['content', 'metadata', 'history'] : ['content', 'metadata'])
 const activeTab = ref<EditorTab>(isNew.value ? 'metadata' : 'content')
 const editorId = useId()
+const unsavedId = `${editorId}-unsaved`
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = ref<'source' | 'preview' | 'split'>('source')
@@ -54,7 +55,14 @@ const confirmCommit = ref(false)
 const saveOptions = useTemplateRef('saveOptions')
 const saveState = ref<'saved' | 'savedPending' | 'committed'>()
 const contentPathEdited = ref(false)
-const dirty = computed(() => ! savedButUnavailable.value && (draftChanged(baseline.value, draft) || !! tagInput.value.trim()))
+const changed = computed(() => draftChanges(baseline.value, draft))
+const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
+  content: ! savedButUnavailable.value && changed.value.content,
+  metadata: ! savedButUnavailable.value && (changed.value.metadata || !! tagInput.value.trim()),
+  history: false,
+}))
+const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
+const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
 const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
 const closeSaveOptions = (focus = false) => {
@@ -62,6 +70,7 @@ const closeSaveOptions = (focus = false) => {
   if (focus) saveOptions.value?.querySelector('summary')?.focus()
 }
 const requestSave = () => {
+  if (! editing.value || saveDisabled.value) return
   if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = true
   else void save(shouldCommit.value)
 }
@@ -283,7 +292,7 @@ const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.val
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (! confirmCommit.value) void save()
+    if (editing.value && ! confirmCommit.value) void save()
   }
 }
 onMounted(() => {
@@ -303,15 +312,18 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
   <div class="page-heading">
     <div>
       <RouterLink to="/" class="back-link">{{ t('backToPosts') }}</RouterLink>
-      <h1>{{ isNew ? t('newPost') : draft.title || t('editPost') }}</h1>
+      <h1 :aria-describedby="dirty ? unsavedId : undefined">
+        <span v-if="dirty" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ isNew ? t('newPost') : draft.title || t('editPost') }}
+      </h1>
+      <span :id="unsavedId" class="editor-sr-only" role="status">{{ dirty ? t('unsaved') : '' }}</span>
       <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
     </div>
-    <div class="actions">
-      <span v-if="dirty || saveState" :class="dirty ? 'unsaved' : 'muted'" role="status">
-        <RouterLink v-if="! dirty && saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
-        <template v-else>{{ t(dirty ? 'unsaved' : saveState!) }}</template>
+    <div v-if="editing" class="actions">
+      <span v-if="! dirty && saveState" class="muted" role="status">
+        <RouterLink v-if="saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
+        <template v-else>{{ t(saveState) }}</template>
       </span>
-      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reload') }}</button>
+      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reloadArticle') }}</button>
       <div class="actions save-actions">
         <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
@@ -331,7 +343,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
   <CommitDialog v-if="confirmCommit" :title="t('saveAndCommit')" custom @confirm="save(true, $event)" @cancel="confirmCommit = false" />
   <p v-if="loading" role="status">{{ t('loadingArticle') }}</p>
   <template v-else>
-    <div v-if="error" class="editor-error">
+    <div v-if="error && editing" class="editor-error">
       <p ref="errorNotice" class="error" role="alert" tabindex="-1">{{ error() }}</p>
       <div class="actions" v-if="conflict">
         <button v-if="! isNew" @click="compareLatest">{{ t('compareLatest') }}</button>
@@ -353,7 +365,10 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <div class="editor-tabs" role="tablist" :aria-label="t('editor')">
         <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
-          :disabled="movingContent" @click="activeTab = tab" @keydown="navigateTabs($event, tab)">{{ t(tab) }}</button>
+          :aria-describedby="dirtyTab[tab] ? unsavedId : undefined"
+          :disabled="movingContent" @click="activeTab = tab" @keydown="navigateTabs($event, tab)">
+          <span v-if="dirtyTab[tab]" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ t(tab) }}
+        </button>
       </div>
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
         <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || movingContent || savedButUnavailable">
@@ -429,10 +444,12 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 
 <style scoped>
 .back-link { display: inline-block; font-size: .85rem; margin-bottom: .4rem; }
-.unsaved { color: var(--warning); font-size: .85rem; }
+.unsaved-dot { display: inline-block; inline-size: .45em; block-size: .45em; margin-inline-end: .45em; vertical-align: .12em; border-radius: 50%; background: var(--warning); }
+.editor-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .editor-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); }
-.editor-tabs button { background: transparent; border-color: transparent; border-radius: .3rem .3rem 0 0; padding-inline: 1rem; }
+.editor-tabs button { position: relative; background: transparent; border-color: transparent; border-radius: .3rem .3rem 0 0; padding-inline: 1rem; }
+.editor-tabs .unsaved-dot { position: absolute; inset-block-start: -.225em; inset-inline-start: -.225em; margin: 0; }
 .editor-tabs button[aria-selected="true"] { border-bottom-color: var(--color-primary); box-shadow: inset 0 -1px var(--color-primary); background: var(--accent-soft); color: var(--link); }
 .editor-tabs button:hover:not([aria-selected="true"]) { background: var(--input); }
 .body-editor { min-width: 0; }

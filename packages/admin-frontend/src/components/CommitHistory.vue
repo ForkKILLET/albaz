@@ -67,7 +67,7 @@ onMounted(load)
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
       <h2>{{ t('commitHistory') }}</h2>
-      <IconButton icon="sync" :label="t('refresh')" :disabled="loading || comparing || checkingRemote" @click="load(true)" />
+      <IconButton icon="sync" :label="t('refreshHistory')" :disabled="loading || comparing || checkingRemote" @click="load(true)" />
     </div>
     <p v-if="checkingRemote" class="muted small" role="status">{{ t('checkingRemoteHead') }}</p>
     <p v-else-if="remoteError" class="muted small" role="status">{{ t('remoteHeadUnavailable') }}</p>

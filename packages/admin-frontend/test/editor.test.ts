@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PostSnapshot } from '@albaz/admin-core/models'
 import { createAdminClient, ApiError } from '../src/api'
-import { createCommand, draftChanged, postDraft, updateCommand } from '../src/editor'
+import { createCommand, draftChanges, postDraft, updateCommand } from '../src/editor'
 import { readSession } from '../src/session'
 
 const snapshot: PostSnapshot = {
@@ -18,7 +18,9 @@ describe('admin editor commands', () => {
   it('uses the original manifest revision and emits only changed fields', () => {
     const original = postDraft(snapshot)
     const draft = { ...original, title: 'New title' }
-    expect(draftChanged(original, draft)).toBe(true)
+    expect(draftChanges(original, draft)).toEqual({ content: false, metadata: true })
+    expect(draftChanges(original, { ...original, text: 'updated' })).toEqual({ content: true, metadata: false })
+    expect(draftChanges(original, { ...original, tags: [...original.tags] })).toEqual({ content: false, metadata: false })
     expect(updateCommand(snapshot, draft)).toEqual({ expected: { manifestRevision: 'manifest' }, patch: { title: 'New title' } })
     expect(updateCommand(snapshot, { ...draft, text: 'updated' })).toEqual({
       expected: { manifestRevision: 'manifest', contentRevision: 'content' },

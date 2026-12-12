@@ -101,6 +101,8 @@
   "updatedAt": "Updated {date}",
   "unsaved": "Unsaved changes",
   "reload": "Reload",
+  "reloadArticle": "Reload article from disk",
+  "refreshHistory": "Refresh commit history",
   "saving": "Saving…",
   "createPost": "Create post",
   "save": "Save",
