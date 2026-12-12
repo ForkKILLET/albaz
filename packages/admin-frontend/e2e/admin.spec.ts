@@ -598,6 +598,30 @@ test('keeps save preferences between editors and only prompts for a custom commi
   expect(await fs.readFile(path.join(root, 'posts/welcome.md'), 'utf8')).toBe('# Draft after saving')
 })
 
+test('refreshes cached article history after Save and commit without checking the remote again', async ({ page }) => {
+  seedGit()
+  const queries: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'GET') queries.push(new URL(request.url()).pathname)
+  })
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  const history = page.getByRole('tab', { name: 'History' })
+  await history.click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Initial' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Content' }).click()
+  await page.getByText('Save options', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Default to Save and commit' }).check()
+  await page.getByLabel('Article content').fill('# Saved and committed')
+  await page.getByRole('button', { name: 'Save and commit', exact: true }).click()
+  const articleLogs = () => queries.filter(path => /^\/api\/v1\/posts\/[^/]+\/log$/.test(path))
+  await expect.poll(() => articleLogs().length).toBe(2)
+  await history.click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'albaz: update welcome' })).toBeVisible()
+  expect(articleLogs()).toHaveLength(2)
+  expect(queries.filter(path => path === '/api/v1/git/remote-head')).toHaveLength(1)
+})
+
 test('shows blog and post history and compares against disk without changing the draft', async ({ page }) => {
   seedGit()
   const remote = path.join(root, '.git', 'test-remote')
@@ -703,6 +727,11 @@ test('reviews and commits saved files without pulling in unrelated staged work',
   await page.setViewportSize({ width: 375, height: 812 })
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Versions' }).click()
+  const history = page.getByRole('link', { name: 'Commit history' })
+  await history.click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Initial' })).toBeVisible()
+  await page.getByRole('link', { name: 'Posts' }).click()
   await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
   const editor = page.getByLabel('Article content')
   const updated = [...original]
@@ -762,6 +791,8 @@ test('reviews and commits saved files without pulling in unrelated staged work',
   await expect(page.getByText('No pending blog changes.')).toBeVisible()
   expect(git('log', '-1', '--format=%s')).toBe('My reviewed update')
   expect(git('diff', '--cached', '--name-only')).toBe('notes.txt')
+  await history.click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'My reviewed update' })).toBeVisible()
 })
 
 test('keeps raw HTML preview isolated and supports a narrow light-mode layout', async ({ page }) => {

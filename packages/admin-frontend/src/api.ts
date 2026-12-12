@@ -48,6 +48,20 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
+  const gitLog = (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh)
+  const postLog = (id: string, refresh?: boolean) => {
+    if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
+    return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)
+  }
+  const refreshCommittedHistory = (result?: VersionCommitResult, postId?: string) => {
+    if (result?.state !== 'committed') return
+    for (const key of reads.keys()) {
+      if (/^\/posts\/[^/]+\/(?:log$|diff\?)/.test(key)) reads.delete(key)
+    }
+    // Refresh local history now. A failed query stays in the cache for the history view to report.
+    void gitLog(true).catch(() => {})
+    if (postId) void postLog(postId).catch(() => {})
+  }
   const invalidateDeployment = () => {
     for (const key of reads.keys()) {
       if (key === '/deployment' || /^\/posts\/[^/]+\/diff$/.test(key)) reads.delete(key)
@@ -71,10 +85,14 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       invalidateDeployment()
       return result
     },
-    gitLog: (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh),
+    gitLog,
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
-    commitPending: (body: AdminCommit) => json<VersionCommitResult>('/git/commit', 'POST', body),
+    commitPending: async (body: AdminCommit) => {
+      const result = await json<VersionCommitResult>('/git/commit', 'POST', body)
+      refreshCommittedHistory(result)
+      return result
+    },
     planPublish: () => json<PublicationPreview>('/publish/plan', 'POST'),
     publish: async (body: AdminPublish) => {
       const result = await json<PublicationResult>('/publish', 'POST', body)
@@ -87,15 +105,20 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       invalidateDeployment()
       return result
     },
-    postLog: (id: string, refresh?: boolean) => {
-      if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
-      return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)
-    },
+    postLog,
     postDiff: (id: string, ref: string) => cachedGet<PostVersionComparison>(diffPath(id) + new URLSearchParams({ ref })),
     deployedPostDiff: (id: string, refresh?: boolean) => cachedGet<PostVersionComparison>(postPath(id) + '/diff', refresh),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
-    createPost: (body: AdminCreatePost) => json<MutationResult & { id: string }>('/posts', 'POST', body),
-    updatePost: (id: string, body: AdminUpdatePost) => json<MutationResult>(postPath(id), 'PATCH', body),
+    createPost: async (body: AdminCreatePost) => {
+      const result = await json<MutationResult & { id: string }>('/posts', 'POST', body)
+      refreshCommittedHistory(result.gitCommit, result.id)
+      return result
+    },
+    updatePost: async (id: string, body: AdminUpdatePost) => {
+      const result = await json<MutationResult>(postPath(id), 'PATCH', body)
+      refreshCommittedHistory(result.gitCommit, id)
+      return result
+    },
     planMove: (id: string, destinationPath: string) => json<ContentMovePlan>(postPath(id) + '/move/plan', 'POST', { destinationPath }),
     moveContent: (id: string, body: AdminMoveContent) => json<ContentMoveResult>(postPath(id) + '/move', 'POST', body),
     removePost: (id: string, body: AdminRemovePost) => json<RemovePostResult>(postPath(id), 'DELETE', body),
