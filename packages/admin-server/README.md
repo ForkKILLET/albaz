@@ -16,6 +16,8 @@ The server listens only on IPv4 loopback and uses `http://localhost:1802` as its
 
 Options include `autoCommit` (default false), `commitMessage`, `resolveDeployment(signal?)` (resolve the configured online data endpoint), and `publication: { remote?, branch? }` (enable Git publication with the configured target).
 
+When the CLI enables browser pairing, `GET /api/v1/session` returns a non-secret project/origin scope. A client with the launch token can pair via `POST /api/v1/session` and receive a random, 30-day Bearer credential. `DELETE /api/v1/session` revokes the credential presented by the browser. Only SHA-256 hashes and expiration times are persisted, under `$XDG_STATE_HOME/albaz/admin-sessions` (default `~/.local/state/albaz/admin-sessions`); no cookies or project configuration are used to store credentials. For a lost browser, remove its hashed session record, or clear the session directory to revoke all remembered browsers.
+
 ## API v1
 
 All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL-encoded as a single segment. JSON request bodies must use `Content-Type: application/json` and are limited to 4 MiB. Successful responses are the corresponding core/adapter result, without an envelope. The request schemas are exported by `@albaz/schema`; response types can be imported type-only from admin-core and admin-git.

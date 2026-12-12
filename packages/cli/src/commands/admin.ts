@@ -2,6 +2,7 @@ import { startAdminServer } from '@albaz/admin-server'
 import type { StartAdminServerOptions } from '@albaz/admin-server'
 import { discoverDataEndpoint } from '@albaz/admin-core'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import serveStatic from 'serve-static'
 import { CliError } from '../errors'
@@ -49,10 +50,15 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
   const loader = createProjectConfigLoader({ configFile: options.configFile })
   const config = await loader.load()
   const endpoint = /^https?:\/\//i.test(config.data.endpoint) ? config.data.endpoint : undefined
+  const stateHome = process.env.XDG_STATE_HOME
   return startAdminServer({
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
     port: options.port,
     sessionToken,
+    rememberSessions: {
+      project: loader.source ?? path.resolve('albaz.config.yaml'),
+      directory: path.join(stateHome && path.isAbsolute(stateHome) ? stateHome : path.join(homedir(), '.local/state'), 'albaz/admin-sessions'),
+    },
     createFrontend,
     autoCommit: options.commit ?? (options.message !== undefined || config.git?.autoCommit === true),
     commitMessage: options.message,

@@ -18,12 +18,12 @@ export class ApiError extends Error {
   }
 }
 
-export const createAdminClient = (token: string, request: typeof fetch = fetch) => {
+export const createAdminClient = (token: string | (() => string), request: typeof fetch = fetch) => {
   const json = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
     const response = await request('/api/v1' + path, {
       method,
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${typeof token === 'function' ? token() : token}`,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -54,6 +54,9 @@ export const createAdminClient = (token: string, request: typeof fetch = fetch) 
     }
   }
   return {
+    sessionInfo: () => json<{ scope: string | null }>('/session'),
+    rememberSession: () => json<{ token: string, expiresAt: number }>('/session', 'POST'),
+    revokeSession: () => json<{ revoked: boolean }>('/session', 'DELETE'),
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     status: () => json<ContentStatusReport>('/status'),

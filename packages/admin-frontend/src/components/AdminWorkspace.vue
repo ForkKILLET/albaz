@@ -75,6 +75,7 @@ onMounted(load)
       </nav>
       <div class="actions header-actions">
         <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
+        <slot name="session" />
         <LanguageSwitch />
       </div>
     </header>
@@ -87,6 +88,7 @@ onMounted(load)
         </nav>
       </aside>
       <section class="page">
+        <slot name="session-feedback" />
         <div v-if="notice" class="notice">
           <span role="status">{{ notice() }}</span>
           <IconButton icon="x" :label="t('dismiss')" @click="notice = undefined" />

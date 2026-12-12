@@ -58,8 +58,12 @@ test.beforeEach(async ({}, testInfo) => {
     await fs.writeFile(config, '# Blog config\n{}\n')
     args.push('--config', config)
   }
-  server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
-  launchUrl = await new Promise<string>((resolve, reject) => {
+  launchUrl = await startAdmin(args)
+})
+
+const startAdmin = (args: string[]) => {
+  server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, XDG_STATE_HOME: path.join(root, '.state') } })
+  return new Promise<string>((resolve, reject) => {
     let output = ''
     let errorOutput = ''
     server.stderr!.on('data', chunk => { errorOutput += chunk })
@@ -77,15 +81,19 @@ test.beforeEach(async ({}, testInfo) => {
     server.once('error', reject)
     server.once('exit', code => reject(new Error(`Albaz exited (${code}): ${errorOutput}`)))
   })
-})
+}
 
-test.afterEach(async () => {
+const stopAdmin = async () => {
   if (server && server.exitCode === null && server.signalCode === null) {
     await new Promise<void>(resolve => {
       server.once('exit', () => resolve())
       server.kill('SIGTERM')
     })
   }
+}
+
+test.afterEach(async () => {
+  await stopAdmin()
   if (liveSite) {
     if (liveSite.listening) await new Promise<void>(resolve => { liveSite!.close(() => resolve()) })
     liveSite = undefined
@@ -287,6 +295,34 @@ test('explains how to enable publication instead of hiding it in a Git workspace
   await page.getByRole('button', { name: 'Save configuration' }).click()
   await expect(page.getByRole('button', { name: 'Review publication' })).toBeVisible()
   expect(await fs.readFile(path.join(root, 'project.yaml'), 'utf8')).toContain('using: git')
+})
+
+test('remembers one project across restarts and tabs and revokes the browser credential', async ({ page, context }) => {
+  await page.goto(launchUrl)
+  await page.getByRole('button', { name: 'Remember this browser' }).click()
+  await expect(page.getByRole('button', { name: 'Forget this browser' })).toBeVisible()
+  const { origin, port } = new URL(launchUrl)
+  const tab = await context.newPage()
+  await tab.goto(origin)
+  await expect(tab.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  await stopAdmin()
+  const bin = new URL('../../cli/dist/index.js', import.meta.url)
+  const config = path.join(root, 'project.yaml')
+  const args = [bin.pathname, 'admin', '--port', port, '--data-dir', root, '--json']
+  const other = path.join(root, 'other.yaml')
+  await fs.writeFile(other, '{}\n')
+  await startAdmin([...args, '--config', other])
+  await tab.reload()
+  await expect(tab.getByLabel('Session token')).toBeVisible()
+  await stopAdmin()
+  await startAdmin([...args, '--config', config])
+  await tab.reload()
+  await expect(tab.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  tab.once('dialog', dialog => dialog.accept())
+  await tab.getByRole('button', { name: 'Forget this browser' }).click()
+  await expect(tab.getByRole('status')).toContainText('browser was disconnected')
+  await page.reload()
+  await expect(page.getByLabel('Session token')).toBeVisible()
 })
 
 test('edits blog settings locally and preserves a conflicting draft', async ({ page }) => {

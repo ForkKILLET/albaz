@@ -35,10 +35,12 @@ describe('admin editor commands', () => {
   })
   it('removes only the launch token from the hash and reuses the session', () => {
     const values = new Map<string, string>()
-    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } }
+    const storage = { getItem: (key: string) => values.get(key) ?? null }
     const result = readSession(new URL('http://localhost:1802/#/posts/old%2Fid?token=secret&view=source'), storage)
     expect(result.token).toBe('secret')
     expect(result.cleanUrl.href).toBe('http://localhost:1802/#/posts/old%2Fid?view=source')
+    expect(readSession(result.cleanUrl, storage).token).toBe('')
+    values.set('albaz.admin.token', 'secret')
     expect(readSession(result.cleanUrl, storage).token).toBe('secret')
   })
 })

@@ -113,6 +113,29 @@ describe('local admin HTTP API', () => {
     expect(closed).toBe(true)
   })
 
+  it('persists only a hashed browser credential, rejects cross-origin use, and expires it', async () => {
+    const directory = path.join(root, 'sessions')
+    await start({ rememberSessions: { directory, project: 'fixture' } })
+    expect((await request('/session', 'POST', undefined, { Authorization: '' })).status).toBe(401)
+    expect((await request('/session', 'POST', undefined, { Origin: 'http://localhost:1800' })).status).toBe(403)
+    const paired = await request('/session', 'POST')
+    expect(paired.status).toBe(200)
+    const { token } = paired.body
+    const headers = { Authorization: `Bearer ${token}` }
+    const [file] = await fs.readdir(directory)
+    expect(file).not.toContain(token)
+    expect(await fs.readFile(path.join(directory, file), 'utf8')).toBe(String(paired.body.expiresAt))
+    if (process.platform !== 'win32') {
+      expect((await fs.stat(directory)).mode & 0o777).toBe(0o700)
+      expect((await fs.stat(path.join(directory, file))).mode & 0o777).toBe(0o600)
+    }
+    expect((await request('/snapshot', 'GET', undefined, headers)).status).toBe(200)
+    expect((await request('/session', 'POST', undefined, headers)).status).toBe(403)
+    await fs.writeFile(path.join(directory, file), '0')
+    expect((await request('/snapshot', 'GET', undefined, headers)).status).toBe(401)
+    expect(await fs.readdir(directory)).toEqual([])
+  })
+
   it('reads snapshots and performs blog/post mutations using stable IDs and revisions', async () => {
     const initial = await snapshot()
     const blog = await request('/blog', 'PATCH', { expectedManifestRevision: initial.revision, title: 'New title', footer: { html: '<p>Footer</p>' } })

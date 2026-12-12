@@ -1,4 +1,5 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
+import fs from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -6,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { openAdminApi } from './api'
 import type { AdminApiOptions } from './api'
 import { describeError, HttpError } from './errors'
+import { newSessionToken, rememberedSessions, sessionTokenPattern } from './session'
 
 export type { AdminApiOptions } from './api'
 export { HttpError } from './errors'
@@ -14,6 +16,7 @@ export interface StartAdminServerOptions extends AdminApiOptions {
   port?: number
   /** Supplied by the workspace watcher to preserve a dev session across restarts. */
   sessionToken?: string
+  rememberSessions?: { directory: string, project: string }
   createFrontend?: (server: Server) => Promise<AdminFrontend>
 }
 
@@ -32,10 +35,13 @@ export interface AdminServer {
 export const startAdminServer = async (options: StartAdminServerOptions): Promise<AdminServer> => {
   const port = options.port ?? 1802
   if (! Number.isSafeInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid admin server port')
-  const token = options.sessionToken ?? randomBytes(32).toString('base64url')
-  if (! /^[A-Za-z0-9_-]{43}$/.test(token)) throw new RangeError('Invalid admin session token')
+  const token = options.sessionToken ?? newSessionToken()
+  if (! sessionTokenPattern.test(token)) throw new RangeError('Invalid admin session token')
   const api = await openAdminApi(options)
   const authorization = Buffer.from(`Bearer ${token}`)
+  const remember = options.rememberSessions
+  const project = remember && JSON.stringify([remember.project, await fs.realpath(options.dataDir)])
+  let trusted: ReturnType<typeof rememberedSessions> | undefined
   let url: URL
   let frontend: AdminFrontend | undefined
 
@@ -66,13 +72,33 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
         response.end('Albaz local admin API (/api/v1). No web interface installed.\n')
         return
       }
-      const supplied = Buffer.from(request.headers.authorization ?? '')
-      if (supplied.length !== authorization.length || ! timingSafeEqual(supplied, authorization)) {
+      const session = target.pathname === '/api/v1/session'
+      response.setHeader('Content-Type', 'application/json; charset=utf-8')
+      if (session && request.method === 'GET') {
+        response.end(JSON.stringify({ scope: trusted?.scope ?? null }))
+        return
+      }
+      const header = request.headers.authorization ?? ''
+      const supplied = Buffer.from(header)
+      const launch = supplied.length === authorization.length && timingSafeEqual(supplied, authorization)
+      const credential = header.startsWith('Bearer ') ? header.slice(7) : ''
+      const remembered = ! launch && sessionTokenPattern.test(credential) && await trusted?.accepts(credential)
+      if (! launch && ! remembered) {
         response.setHeader('WWW-Authenticate', 'Bearer')
         throw new HttpError(401, 'unauthorized', 'Admin session token required')
       }
+      if (session && request.method === 'POST') {
+        if (! trusted) throw new HttpError(404, 'not_found', 'Browser pairing is not enabled')
+        if (! launch) throw new HttpError(403, 'pairing_requires_launch', 'Open the launch link to pair this browser')
+        response.end(JSON.stringify(await trusted.create()))
+        return
+      }
+      if (session && request.method === 'DELETE') {
+        if (remembered) await trusted!.revoke(credential)
+        response.end(JSON.stringify({ revoked: !! remembered }))
+        return
+      }
       const result = await api(request, target)
-      response.setHeader('Content-Type', 'application/json; charset=utf-8')
       response.end(JSON.stringify(result))
     }
     catch (cause) {
@@ -90,6 +116,7 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
       server.listen(port, '127.0.0.1', () => {
         const address = server.address() as AddressInfo
         url = new URL(`http://localhost:${address.port}`)
+        if (remember && project) trusted = rememberedSessions(remember.directory, project, url.origin)
         server.off('error', reject)
         resolve()
       })
