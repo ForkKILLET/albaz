@@ -9,10 +9,10 @@ import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateDeployment,
+  AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
   AdminSyncContent, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
 } from '@albaz/schema'
-import type { AdminCapabilities, AdminDeploymentSettings } from '@albaz/schema'
+import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
@@ -24,31 +24,34 @@ export interface AdminApiOptions {
   resolveDeployment?: ResolveDeploymentEndpoint
   deploymentUrl?: string
   publication?: GitPublishOptions
-  deploymentEditor?: { read(): Promise<AdminDeploymentSettings>, write(command: AdminUpdateDeployment): Promise<void> }
+  projectEditor?: { read(): Promise<AdminProjectSettings>, write(command: AdminUpdateProject): Promise<void> }
   discoverDeployment?: (site: string, signal: AbortSignal) => Promise<string>
 }
 
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
   const workspaceId = createHash('sha256').update(options.dataDir).digest('hex')
   const openGit = () => GitAdapter.open(options.dataDir)
+  const autoCommit = (settings?: AdminProjectSettings) => options.autoCommit ?? settings?.config.git?.autoCommit ?? false
   const mutation = async (request: { commit?: boolean, message?: string }, message: GitCommitMessage, sync = false) => {
-    if (! (request.commit ?? (request.message !== undefined || options.autoCommit === true))) return admin
+    if (! (request.commit ?? (request.message !== undefined || autoCommit(await options.projectEditor?.read())))) return admin
     return createAdminService({
       repository: withGitCommit(admin.repository, await openGit(), request.message ?? options.commitMessage ?? message, sync),
     })
   }
   const deployment = async () => {
-    const settings = await options.deploymentEditor?.read()
-    const configured = settings?.deployment
+    const settings = await options.projectEditor?.read()
+    const configured = settings?.config.deployment
     const site = configured?.site
+    const endpoint = settings?.config.data.endpoint
+    const httpEndpoint = endpoint && /^https?:\/\//i.test(endpoint) ? endpoint : undefined
     const discover = options.discoverDeployment
     const publish = settings ? (configured && 'using' in configured ? configured : undefined) : options.publication
     return {
       settings,
-      url: site ?? options.deploymentUrl,
+      url: site ?? httpEndpoint ?? options.deploymentUrl,
       resolve: site && discover
         ? (signal?: AbortSignal) => discover(site, signal ?? AbortSignal.timeout(15_000))
-        : options.resolveDeployment,
+        : httpEndpoint ? () => httpEndpoint : options.resolveDeployment,
       publish,
       revision: settings && createHash('sha256').update(JSON.stringify([settings.revision, configured])).digest('hex'),
     }
@@ -69,13 +72,16 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       throw cause
     })
     const current = await deployment()
-    return { workspaceId, autoCommit: options.autoCommit ?? false, git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
-      ...(options.deploymentEditor ? { deploymentSettings: true } : {}) }
+    return { workspaceId, autoCommit: autoCommit(current.settings), git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
+      ...(options.projectEditor ? { projectSettings: true } : {}) }
   }
-  const deploymentSettings = async (): Promise<AdminDeploymentSettings> => {
-    const { settings, publish } = await deployment()
+  const projectSettings = async (): Promise<AdminProjectSettings> => {
+    const { settings } = await deployment()
     if (! settings) throw new HttpError(404, 'not_found', 'Project configuration is unavailable')
-    const target = publish && await openGit().then(git => new GitPublishAdapter(git, publish).targetLabel()).catch(() => undefined)
+    const target = await openGit().then(git => new GitPublishAdapter(git).publicationTarget()).catch(cause => {
+      if (cause instanceof GitAdapterError) return undefined
+      throw cause
+    })
     return { ...settings, target }
   }
   const publication = async (current: Awaited<ReturnType<typeof deployment>>) => {
@@ -159,11 +165,11 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
         return report
       }
-      case 'GET /api/v1/deployment/settings': return deploymentSettings()
-      case 'PATCH /api/v1/deployment/settings': {
-        if (! options.deploymentEditor) throw new HttpError(404, 'not_found', 'Project configuration is unavailable')
-        await options.deploymentEditor.write(await readJson(request, AdminUpdateDeployment))
-        return deploymentSettings()
+      case 'GET /api/v1/settings': return projectSettings()
+      case 'PATCH /api/v1/settings': {
+        if (! options.projectEditor) throw new HttpError(404, 'not_found', 'Project configuration is unavailable')
+        await options.projectEditor.write(await readJson(request, AdminUpdateProject))
+        return projectSettings()
       }
       case 'GET /api/v1/publish/deployment': {
         const current = await deployment()

@@ -7,7 +7,7 @@ import path from 'node:path'
 import serveStatic from 'serve-static'
 import { CliError } from '../errors'
 import { createProjectConfigLoader } from '../config/loader'
-import { deploymentConfigEditor } from '../config/deployment'
+import { projectConfigEditor } from '../config/editor'
 import { logger } from '../utils/logger'
 import { waitForServerShutdown } from '../utils/shutdown'
 
@@ -49,7 +49,6 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
   }
   const loader = createProjectConfigLoader({ configFile: options.configFile })
   const config = await loader.load()
-  const endpoint = /^https?:\/\//i.test(config.data.endpoint) ? config.data.endpoint : undefined
   const stateHome = process.env.XDG_STATE_HOME
   return startAdminServer({
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
@@ -60,11 +59,9 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
       directory: path.join(stateHome && path.isAbsolute(stateHome) ? stateHome : path.join(homedir(), '.local/state'), 'albaz/admin-sessions'),
     },
     createFrontend,
-    autoCommit: options.commit ?? (options.message !== undefined || config.git?.autoCommit === true),
+    autoCommit: options.commit ?? (options.message !== undefined ? true : undefined),
     commitMessage: options.message,
-    deploymentEditor: deploymentConfigEditor(loader),
-    deploymentUrl: endpoint,
-    resolveDeployment: endpoint ? () => endpoint : undefined,
+    projectEditor: projectConfigEditor(loader),
     discoverDeployment: (site, signal) => discoverDataEndpoint(site, fetch, signal),
   })
 }

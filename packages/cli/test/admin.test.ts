@@ -142,13 +142,13 @@ describe('flat admin commands', () => {
     await fs.writeFile(config, original)
     const service = await startProjectAdminServer({ port: 0, configFile: config })
     const headers = { Authorization: `Bearer ${service.token}`, 'Content-Type': 'application/json' }
-    const settingsUrl = service.url + '/api/v1/deployment/settings'
+    const settingsUrl = service.url + '/api/v1/settings'
     const read = () => fetch(settingsUrl, { headers }).then(response => response.json())
     const save = (expectedRevision: string) => fetch(settingsUrl, { method: 'PATCH', headers,
       body: JSON.stringify({ expectedRevision, deployment: { using: 'git', site: 'https://new.example/' } }) })
     try {
       expect((await fetch(settingsUrl)).status).toBe(401)
-      expect(await read()).toMatchObject({ writable: true, deployment: { site: 'https://old.example/' } })
+      expect(await read()).toMatchObject({ writable: true, config: { deployment: { site: 'https://old.example/' } } })
       const { revision } = await read()
       await fs.appendFile(config, '\n# External change\n')
       expect((await save(revision)).status).toBe(409)

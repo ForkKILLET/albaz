@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createProjectConfigLoader } from '../src/config/loader'
-import { ProjectConfig } from '../src/config/schema'
+import { ProjectConfig } from '@albaz/schema'
 import { logger } from '../src/utils/logger'
 
 const configYaml = (endpoint: string, localDir = './data') => `data:

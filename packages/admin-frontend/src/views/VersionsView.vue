@@ -15,7 +15,7 @@ const view = computed(() => ! capabilities.value?.git || route.query.view === 'p
 
 <template>
   <div class="page-heading"><h1>{{ t('versions') }}</h1></div>
-  <template v-if="capabilities?.git || capabilities?.deploymentSettings">
+  <template v-if="capabilities?.git || capabilities?.projectSettings">
     <nav :aria-label="t('versions')" class="section-tabs">
       <RouterLink v-if="capabilities.git" :to="{ name: 'versions' }" custom v-slot="{ href, navigate }">
         <a :href="href" class="section-tab" :aria-current="view === 'pending' ? 'page' : undefined" @click="navigate">{{ t('pendingChanges') }}</a>
@@ -31,11 +31,11 @@ const view = computed(() => ! capabilities.value?.git || route.query.view === 'p
     <section v-else-if="view === 'publish'" class="fields" :aria-label="t('publication')">
       <div class="actions publication-heading">
         <h2>{{ t('publication') }}</h2>
-        <RouterLink v-if="capabilities.deploymentSettings" class="button" :to="{ name: 'settings', query: { view: 'deployment' } }">{{ t('settings') }}</RouterLink>
+        <RouterLink v-if="capabilities.projectSettings" class="button" :to="{ name: 'settings', query: { view: 'deployment' } }">{{ t('settings') }}</RouterLink>
       </div>
       <PublishChanges v-if="capabilities.publish" />
       <p v-else-if="! capabilities.git" class="muted">{{ t('gitUnavailable') }}</p>
-      <p v-else-if="capabilities.deploymentSettings" class="muted">{{ t('enablePublicationInSettings') }}</p>
+      <p v-else-if="capabilities.projectSettings" class="muted">{{ t('enablePublicationInSettings') }}</p>
       <i18n-t v-else keypath="publicationNotConfigured" tag="p" scope="global" class="muted">
         <template #config><code>deployment.using: git</code></template>
       </i18n-t>

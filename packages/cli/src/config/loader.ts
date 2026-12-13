@@ -9,15 +9,14 @@ import { loadConfig } from 'unconfig'
 import type { LoadConfigSource } from 'unconfig'
 
 import { logger } from '../utils/logger'
-import { ProjectConfig } from './schema'
-import type { ProjectConfig as ProjectConfigType } from './schema'
+import { ProjectConfig } from '@albaz/schema'
 
 export interface ProjectConfigLoadOptions {
   refresh?: boolean
 }
 
 export interface ProjectConfigLoader {
-  load(options?: ProjectConfigLoadOptions): Promise<ProjectConfigType>
+  load(options?: ProjectConfigLoadOptions): Promise<ProjectConfig>
   readonly source: string | undefined
 }
 
@@ -34,7 +33,7 @@ export const createProjectConfigLoader = ({
   const explicitConfigPath = configFile
     ? path.resolve(projectRoot, configFile)
     : null
-  let configCache: ProjectConfigType | null = null
+  let configCache: ProjectConfig | null = null
   let source: string | undefined
 
   const yamlParser = async (filePath: string) =>

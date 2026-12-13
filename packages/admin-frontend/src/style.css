@@ -92,6 +92,7 @@ nav.section-tabs { margin-bottom: 1.25rem; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
 .page-heading h1 { overflow-wrap: anywhere; }
 .page-heading p { margin-top: .25rem; }
+.settings-panel { max-inline-size: 44rem; overflow-wrap: anywhere; }
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .text-row { align-items: baseline; }
 .filters { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }

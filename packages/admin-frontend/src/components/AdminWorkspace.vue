@@ -92,7 +92,7 @@ onMounted(load)
         <nav :aria-label="t('adminNavigation')">
           <RouterLink to="/overview" class="nav-link" active-class="active">{{ t('overview') }}</RouterLink>
           <RouterLink to="/" class="nav-link" :class="{ active: section === 'posts' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
-          <RouterLink v-if="capabilities?.git || capabilities?.deploymentSettings" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
+          <RouterLink v-if="capabilities?.git || capabilities?.projectSettings" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
           <RouterLink :to="{ name: 'settings' }" class="nav-link" active-class="active">{{ t('settings') }}</RouterLink>
         </nav>
       </aside>

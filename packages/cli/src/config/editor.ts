@@ -6,11 +6,11 @@ import { load as parseYaml } from 'js-yaml'
 import { isMap, parseDocument } from 'yaml'
 import { revisionOf } from '@albaz/admin-core'
 import { HttpError } from '@albaz/admin-server'
-import type { AdminDeploymentSettings, AdminUpdateDeployment } from '@albaz/schema'
-import { ProjectConfig } from './schema'
+import { ProjectConfig, type AdminProjectSettings, type AdminUpdateProject } from '@albaz/schema'
 import type { ProjectConfigLoader } from './loader'
 
-const changed = () => new HttpError(409, 'deployment_config_changed', 'Project configuration changed; reload it before saving')
+const changed = () => new HttpError(409, 'project_config_changed', 'Project configuration changed; reload it before saving')
+const invalid = () => new HttpError(422, 'project_config_invalid', 'Project configuration is invalid')
 
 const readFile = async (file: string) => {
   try { return await fs.readFile(file) }
@@ -20,7 +20,7 @@ const readFile = async (file: string) => {
   }
 }
 
-export const deploymentConfigEditor = (loader: ProjectConfigLoader, cwd = process.cwd()) => {
+export const projectConfigEditor = (loader: ProjectConfigLoader, cwd = process.cwd()) => {
   // Pin the source selected at launch. Never accept a filesystem path from the browser.
   const source = loader.source
   const file = source ?? path.join(cwd, 'albaz.config.yaml')
@@ -28,21 +28,21 @@ export const deploymentConfigEditor = (loader: ProjectConfigLoader, cwd = proces
   const writable = ['.yaml', '.yml', '.json'].includes(ext)
   let saving = false
 
-  const read = async (): Promise<AdminDeploymentSettings> => {
-    if (! writable) return { deployment: (await loader.load()).deployment ?? null, revision: null, file: path.relative(cwd, file), writable }
+  const read = async (): Promise<AdminProjectSettings> => {
+    if (! writable) return { config: await loader.load(), revision: null, writable }
     const bytes = await readFile(file)
     const parsed = ProjectConfig.safeParse(bytes ? parse(bytes.toString('utf8')) : undefined)
-    if (! parsed.success) throw new HttpError(422, 'deployment_config_invalid', 'Project configuration is invalid')
-    return { deployment: parsed.data.deployment ?? null, revision: bytes && revisionOf(bytes), file: path.relative(cwd, file), writable }
+    if (! parsed.success) throw invalid()
+    return { config: parsed.data, revision: bytes && revisionOf(bytes), writable }
   }
 
   const parse = (text: string) => {
     try { return (ext === '.json' ? JSON.parse(text) : parseYaml(text)) as Record<string, unknown> | undefined }
-    catch { throw new HttpError(422, 'deployment_config_invalid', 'Project configuration is invalid') }
+    catch { throw invalid() }
   }
 
-  const write = async ({ expectedRevision, deployment }: AdminUpdateDeployment) => {
-    if (! writable) throw new HttpError(409, 'deployment_config_read_only', 'Only YAML or JSON project configurations can be edited')
+  const write = async ({ expectedRevision, ...patch }: AdminUpdateProject) => {
+    if (! writable) throw new HttpError(409, 'project_config_read_only', 'Only YAML or JSON project configurations can be edited')
     if (saving) throw changed()
     saving = true
     try {
@@ -56,32 +56,38 @@ export const deploymentConfigEditor = (loader: ProjectConfigLoader, cwd = proces
       const text = bytes?.toString('utf8') ?? ''
       const current = (bytes ? parse(text) : undefined) ?? {}
       const before = ProjectConfig.safeParse(current)
-      if (! before.success) throw new HttpError(422, 'deployment_config_invalid', 'Project configuration is invalid')
-      if (isDeepStrictEqual(before.data.deployment ?? null, deployment)) return
+      if (! before.success) throw invalid()
       const next = { ...current }
-      if (deployment) next.deployment = deployment
-      else delete next.deployment
+      const sections = (['data', 'git', 'deployment'] as const).filter(key =>
+        patch[key] !== undefined && ! isDeepStrictEqual(before.data[key], patch[key] ?? undefined))
+      if (! sections.length) return
+      for (const key of sections) {
+        if (patch[key] === null) delete next[key]
+        else next[key] = patch[key]
+      }
+      const expected = ProjectConfig.parse(next)
       let output: string
       if (ext === '.json') output = JSON.stringify(next, null, 2) + '\n'
       else {
         const doc = parseDocument(text || '{}')
-        if (doc.errors.length || doc.contents !== null && ! isMap(doc.contents)) throw new HttpError(422, 'deployment_config_invalid', 'Project configuration is invalid')
-        if (deployment) {
-          if (isMap(doc.get('deployment', true))) {
-            for (const key of ['using', 'site', 'remote', 'branch'] as const) {
-              if (key in deployment) doc.setIn(['deployment', key], Reflect.get(deployment, key))
-              else doc.deleteIn(['deployment', key])
+        if (doc.errors.length || doc.contents !== null && ! isMap(doc.contents)) throw invalid()
+        for (const key of sections) {
+          const value = patch[key]
+          const existing = doc.get(key, true)
+          if (! value) doc.delete(key)
+          else if (isMap(existing)) {
+            for (const item of existing.items.slice()) {
+              const field = String(item.key)
+              if (! Object.hasOwn(value, field)) doc.deleteIn([key, field])
             }
+            for (const [field, entry] of Object.entries(value)) doc.setIn([key, field], entry)
           }
-          else doc.set('deployment', deployment)
+          else doc.set(key, value)
         }
-        else doc.delete('deployment')
         output = doc.toString()
       }
       const parsed = ProjectConfig.safeParse(parse(output))
-      if (! parsed.success || ! isDeepStrictEqual(parsed.data.data, before.data.data) || ! isDeepStrictEqual(parsed.data.git, before.data.git)) {
-        throw new HttpError(422, 'deployment_config_invalid', 'Deployment settings cannot be changed without affecting other configuration')
-      }
+      if (! parsed.success || ! isDeepStrictEqual(parsed.data, expected)) throw invalid()
       if (text === output) return
       const temporary = path.join(path.dirname(target), `.albaz-config-${randomUUID()}.tmp`)
       const mode = bytes ? (await fs.stat(target)).mode & 0o777 : 0o600

@@ -66,15 +66,29 @@ export const DeploymentSettings = z.union([
 ])
 export type DeploymentSettings = z.infer<typeof DeploymentSettings>
 
-export const AdminUpdateDeployment = z.strictObject({ expectedRevision: ContentRevision.nullable(), deployment: DeploymentSettings.nullable() })
-export type AdminUpdateDeployment = z.infer<typeof AdminUpdateDeployment>
+export const ProjectDataConfig = z.strictObject({
+  endpoint: z.string().min(1).default('./data'), localDir: z.string().min(1).optional(),
+})
+export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
+export const ProjectGitConfig = z.strictObject({ autoCommit: z.boolean().optional() })
+export const ProjectConfig = z.strictObject({
+  data: ProjectDataConfig.prefault({}), deployment: DeploymentSettings.optional(), git: ProjectGitConfig.optional(),
+}).prefault({})
+export type ProjectConfig = z.infer<typeof ProjectConfig>
 
-export interface AdminDeploymentSettings {
-  deployment: DeploymentSettings | null
+export const AdminUpdateProject = z.strictObject({
+  expectedRevision: ContentRevision.nullable(),
+  data: ProjectDataConfig.optional(),
+  deployment: DeploymentSettings.nullable().optional(),
+  git: ProjectGitConfig.optional(),
+})
+export type AdminUpdateProject = z.infer<typeof AdminUpdateProject>
+
+export interface AdminProjectSettings {
+  config: ProjectConfig
   revision: string | null
-  file: string
   writable: boolean
-  target?: string
+  target?: { remote: string, branch: string }
 }
 
 export const AdminPublish = z.strictObject({
@@ -96,7 +110,7 @@ export interface AdminCapabilities {
   git: boolean
   deployment: boolean
   deploymentUrl?: string
-  deploymentSettings?: boolean
+  projectSettings?: boolean
   publish: boolean
 }
 

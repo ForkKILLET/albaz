@@ -74,11 +74,10 @@ const save = async () => {
 </script>
 
 <template>
-  <section class="fields" :aria-label="t('settingsBlog')">
+  <section class="fields settings-panel" :aria-label="t('settingsBlog')">
     <form v-if="original" class="fields" @submit.prevent="save">
       <label>{{ t('blogTitle') }}<input v-model="title" required :disabled="busy" /></label>
       <label>{{ t('footerHtml') }}<textarea v-model="html" rows="4" spellcheck="false" :disabled="busy" /></label>
-      <p class="muted">{{ t('footerHelp') }}</p>
       <div class="actions">
         <button type="button" :disabled="! html.trim()" :aria-pressed="preview" @click="preview = ! preview">{{ t('preview') }}</button>
       </div>
