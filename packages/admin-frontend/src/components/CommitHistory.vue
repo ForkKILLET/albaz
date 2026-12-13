@@ -5,13 +5,16 @@ import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
 import PostComparison from './PostComparison.vue'
+import CommitList from './CommitList.vue'
+import CommitChanges from './CommitChanges.vue'
 
-const props = defineProps<{ postId?: string }>()
+const props = defineProps<{ postId?: string, initialCommit?: string }>()
 const { client } = useAdmin()
-const { t, d, describeError } = useAdminI18n()
+const { t, describeError } = useAdminI18n()
 const commits = shallowRef<Array<Omit<PostVersionCommit, 'changes'> & { changes?: string[] }>>([])
 const comparison = shallowRef<Awaited<ReturnType<typeof client.postDiff>>>()
 const selected = ref<string>()
+const expanded = ref(props.initialCommit)
 const loading = ref(true)
 const comparing = ref(false)
 const error = shallowRef<UiMessage>()
@@ -80,20 +83,23 @@ onMounted(load)
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-if="loading" role="status">{{ t('loading') }}</p>
     <p v-else-if="! commits.length && ! error" class="muted">{{ t('noCommits') }}</p>
-    <ol v-else class="commit-list">
-      <li v-for="commit in commits" :key="commit.hash">
-        <div>
-          <div class="commit-subject">{{ commit.subject }}</div>
-          <div class="actions text-row muted small">
-            <code :title="commit.hash">{{ commit.hash.slice(0, 8) }}</code>
-            <time :datetime="commit.date">{{ d(new Date(commit.date), 'datetime') }}</time>
-            <span v-if="commit.hash === remoteHead?.revision" class="remote-badge">{{ t(remoteHead.source === 'publication' ? 'publicationHead' : 'upstreamHead') }}</span>
-          </div>
-          <p v-if="commit.changes?.length" class="muted small">{{ fields(commit.changes) }}</p>
-        </div>
-        <IconButton v-if="postId" icon="file-diff" :label="t('compareWithSaved')" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)" />
-      </li>
-    </ol>
+    <CommitList v-else :commits="commits">
+      <template #badge="{ commit }">
+        <span v-if="commit.hash === remoteHead?.revision" class="remote-badge">{{ t(remoteHead.source === 'publication' ? 'publicationHead' : 'upstreamHead') }}</span>
+      </template>
+      <template #summary="{ commit }">
+        <p v-if="commit.changes?.length" class="muted small">{{ fields(commit.changes) }}</p>
+      </template>
+      <template #actions="{ commit }">
+        <IconButton icon="file-diff" :label="t('viewCommitChanges')" :aria-expanded="expanded === commit.hash" @click="expanded = expanded === commit.hash ? undefined : commit.hash" />
+        <IconButton v-if="postId" icon="code" :label="t('compareWithSaved')" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)" />
+      </template>
+      <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :post-id="postId" /></template>
+    </CommitList>
+    <section v-if="! loading && expanded && ! commits.some(commit => commit.hash === expanded)" class="fields" :aria-label="t('openWholeCommit')">
+      <p>{{ t('openWholeCommit') }} <code>{{ expanded.slice(0, 8) }}</code></p>
+      <CommitChanges :hash="expanded" />
+    </section>
     <p v-if="comparing" role="status">{{ t('loading') }}</p>
     <section v-if="comparison" class="fields" :aria-label="t('compareWithSaved')">
       <h2>{{ t('compareWithSaved') }}</h2>
@@ -103,12 +109,8 @@ onMounted(load)
 </template>
 
 <style scoped>
-.history-heading, .commit-list li { justify-content: space-between; }
-.commit-list { list-style: none; padding: 0; }
-.commit-list li { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding: .75rem 0; border-block-start: 1px solid var(--border); }
-.commit-list li > div { min-width: 0; }
-.commit-list button[aria-pressed="true"] { border-color: var(--color-primary); }
-.commit-subject { overflow-wrap: anywhere; font-weight: 500; }
+.history-heading { justify-content: space-between; }
+:deep(button[aria-pressed="true"]), :deep(button[aria-expanded="true"]) { border-color: var(--color-primary); }
 .small { font-size: .85rem; }
 .remote-badge { border-radius: 999px; padding: .1rem .5rem; background: var(--accent-soft); color: var(--link); }
 .actions code { overflow-wrap: anywhere; }

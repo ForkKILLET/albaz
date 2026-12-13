@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { AdminCreatePost, AdminUpdatePost } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
@@ -20,7 +20,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
 const { t, d, n, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, commitOnSave, customCommitMessage, refresh, notice } = useAdmin()
+const { client, snapshot, capabilities, commitOnSave, customCommitMessage, publicationDrafts, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -106,6 +106,16 @@ const load = async () => {
     conflict.value = false
     latest.value = undefined
     tagInput.value = ''
+    if (id.value) {
+      const retained = publicationDrafts.get(id.value)
+      if (retained) {
+        publicationDrafts.delete(id.value)
+        original.value = retained.original
+        baseline.value = postDraft(retained.original)
+        Object.assign(draft, retained.draft)
+        tagInput.value = retained.tag
+      }
+    }
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
@@ -285,7 +295,15 @@ const remove = async () => {
   finally { busy.value = false }
 }
 
-const leave = () => ! busy.value && ! movingContent.value && (! dirty.value || window.confirm(t('confirmDiscard')))
+const leave = (to: RouteLocationNormalized) => {
+  if (busy.value || movingContent.value) return false
+  if (! dirty.value) return true
+  if (original.value && to.name === 'versions' && to.query.view === 'publish' && to.query.post === id.value) {
+    publicationDrafts.set(original.value.post.id, { original: original.value, draft: { ...draft, tags: [...draft.tags] }, tag: tagInput.value })
+    return true
+  }
+  return window.confirm(t('confirmDiscard'))
+}
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
 const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.value || movingContent.value) event.preventDefault() }
@@ -318,13 +336,15 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <span :id="unsavedId" class="editor-sr-only" role="status">{{ dirty ? t('unsaved') : '' }}</span>
       <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
     </div>
-    <div v-if="editing" class="actions">
-      <span v-if="! dirty && saveState" class="muted" role="status">
+    <div class="actions">
+      <RouterLink v-if="id && capabilities?.publish && ! busy && ! movingContent" class="button"
+        :to="{ name: 'versions', query: { view: 'publish', post: id } }">{{ t('reviewPublication') }}</RouterLink>
+      <span v-if="editing && ! dirty && saveState" class="muted" role="status">
         <RouterLink v-if="saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
         <template v-else>{{ t(saveState) }}</template>
       </span>
-      <button v-if="! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reloadArticle') }}</button>
-      <div class="actions save-actions">
+      <button v-if="editing && ! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reloadArticle') }}</button>
+      <div v-if="editing" class="actions save-actions">
         <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
           @keydown.esc.stop.prevent="closeSaveOptions(true)"

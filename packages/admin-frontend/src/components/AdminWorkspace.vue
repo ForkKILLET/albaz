@@ -62,7 +62,7 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, refresh, notice })
+provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, publicationDrafts: new Map(), refresh, notice })
 onMounted(load)
 </script>
 

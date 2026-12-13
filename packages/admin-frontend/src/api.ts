@@ -1,5 +1,5 @@
 import type {
-  BlogSnapshot, ContentMovePlan, ContentMoveResult, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
+  BlogSnapshot, CommitChanges, ContentMovePlan, ContentMoveResult, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
@@ -86,6 +86,8 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       return result
     },
     gitLog,
+    commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
+    commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
     commitPending: async (body: AdminCommit) => {
@@ -93,7 +95,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       refreshCommittedHistory(result)
       return result
     },
-    planPublish: () => json<PublicationPreview>('/publish/plan', 'POST'),
+    planPublish: (post?: string) => json<PublicationPreview>(post === undefined ? '/publish/plan' : '/publish/plan?' + new URLSearchParams({ post }), 'POST'),
     publish: async (body: AdminPublish) => {
       const result = await json<PublicationResult>('/publish', 'POST', body)
       reads.delete('/git/remote-head')

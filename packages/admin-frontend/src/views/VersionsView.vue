@@ -27,13 +27,13 @@ const view = computed(() => ! capabilities.value?.git || route.query.view === 'p
         <a :href="href" class="section-tab" :aria-current="view === 'publish' ? 'page' : undefined" @click="navigate">{{ t('publication') }}</a>
       </RouterLink>
     </nav>
-    <CommitHistory v-if="view === 'history' && capabilities.git" />
+    <CommitHistory v-if="view === 'history' && capabilities.git" :initial-commit="typeof route.query.commit === 'string' ? route.query.commit : undefined" />
     <section v-else-if="view === 'publish'" class="fields" :aria-label="t('publication')">
       <div class="actions publication-heading">
         <h2>{{ t('publication') }}</h2>
         <RouterLink v-if="capabilities.projectSettings" class="button" :to="{ name: 'settings', query: { view: 'deployment' } }">{{ t('settings') }}</RouterLink>
       </div>
-      <PublishChanges v-if="capabilities.publish" />
+      <PublishChanges v-if="capabilities.publish" :focused-post="typeof route.query.post === 'string' ? route.query.post : undefined" />
       <p v-else-if="! capabilities.git" class="muted">{{ t('gitUnavailable') }}</p>
       <p v-else-if="capabilities.projectSettings" class="muted">{{ t('enablePublicationInSettings') }}</p>
       <i18n-t v-else keypath="publicationNotConfigured" tag="p" scope="global" class="muted">
