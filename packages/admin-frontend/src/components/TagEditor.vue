@@ -5,17 +5,39 @@ import { useAdminI18n } from '../i18n'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
 
-const props = defineProps<{ tags: readonly string[] }>()
+const props = defineProps<{ tags: readonly string[], choices?: readonly string[] }>()
 const query = defineModel<string>('query', { required: true })
-const emit = defineEmits<{ add: [tag: string], remove: [index: number] }>()
+const emit = defineEmits<{ add: [tag: string], remove: [index: number], clear: [] }>()
 const { snapshot } = useAdmin()
 const { t, locale } = useAdminI18n()
 const inputId = useId()
 const listId = `${inputId}-suggestions`
 const optionId = (index: number) => `${listId}-${index}`
 const input = useTemplateRef('input')
+const scrollport = useTemplateRef('scrollport')
+const chips = useTemplateRef('chips')
 const open = ref(false)
 const active = ref(-1)
+const filter = computed(() => props.choices !== undefined)
+const clippedStart = ref(false)
+const clippedEnd = ref(false)
+
+const updateOverflow = () => {
+  const row = scrollport.value
+  if (! row) return
+  clippedStart.value = row.scrollLeft > 1
+  clippedEnd.value = row.scrollWidth - row.clientWidth - row.scrollLeft > 1
+}
+watch([scrollport, chips], ([row, content], _, onCleanup) => {
+  if (! filter.value || ! row || ! content) return
+  const observer = new ResizeObserver(updateOverflow)
+  observer.observe(row)
+  observer.observe(content)
+  onCleanup(() => observer.disconnect())
+})
+const revealChip = (event: FocusEvent) => {
+  if (filter.value && event.target instanceof HTMLElement) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
 
 const popular = computed(() => {
   const counts = new Map<string, number>()
@@ -29,15 +51,17 @@ const suggestions = computed(() => {
   const selected = new Set(props.tags)
   const prefix: string[] = []
   const other: string[] = []
-  for (const tag of popular.value) {
+  for (const tag of props.choices ?? popular.value) {
     if (selected.has(tag)) continue
     const name = tag.toLocaleLowerCase(locale.value)
     if (name.startsWith(term)) prefix.push(tag)
     else if (name.includes(term)) other.push(tag)
   }
-  return [...prefix, ...other].slice(0, 8)
+  const matches = [...prefix, ...other]
+  return filter.value ? matches : matches.slice(0, 8)
 })
 const expanded = computed(() => open.value && suggestions.value.length > 0)
+const noMatches = computed(() => filter.value && open.value && ! suggestions.value.length && !! query.value.trim())
 watch(suggestions, () => { active.value = -1 })
 
 const close = () => {
@@ -47,15 +71,21 @@ const close = () => {
 const choose = (tag: string) => {
   emit('add', tag)
   input.value?.focus()
-  close()
+  if (filter.value) open.value = true
+  else close()
 }
 const remove = (index: number) => {
   emit('remove', index)
   input.value?.focus()
 }
+const clear = () => {
+  query.value = ''
+  emit('clear')
+  input.value?.focus()
+}
 const onKeydown = (event: KeyboardEvent) => {
   if (event.isComposing || event.keyCode === 229) return
-  if (event.key === 'Escape' && expanded.value) {
+  if (event.key === 'Escape' && (expanded.value || noMatches.value)) {
     close()
     event.preventDefault()
     event.stopPropagation()
@@ -63,7 +93,9 @@ const onKeydown = (event: KeyboardEvent) => {
   else if (event.key === 'Enter') {
     event.preventDefault()
     const tag = expanded.value ? suggestions.value[active.value] : undefined
-    if (tag || query.value.trim()) choose(tag ?? query.value)
+    if (tag) choose(tag)
+    else if (! filter.value && query.value.trim()) choose(query.value)
+    else if (expanded.value && suggestions.value.length === 1) choose(suggestions.value[0]!)
   }
   else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.value.length) {
     event.preventDefault()
@@ -77,34 +109,42 @@ const onKeydown = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <div class="tag-editor">
+  <div class="tag-editor" :class="{ 'tag-filter': filter }">
     <label :for="inputId">{{ t('tags') }}</label>
-    <div v-if="tags.length" class="tags">
-      <span v-for="(tag, index) in tags" :key="index" class="tag editable-tag">
-        <span class="tag-label">{{ tag }}</span>
-        <IconButton class="tag-remove" icon="x" :label="t('removeTag', { tag })" @click="remove(index)">
-          <span class="tag-remove-circle"><AppIcon name="x" /></span>
-        </IconButton>
-      </span>
-    </div>
-    <div class="actions tag-input">
-      <div class="tag-control">
-        <input :id="inputId" ref="input" v-model="query" role="combobox" autocomplete="off" aria-autocomplete="list"
-          :aria-expanded="expanded" :aria-controls="expanded ? listId : undefined"
-          :aria-activedescendant="expanded && active >= 0 ? optionId(active) : undefined"
-          :placeholder="t('addTag')" @focus="open = true" @click="open = true" @input="open = true" @blur="close" @keydown="onKeydown" />
-        <ul v-if="expanded" :id="listId" class="tag-suggestions" role="listbox" :aria-label="t('tagSuggestions')">
-          <li v-for="(tag, index) in suggestions" :id="optionId(index)" :key="tag" role="option" :aria-selected="active === index"
-            @mousedown.prevent @click="choose(tag)">{{ tag }}</li>
-        </ul>
+    <div class="tag-control">
+      <div class="tag-field">
+        <div v-if="tags.length" class="tag-chips" :class="{ 'clipped-start': clippedStart, 'clipped-end': clippedEnd }">
+          <div ref="scrollport" class="tag-scroll" @focusin="revealChip" @scroll.passive="updateOverflow">
+            <div ref="chips" class="tags">
+              <span v-for="(tag, index) in tags" :key="index" class="tag editable-tag">
+                <span class="tag-label">{{ tag }}</span>
+                <IconButton class="tag-remove" icon="x" :label="t('removeTag', { tag })" @click="remove(index)">
+                  <span class="tag-remove-circle"><AppIcon name="x" /></span>
+                </IconButton>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="actions tag-input">
+          <input :id="inputId" ref="input" v-model="query" role="combobox" autocomplete="off" aria-autocomplete="list"
+            :aria-expanded="expanded" :aria-controls="expanded ? listId : undefined"
+            :aria-activedescendant="expanded && active >= 0 ? optionId(active) : undefined"
+            :placeholder="t(filter ? 'filterByTag' : 'addTag')" @focus="open = true" @click="open = true" @input="open = true" @blur="close" @keydown="onKeydown" />
+          <button v-if="! filter" type="button" :disabled="! query.trim() || tags.includes(query.trim())" @click="choose(query)">{{ t('add') }}</button>
+        </div>
+        <IconButton v-if="filter && tags.length > 1" class="clear-tags" icon="x" :label="t('clearTagFilters')" @click="clear" />
       </div>
-      <button type="button" :disabled="! query.trim() || tags.includes(query.trim())" @click="choose(query)">{{ t('add') }}</button>
+      <ul v-if="expanded" :id="listId" class="select-popup tag-suggestions" role="listbox" :aria-label="t('tagSuggestions')">
+        <li v-for="(tag, index) in suggestions" :id="optionId(index)" :key="tag" role="option" :aria-selected="active === index"
+          @mousedown.prevent @click="choose(tag)">{{ tag }}</li>
+      </ul>
+      <p v-else-if="noMatches" class="select-popup no-tag-matches muted" role="status">{{ t('noMatchingTags') }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
-.tag-editor { display: grid; gap: .5rem; min-width: 0; }
+.tag-editor, .tag-field { display: grid; gap: .5rem; min-width: 0; }
 .editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
 .tag-label { min-width: 0; }
 .icon-button.tag-remove {
@@ -142,8 +182,37 @@ const onKeydown = (event: KeyboardEvent) => {
 .tag-remove:focus-visible { outline: none; }
 .tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .tag-input { flex-wrap: nowrap; max-width: 25rem; }
-.tag-control { position: relative; flex: 1; min-width: 0; }
-.tag-suggestions { position: absolute; z-index: 1; top: calc(100% + .35rem); width: 100%; max-height: 15rem; overflow-y: auto; padding: .25rem; list-style: none; border: 1px solid var(--border); border-radius: .3rem; background: var(--input); box-shadow: 0 .25rem .75rem #0002; }
+.tag-control { position: relative; max-width: 25rem; }
 .tag-suggestions li { cursor: pointer; min-height: var(--control-height); display: flex; align-items: center; padding: .35rem .5rem; border-radius: .2rem; overflow-wrap: anywhere; }
 .tag-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--accent-soft); color: var(--link); }
+.no-tag-matches { padding: .45rem .75rem; }
+.tag-filter { gap: .3rem; font-size: .875rem; }
+.tag-filter .tag-control, .tag-filter .tag-input { min-width: 0; max-width: none; }
+.tag-filter .tag-field {
+  display: flex; align-items: center; gap: .3rem; min-height: var(--control-height);
+  border: 1px solid var(--border); border-radius: .3rem; padding: .15rem .4rem; background: var(--input);
+}
+.tag-filter .tag-field:has(input:focus) { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.tag-filter .tag-input { flex: 1 0 6.5rem; min-width: 0; }
+.tag-filter .tag-input input { border: 0; background: none; padding: .2rem; min-height: 1.8rem; outline: none; }
+.tag-filter .clear-tags { flex: none; inline-size: 1.8rem; min-height: 1.8rem; }
+@media (width > 38rem) {
+  .tag-filter .tag-chips { position: relative; flex: 0 1 auto; min-width: 0; }
+  .tag-filter .tag-scroll { overflow-x: auto; }
+  .tag-filter .tag-scroll::-webkit-scrollbar { height: .2rem; }
+  .tag-filter .tag-scroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 999px; }
+  .tag-filter .tags { width: max-content; flex-wrap: nowrap; padding-block: 1px; }
+  .tag-filter .tag-label { white-space: nowrap; }
+  .tag-filter .tag-remove :deep(.icon-tip) { display: none; }
+  .tag-chips.clipped-start::before, .tag-chips.clipped-end::after {
+    content: ''; position: absolute; z-index: 1; pointer-events: none; inset-block: 0; width: .8rem;
+  }
+  .tag-chips.clipped-start::before { left: 0; background: linear-gradient(to right, var(--input), transparent); }
+  .tag-chips.clipped-end::after { right: 0; background: linear-gradient(to left, var(--input), transparent); }
+}
+@media (max-width: 38rem) {
+  .tag-filter .tag-field { flex-wrap: wrap; }
+  .tag-filter .tag-chips, .tag-filter .tag-scroll, .tag-filter .tags { display: contents; }
+  .tag-filter .tag-input { flex-basis: min(6.5rem, 100%); }
+}
 </style>

@@ -611,7 +611,7 @@ test('paginates filtered and sorted articles', async ({ page }) => {
   const [first] = manifest.posts
   manifest.posts = Array.from({ length: 23 }, (_, i) => {
     const name = `entry-${String(i + 1).padStart(2, '0')}`
-    return { ...first, id: name, title: name, route: { path: name }, content: { ...first.content, path: `posts/${name}.md` } }
+    return { ...first, id: name, title: name, tags: i === 0 ? ['alpha', 'beta'] : [i % 2 ? 'alpha' : 'beta'], route: { path: name }, content: { ...first.content, path: `posts/${name}.md` } }
   })
   await Promise.all(manifest.posts.map(({ content }: { content: { path: string } }) => fs.copyFile(path.join(root, first.content.path), path.join(root, content.path))))
   await fs.writeFile(file, JSON.stringify(manifest))
@@ -631,6 +631,100 @@ test('paginates filtered and sorted articles', async ({ page }) => {
   await expect(pagination).toHaveCount(0)
   await page.getByRole('searchbox').clear()
   await expect(pagination).toContainText('Page 1 of 2')
+  await pagination.getByRole('button', { name: 'Next page' }).click()
+  const tags = page.getByRole('combobox', { name: 'Tags', exact: true })
+  const suggestions = page.getByRole('listbox', { name: 'Existing tags' })
+  await tags.fill('ALP')
+  await expect(suggestions.getByRole('option')).toHaveText(['alpha'])
+  await tags.press('ArrowDown')
+  await tags.press('Enter')
+  const removeAlpha = page.getByRole('button', { name: 'Remove tag alpha', exact: true })
+  const removeBeta = page.getByRole('button', { name: 'Remove tag beta', exact: true })
+  await expect(removeAlpha).toBeVisible()
+  await expect(rows).toHaveCount(12)
+  await expect(tags).toBeFocused()
+  await expect(tags).toHaveValue('')
+  await expect(suggestions.getByRole('option')).toHaveText(['beta'])
+  await suggestions.getByRole('option', { name: 'beta', exact: true }).click()
+  await expect(removeBeta).toBeVisible()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.getByRole('link', { name: 'entry-01' })).toBeVisible()
+  await tags.fill('invented tag')
+  await tags.press('Enter')
+  await expect(page.getByText('No matching tags')).toBeVisible()
+  await expect(rows).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Remove tag invented tag' })).toHaveCount(0)
+  await tags.press('Escape')
+  await expect(page.getByText('No matching tags')).toHaveCount(0)
+  await tags.clear()
+  await page.setViewportSize({ width: 375, height: 812 })
+  const field = page.locator('.tag-filter .tag-field')
+  await expect(field.locator('.tag-label')).toHaveText(['alpha', 'beta'])
+  expect(await field.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual((await field.boundingBox())!.width)
+  await removeAlpha.click()
+  await expect(removeAlpha).toHaveCount(0)
+  await expect(removeBeta).toBeVisible()
+  await expect(tags).toBeFocused()
+  await expect(rows).toHaveCount(12)
+  await suggestions.getByRole('option', { name: 'alpha', exact: true }).click()
+  await page.getByRole('button', { name: 'Clear tags' }).click()
+  await expect(field.locator('.tag-label')).toHaveCount(0)
+  await page.getByRole('heading', { name: 'Posts', exact: true }).click()
+  await expect(tags).toHaveAttribute('aria-expanded', 'false')
+  await expect(pagination).toContainText('Page 1 of 2')
+})
+
+test('keeps tag filters aligned until the toolbar becomes single-column', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  const manifestPath = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+  const short = ['5dc', 'albaz', 'arknights']
+  const long = ['a-long-filter-tag-for-testing', 'another-long-filter-tag-for-testing', 'yet-another-long-filter-tag']
+  manifest.posts[0].tags = [...short, ...long]
+  await fs.writeFile(manifestPath, JSON.stringify(manifest))
+  await page.goto(launchUrl)
+  const toolbar = page.locator('.filters')
+  const tags = toolbar.getByRole('combobox', { name: 'Tags', exact: true })
+  const field = toolbar.locator('.tag-field')
+  const scrollport = field.locator('.tag-scroll')
+  const bounds = () => toolbar.locator(':scope > *').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().top))
+  const pick = async (tag: string) => {
+    await tags.fill(tag)
+    await page.getByRole('option', { name: tag, exact: true }).click()
+  }
+  const searchHeight = (await toolbar.getByRole('searchbox').boundingBox())!.height
+  const [firstTop] = await bounds()
+  expect(await bounds()).toEqual(Array(4).fill(firstTop))
+  const [searchWidth, tagsWidth, contentWidth, sortWidth] = await toolbar.locator(':scope > *').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().width))
+  expect(searchWidth).toBeCloseTo(tagsWidth!, 1)
+  expect(contentWidth).toBeCloseTo(sortWidth!, 1)
+  expect(searchWidth).toBeCloseTo(2 * contentWidth!, 1)
+  for (const tag of short) await pick(tag)
+  await expect(field.locator('.tag-chips')).not.toHaveClass(/clipped-end/)
+  for (const tag of long) await pick(tag)
+  await expect.poll(() => scrollport.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+  await expect(field.locator('.tag-chips')).toHaveClass(/clipped-(start|end)/)
+  expect((await field.boundingBox())!.height).toBe(searchHeight)
+  expect(await bounds()).toEqual(Array(4).fill(firstTop))
+  await expect(tags).toBeFocused()
+  await expect(toolbar.getByRole('button', { name: 'Clear tags' })).toBeInViewport()
+  await tags.press('Shift+Tab')
+  const last = toolbar.getByRole('button', { name: `Remove tag ${long.at(-1)}`, exact: true })
+  await expect(last).toBeFocused()
+  await expect.poll(() => scrollport.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  const target = (await last.boundingBox())!
+  const strip = (await scrollport.boundingBox())!
+  expect(target.x + target.width).toBeLessThanOrEqual(strip.x + strip.width + 1)
+  await page.setViewportSize({ width: 900, height: 900 })
+  const [a, b, c, d] = await bounds()
+  expect(a).toBe(b)
+  expect(c).toBe(d)
+  expect(c!).toBeGreaterThan(a!)
+  expect((await field.boundingBox())!.height).toBe(searchHeight)
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(new Set(await bounds()).size).toBe(4)
+  expect((await field.boundingBox())!.height).toBeGreaterThan(searchHeight)
+  expect(await field.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual((await field.boundingBox())!.width)
 })
 
 test('paginates blog and article histories and stays on one remote-head check until refresh', async ({ page }) => {
@@ -674,7 +768,9 @@ test('paginates blog and article histories and stays on one remote-head check un
 for (const width of [1360, 375]) {
   test(`only scrolls overflowing pages and pins navigation at ${width}px`, async ({ page }) => {
     seedGit()
-    await page.setViewportSize({ width, height: 900 })
+    // On narrow screens the four filter fields are stacked, so the compact
+    // fixture needs a taller viewport to exercise the no-overflow case.
+    await page.setViewportSize({ width, height: 960 })
     await page.goto(launchUrl)
     const nav = page.getByRole('navigation', { name: 'Admin navigation' })
     const header = page.getByRole('banner')

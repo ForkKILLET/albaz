@@ -5,6 +5,7 @@ import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
 import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
+import TagEditor from '../components/TagEditor.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import Pagination from '../components/Pagination.vue'
@@ -13,7 +14,8 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 const { snapshot, client, capabilities, refresh, drafts } = useAdmin()
 const { t, d, n, locale, describeError, message } = useAdminI18n()
 const query = ref('')
-const tag = ref('')
+const selectedTags = ref<string[]>([])
+const tagQuery = ref('')
 const order = ref('updated')
 const statusFilter = ref('')
 const page = ref(1)
@@ -30,10 +32,7 @@ const pendingPublishLabel = computed(() => pendingPostCount.value && pendingPost
   ? t('pendingPublishPosts', { count: n(pendingPostCount.value) }, pendingPostCount.value) : '')
 let pendingPostRequest: ReturnType<typeof client.pendingPostCount> | undefined
 const allPosts = computed(() => snapshot.value?.manifest.posts ?? [])
-const tagOptions = computed(() => [
-  { value: '', label: t('allTags') },
-  ...[...new Set(allPosts.value.flatMap(post => post.tags))].filter(Boolean).sort((a, b) => a.localeCompare(b, locale.value)).map(value => ({ value, label: value })),
-])
+const tagOptions = computed(() => [...new Set(allPosts.value.flatMap(post => post.tags))].filter(Boolean).sort((a, b) => a.localeCompare(b, locale.value)))
 const statusOptions = computed(() => [{ value: '', label: t('allStates') }, { value: 'clean', label: t('stateClean') }, { value: 'dirty', label: t('needsAttention') }])
 const orderOptions = computed(() => [{ value: 'updated', label: t('lastUpdated') }, { value: 'created', label: t('created') }, { value: 'title', label: t('title') }])
 const stateLabels = {
@@ -59,13 +58,16 @@ const posts = computed(() => {
   const search = query.value.trim().toLocaleLowerCase()
   return allPosts.value.filter(post =>
     (! search || [post.title, post.summary, post.route.path, post.content.path, ...post.tags].some(value => value.toLocaleLowerCase().includes(search)))
-    && (! tag.value || post.tags.includes(tag.value))
+    && selectedTags.value.every(tag => post.tags.includes(tag))
     && (! statusFilter.value || (statusFilter.value === 'clean' ? statuses.value.get(post.id) === 'clean' : statuses.value.has(post.id) && statuses.value.get(post.id) !== 'clean')),
   ).sort((a, b) => order.value === 'title' ? a.title.localeCompare(b.title, locale.value) : Date.parse(b[order.value === 'created' ? 'createdAt' : 'updatedAt']) - Date.parse(a[order.value === 'created' ? 'createdAt' : 'updatedAt']))
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(posts.value.length / pageSize)))
 const pagePosts = computed(() => posts.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-watch([query, tag, statusFilter, order, locale], () => { page.value = 1 })
+watch([query, selectedTags, statusFilter, order, locale], () => { page.value = 1 })
+watch(tagOptions, tags => {
+  if (selectedTags.value.some(tag => ! tags.includes(tag))) selectedTags.value = selectedTags.value.filter(tag => tags.includes(tag))
+})
 watch(totalPages, pages => { page.value = Math.min(page.value, pages) })
 const goToPage = async (next: number) => {
   page.value = next
@@ -133,7 +135,9 @@ onMounted(load)
   <p v-if="deploymentError" class="error" role="status">{{ deploymentError() }}</p>
   <div class="filters">
     <label class="search-field">{{ t('search') }} <input v-model="query" type="search" :placeholder="t('searchPlaceholder')" /></label>
-    <AppSelect v-model="tag" :label="t('tag')" :options="tagOptions" />
+    <TagEditor v-model:query="tagQuery" :tags="selectedTags" :choices="tagOptions"
+      @add="selectedTags = [...selectedTags, $event]; tagQuery = ''"
+      @remove="selectedTags = selectedTags.filter((_, index) => index !== $event)" @clear="selectedTags = []" />
     <AppSelect v-model="statusFilter" :label="t('localContent')" :options="statusOptions" :disabled="! status" />
     <AppSelect v-model="order" :label="t('sortBy')" :options="orderOptions" />
   </div>
@@ -182,6 +186,9 @@ onMounted(load)
 </template>
 
 <style scoped>
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 2fr)) repeat(2, minmax(0, 1fr)); align-items: start; gap: .75rem; margin-bottom: .75rem; }
+@media (max-width: 72rem) { .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
+@media (max-width: 38rem) { .filters { grid-template-columns: minmax(0, 1fr); } }
 /* Keep the table's intrinsic column width independent of the current result. */
 .deployment-heading { display: inline-grid; }
 .deployment-heading > span { grid-area: 1 / 1; }

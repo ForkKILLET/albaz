@@ -103,11 +103,6 @@ watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 
 <style scoped>
 .select-label-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.select-control { position: relative; min-width: 0; }
-.select-trigger { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; text-align: left; }
-.select-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-svg { flex: none; color: var(--link); }
-.select-popup { position: absolute; z-index: 1; top: calc(100% + .35rem); width: 100%; max-height: 15rem; overflow-y: auto; padding: .25rem; list-style: none; border: 1px solid var(--border); border-radius: .3rem; background: var(--input); box-shadow: 0 .25rem .75rem #0002; }
 .select-popup li { cursor: pointer; min-height: var(--control-height); display: flex; align-items: center; padding: .35rem .5rem; border-radius: .2rem; overflow-wrap: anywhere; }
 .select-popup li[aria-selected="true"] { color: var(--link); font-weight: 600; }
 .select-popup li.active { background: var(--accent-soft); }
