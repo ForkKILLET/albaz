@@ -18,6 +18,10 @@ Albaz 是一套用本地文件写作、用静态网站发布的博客工具。�
 
 ![公开博客中的 Typst 文章，包含中文正文与数学公式](docs/screenshots/blog-typst.png)
 
+**版本：同时查看元数据和正文差异**
+
+![文章历史界面显示标签和更新日期的改动，以及用红绿标记的正文增删](docs/screenshots/admin-diff.png)
+
 **发布：审阅待推送提交，分别检查 Git 推送、线上部署和正文依赖**
 
 ![发布审阅界面显示待推送提交以及线上部署和正文依赖的状态](docs/screenshots/admin-release.png)
