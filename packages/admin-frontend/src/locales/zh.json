@@ -263,7 +263,7 @@
   "articleContent": "文章正文",
   "bodyPlaceholder": "在这里写下正文…",
   "editorHint": "{count} 个字符 · Ctrl/Cmd+S 保存",
-  "previewHint": "隔离预览 · 不加载外部资源。",
+  "previewHint": "隔离预览 · 支持本地图片，不加载外部资源。",
   "articlePreview": "文章预览",
   "rendering": "正在渲染预览…",
   "previewFailed": "无法渲染预览。",

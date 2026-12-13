@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { openAdminApi } from './api'
 import type { AdminApiOptions } from './api'
 import { describeError, HttpError } from './errors'
+import { readPreviewImage } from './preview'
 import { newSessionToken, rememberedSessions, sessionTokenPattern } from './session'
 
 export type { AdminApiOptions } from './api'
@@ -37,7 +38,7 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
   if (! Number.isSafeInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid admin server port')
   const token = options.sessionToken ?? newSessionToken()
   if (! sessionTokenPattern.test(token)) throw new RangeError('Invalid admin session token')
-  const api = await openAdminApi(options)
+  const { dispatch, dataRoot } = await openAdminApi(options)
   const authorization = Buffer.from(`Bearer ${token}`)
   const remember = options.rememberSessions
   const project = remember && JSON.stringify([remember.project, await fs.realpath(options.dataDir)])
@@ -98,7 +99,14 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
         response.end(JSON.stringify({ revoked: !! remembered }))
         return
       }
-      const result = await api(request, target)
+      if (target.pathname === '/api/v1/preview/image' && request.method === 'GET') {
+        const { type, bytes } = await readPreviewImage(dataRoot, target.searchParams.get('path'))
+        response.setHeader('Content-Type', type)
+        response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
+        response.end(bytes)
+        return
+      }
+      const result = await dispatch(request, target)
       response.end(JSON.stringify(result))
     }
     catch (cause) {

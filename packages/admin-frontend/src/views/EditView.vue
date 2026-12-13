@@ -444,7 +444,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
           <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
-          <ContentPreview v-if="mode !== 'source'" ref="preview" :text="draft.text" :media-type="draft.mediaType" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
+          <ContentPreview v-if="mode !== 'source'" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
           <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>

@@ -19,15 +19,17 @@ export class ApiError extends Error {
 }
 
 export const createAdminClient = (token: string | (() => string), request: typeof fetch = fetch) => {
+  const apiRequest = (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => request('/api/v1' + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${typeof token === 'function' ? token() : token}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  })
   const json = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
-    const response = await request('/api/v1' + path, {
-      method,
-      headers: {
-        Authorization: `Bearer ${typeof token === 'function' ? token() : token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    const response = await apiRequest(path, method, body)
     if (! response.ok) {
       const document: AdminApiError = await response.json()
       throw new ApiError(response.status, document.error)
@@ -87,6 +89,10 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     revokeSession: () => json<{ revoked: boolean }>('/session', 'DELETE'),
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
+    previewImage: async (path: string, signal: AbortSignal) => {
+      const response = await apiRequest('/preview/image?' + new URLSearchParams({ path }), 'GET', undefined, signal)
+      return response.ok ? response.blob() : undefined
+    },
     status: () => json<ContentStatusReport>('/status'),
     validate: () => json<ValidationReport>('/validate'),
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),

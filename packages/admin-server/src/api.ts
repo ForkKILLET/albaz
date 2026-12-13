@@ -280,5 +280,6 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
 
 export const openAdminApi = async (options: AdminApiOptions) => {
   const repository = await openFileSystemRepository({ dataDir: options.dataDir })
-  return createAdminApi(createAdminService({ repository }), { ...options, dataDir: repository.dataRoot })
+  const { dataRoot } = repository
+  return { dataRoot, dispatch: createAdminApi(createAdminService({ repository }), { ...options, dataDir: dataRoot }) }
 }

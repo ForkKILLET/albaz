@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { ManifestRelativePath, resolveContentLink } from '@albaz/schema'
 import type { ManifestMediaType } from '@albaz/schema'
+import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string }>()
+const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string, contentPath?: string }>()
+const { client } = useAdmin()
 const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [] }>()
 const frame = useTemplateRef('frame')
 const html = ref('')
 const error = ref<UiMessage>()
 let scrollListener: AbortController | undefined
+const imageUrls = new Map<string, string>()
 
 // Same-origin access is for measuring and scrolling the document only. The
 // sandbox still disables scripts, form submission and top-level navigation.
@@ -26,11 +30,15 @@ const observeScroll = () => {
 }
 
 defineExpose({ getScroller })
-onUnmounted(() => scrollListener?.abort())
+onUnmounted(() => {
+  scrollListener?.abort()
+  for (const url of imageUrls.values()) URL.revokeObjectURL(url)
+  imageUrls.clear()
+})
 
 const previewDocument = (body: string) => `<!doctype html><html><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root{color-scheme:light dark;font-family:system-ui,Avenir,Helvetica,Arial,sans-serif;line-height:1.5;overflow-wrap:anywhere;color:#ffffffde;background:#242424}
@@ -38,17 +46,65 @@ const previewDocument = (body: string) => `<!doctype html><html><head>
 body{padding:1rem;margin:0}a{color:#646cff}img{max-width:100%}pre{white-space:pre-wrap}code{font-family:monospace}table{max-width:100%}
 </style></head><body>${body}</body></html>`
 
-watch(() => [props.text, props.mediaType] as const, async ([text, mediaType], _, onCleanup) => {
-  let current = true
-  onCleanup(() => { current = false })
+watch(() => [props.text, props.mediaType, props.contentPath] as const, async ([text, mediaType, contentPath], _, onCleanup) => {
+  const controller = new AbortController()
+  const { signal } = controller
+  onCleanup(() => controller.abort())
   error.value = undefined
   try {
-    // Keep the preview self-contained. Local asset serving is a separate feature.
-    const body = mediaType === 'text/html' ? text : await (await import('@albaz/frontend-shared')).renderMarkdown(text, (href, kind) => kind === 'image' && href.startsWith('data:image/') ? href : href.startsWith('#') ? href : '#')
-    if (current) html.value = previewDocument(body)
+    const body = mediaType === 'text/html' ? text : await (await import('@albaz/frontend-shared')).renderMarkdown(text, (href, kind) => kind === 'image' || href.startsWith('#') ? href : '#')
+    if (signal.aborted) return
+    const template = document.createElement('template')
+    template.innerHTML = body
+    const base = ManifestRelativePath.safeParse(contentPath)
+    const reads = new Map<string, Promise<string | undefined>>()
+    const activePaths = new Set<string>()
+    const sourceFor = (image: HTMLImageElement) => {
+      const href = image.getAttribute('src')?.trim() ?? ''
+      if (href.startsWith('data:image/')) return href
+      if (! base.success) return
+      const resolved = resolveContentLink(href, base.data, new Map())
+      if (resolved.kind !== 'relative') return
+      const path = resolved.contentPath
+      activePaths.add(path)
+      const cached = imageUrls.get(path)
+      if (cached) return cached
+      let pending = reads.get(path)
+      if (! pending) {
+        pending = client.previewImage(path, signal).then(blob => {
+          if (! blob || signal.aborted) return
+          const url = URL.createObjectURL(blob)
+          imageUrls.set(path, url)
+          return url
+        }).catch(() => undefined) // A missing or unreadable image shouldn't hide the article.
+        reads.set(path, pending)
+      }
+      return pending
+    }
+    const pending = [...template.content.querySelectorAll('img')].flatMap(image => {
+      const source = sourceFor(image)
+      if (source instanceof Promise) return [source.then(url => setImage(image, url))]
+      setImage(image, source)
+      return []
+    })
+    if (pending.length) await Promise.all(pending)
+    if (signal.aborted) return
+    for (const [path, url] of imageUrls) if (! activePaths.has(path)) {
+      URL.revokeObjectURL(url)
+      imageUrls.delete(path)
+    }
+    html.value = previewDocument(template.innerHTML)
   }
-  catch (cause) { if (current) error.value = message('previewFailed', {}, cause instanceof Error ? cause.message : String(cause)) }
+  catch (cause) { if (! signal.aborted) error.value = message('previewFailed', {}, cause instanceof Error ? cause.message : String(cause)) }
 }, { immediate: true })
+
+function setImage(image: HTMLImageElement, url?: string) {
+  if (url) image.setAttribute('src', url)
+  else image.removeAttribute('src')
+  // A responsive source must not override the authenticated preview image.
+  image.removeAttribute('srcset')
+  image.closest('picture')?.querySelectorAll('source[srcset]').forEach(source => source.removeAttribute('srcset'))
+}
 </script>
 
 <template>

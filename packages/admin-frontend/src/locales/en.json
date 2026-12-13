@@ -263,7 +263,7 @@
   "articleContent": "Article content",
   "bodyPlaceholder": "Write your article…",
   "editorHint": "{count} character · Ctrl/Cmd+S to save | {count} characters · Ctrl/Cmd+S to save",
-  "previewHint": "Isolated preview · external resources are not loaded.",
+  "previewHint": "Isolated preview · local images only; external resources are not loaded.",
   "articlePreview": "Article preview",
   "rendering": "Rendering preview…",
   "previewFailed": "Could not render the preview.",

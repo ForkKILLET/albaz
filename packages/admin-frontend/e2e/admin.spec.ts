@@ -1114,6 +1114,41 @@ test('reviews and commits saved files without pulling in unrelated staged work',
   await expect(page.getByRole('listitem').filter({ hasText: 'My reviewed update' })).toBeVisible()
 })
 
+test('previews local article images in Markdown and HTML without loading external resources', async ({ page }) => {
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ2sAAAAASUVORK5CYII=', 'base64')
+  await fs.mkdir(path.join(root, 'img'))
+  await fs.writeFile(path.join(root, 'img', '封面 one.png'), image)
+  const local = '../img/%E5%B0%81%E9%9D%A2%20one.png'
+  const outside = 'https://preview-external.invalid/image.png'
+  const imageRequests: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/preview/image') || request.url().includes('preview-external.invalid')) imageRequests.push(request.url())
+  })
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'New post', exact: true }).click()
+  await page.getByLabel('Route path').fill('public/example')
+  await page.getByLabel('Content path').fill('drafts/preview.md')
+  await page.getByRole('tab', { name: 'Content' }).click()
+  const body = page.getByLabel('Article content')
+  await body.fill(`![Markdown cover](${local})\n![Same image][cover]\n![Missing](missing.png)\n![Remote](${outside})\n\n[cover]: ${local}\n`)
+  await page.getByRole('button', { name: 'Split', exact: true }).click()
+  const frame = page.frameLocator('iframe')
+  const width = (alt: string) => frame.getByAltText(alt, { exact: true }).evaluate((el: HTMLImageElement) => el.naturalWidth)
+  await expect.poll(() => width('Markdown cover')).toBe(1)
+  await expect.poll(() => width('Same image')).toBe(1)
+  expect(await width('Missing')).toBe(0)
+  expect(await width('Remote')).toBe(0)
+  expect(imageRequests.map(url => new URL(url).searchParams.get('path')).sort()).toEqual(['drafts/missing.png', 'img/封面 one.png'])
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  await page.getByRole('combobox', { name: 'Media type' }).click()
+  await page.getByRole('option', { name: 'HTML', exact: true }).click()
+  await page.getByRole('tab', { name: 'Content' }).click()
+  await body.fill(`<picture><source srcset="${outside}"><img alt="HTML cover" src="${local}" srcset="${outside}"></picture>`)
+  await expect.poll(() => width('HTML cover')).toBe(1)
+  await expect(frame.getByAltText('HTML cover')).not.toHaveAttribute('srcset')
+  expect(imageRequests.some(url => url.startsWith(outside))).toBe(false)
+})
+
 test('keeps raw HTML preview isolated and supports a narrow light-mode layout', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })

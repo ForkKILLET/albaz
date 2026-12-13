@@ -113,6 +113,25 @@ describe('local admin HTTP API', () => {
     expect(closed).toBe(true)
   })
 
+  it('serves only authenticated preview images inside the data root', async () => {
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ2sAAAAASUVORK5CYII=', 'base64')
+    await fs.writeFile(path.join(data, 'notes', '图 one.PNG'), image)
+    await fs.writeFile(path.join(root, 'outside.png'), image)
+    await fs.symlink(path.join(root, 'outside.png'), path.join(data, 'notes', 'outside.png'))
+    await fs.symlink(path.join(data, '@albaz', 'index.json'), path.join(data, 'notes', 'not-an-image.png'))
+    const preview = (file: string) => '/preview/image?' + new URLSearchParams({ path: file })
+    const route = preview('notes/图 one.PNG')
+    expect((await request(route, 'GET', undefined, { Authorization: '' })).status).toBe(401)
+    const response = await fetch(service.url + '/api/v1' + route, { headers: { Authorization: `Bearer ${service.token}` } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(image)
+    for (const file of ['../outside.png', 'notes/outside.png', 'notes/not-an-image.png', 'notes/hello.md', '.git/secret.png', 'notes/missing.png']) {
+      expect((await request(preview(file))).status).toBe(404)
+    }
+  })
+
   it('persists only a hashed browser credential, rejects cross-origin use, and expires it', async () => {
     const directory = path.join(root, 'sessions')
     await start({ rememberSessions: { directory, project: 'fixture' } })
