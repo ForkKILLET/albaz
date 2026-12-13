@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createLogger } from '../src/utils/logger'
@@ -35,7 +36,6 @@ describe('CLI logger', () => {
     logger.debug('loaded config')
 
     expect(writeError).toHaveBeenCalledOnce()
-    expect(writeError.mock.calls[0]?.[0]).toContain('[D]')
-    expect(writeError.mock.calls[0]?.[0]).toContain('loaded config')
+    expect(stripVTControlCharacters(writeError.mock.calls[0]![0])).toContain('test [D] loaded config')
   })
 })
