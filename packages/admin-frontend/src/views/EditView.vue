@@ -23,7 +23,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
 const { t, d, n, locale, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice } = useAdmin()
+const { client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -48,8 +48,8 @@ const editorId = useId()
 const unsavedId = `${editorId}-unsaved`
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
-const mode = ref<'source' | 'preview' | 'split'>(importing.value ? 'preview' : 'source')
-const typstRenderer = ref<'html' | 'svg'>('html')
+const mode = computed({ get: () => editorLayout.value ?? (importing.value ? 'preview' : 'source'),
+  set: value => { editorLayout.value = value } })
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
 const immersive = ref(false)
 const bodyDialog = useTemplateRef('bodyDialog')

@@ -11,6 +11,8 @@ export interface AdminContext {
   capabilities: ShallowRef<AdminCapabilities | null>
   commitOnSave: Ref<boolean>
   customCommitMessage: Ref<boolean>
+  editorLayout: Ref<'source' | 'preview' | 'split' | undefined>
+  typstRenderer: Ref<'html' | 'svg'>
   drafts: ReturnType<typeof createDraftStore>
   refresh(): Promise<void>
   notice: ShallowRef<UiMessage | undefined>

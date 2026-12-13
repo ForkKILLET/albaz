@@ -45,6 +45,16 @@ const preference = (name: string, fallback: () => boolean) => {
 }
 const commitOnSave = preference('commitOnSave', () => capabilities.value?.autoCommit ?? false)
 const customCommitMessage = preference('customCommitMessage', () => false)
+const editorPreference = <T extends string>(name: string, options: readonly T[], fallback: T | undefined) => {
+  const key = `albaz.admin.editor.${name}`
+  const initial = localStorage.getItem(key)
+  const value = ref<T | undefined>(options.find(option => option === initial) ?? fallback)
+  watch(value, next => { if (next) localStorage.setItem(key, next) }, { flush: 'sync' })
+  return value
+}
+const editorLayout = editorPreference('layout', ['source', 'preview', 'split'] as const, undefined)
+const renderer = editorPreference('typstRenderer', ['html', 'svg'] as const, 'html')
+const typstRenderer = computed({ get: () => renderer.value ?? 'html', set: value => { renderer.value = value } })
 
 const refresh = async () => {
   const [next, nextCapabilities] = await Promise.allSettled([props.client.snapshot(), props.client.capabilities()])
@@ -64,7 +74,7 @@ const load = async () => {
 }
 
 const drafts = createDraftStore(() => capabilities.value?.workspaceId)
-provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice })
+provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice })
 onMounted(load)
 </script>
 
