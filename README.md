@@ -19,7 +19,7 @@ pnpm dev:frontend
 
 打开 <http://localhost:1800> 浏览示例博客。在另一个终端、同一目录运行 `pnpm dev:admin`，再打开命令输出的地址即可试用管理界面。默认会编辑仓库里的示例数据；使用自己的数据时，给两个命令都加上 `--data-dir <目录>`。数据目录应包含 `@albaz/index.json`（v1 索引）和索引引用的正文文件。
 
-也可以用 `pnpm create albaz my-blog` 创建独立博客，按提示生成示例数据并预览。npm 上的版本早于本仓库，暂不包含 Web 管理和 Typst 支持。
+也可以用 `pnpm create albaz my-blog` 创建独立博客，按提示生成示例数据。使用 `create-albaz@0.2.0` 或更新版本生成的项目，可在安装依赖后运行 `pnpm admin` 打开管理界面。
 
 ## 部署
 

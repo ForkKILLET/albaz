@@ -11,6 +11,7 @@ import { glob } from 'glob'
 import { execa } from 'execa'
 
 import { renderDataManifestTemplate } from './template'
+import { version } from '../package.json'
 
 const DEFAULT_PROJECT_NAME = 'albaz-project'
 
@@ -24,7 +25,7 @@ const TEMPLATE_FILENAME_MAP: Record<string, string> = {
 const cli = new Command()
   .name('create-albaz')
   .description('Create a new Albaz project')
-  .version('0.1.0')
+  .version(version)
   .argument('[project-path]', 'path of the new Albaz project')
   .addOption(new Option('-t, --template <template>', 'specify project template')
     .choices(['prebuilt'])
