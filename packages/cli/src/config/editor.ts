@@ -58,7 +58,7 @@ export const projectConfigEditor = (loader: ProjectConfigLoader, cwd = process.c
       const before = ProjectConfig.safeParse(current)
       if (! before.success) throw invalid()
       const next = { ...current }
-      const sections = (['data', 'git', 'deployment'] as const).filter(key =>
+      const sections = (['data', 'git', 'deployment', 'typst'] as const).filter(key =>
         patch[key] !== undefined && ! isDeepStrictEqual(before.data[key], patch[key] ?? undefined))
       if (! sections.length) return
       for (const key of sections) {

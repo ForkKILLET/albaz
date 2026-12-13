@@ -94,6 +94,7 @@ export const AdminUpdateProject = z.strictObject({
   data: ProjectDataConfig.optional(),
   deployment: DeploymentSettings.nullable().optional(),
   git: ProjectGitConfig.optional(),
+  typst: TypstConfig.optional(),
 })
 export type AdminUpdateProject = z.infer<typeof AdminUpdateProject>
 

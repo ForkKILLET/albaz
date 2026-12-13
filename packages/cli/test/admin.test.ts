@@ -164,6 +164,29 @@ describe('flat admin commands', () => {
     finally { await service.close() }
   })
 
+  it('updates Typst in JSON without modifying other settings and rejects invalid font paths', async () => {
+    const config = path.join(tempDir, 'selected.json')
+    const original = { data: { localDir: tempDir }, git: { autoCommit: true }, typst: { render: 'build', fonts: ['fonts/Old.otf'] } }
+    await fs.writeFile(config, JSON.stringify(original))
+    const service = await startProjectAdminServer({ port: 0, configFile: config })
+    const url = service.url + '/api/v1/settings'
+    const headers = { Authorization: `Bearer ${service.token}`, 'Content-Type': 'application/json' }
+    try {
+      const { revision } = await fetch(url, { headers }).then(response => response.json())
+      const save = (typst: unknown) => fetch(url, {
+        method: 'PATCH', headers, body: JSON.stringify({ expectedRevision: revision, typst }),
+      })
+      expect((await save({ render: 'browser', fonts: ['../outside.otf'] })).status).toBe(400)
+      expect(JSON.parse(await fs.readFile(config, 'utf8'))).toEqual(original)
+      const response = await save({ render: 'browser' })
+      expect(response.status).toBe(200)
+      const expected = { ...original, typst: { render: 'browser' } }
+      expect(await response.json()).toMatchObject({ config: expected })
+      expect(JSON.parse(await fs.readFile(config, 'utf8'))).toEqual(expected)
+    }
+    finally { await service.close() }
+  })
+
   it('compares deployed data, supports field selection and downloads the diff', async () => {
     const local = JSON.parse(await fs.readFile(path.join(tempDir, '@albaz/index.json'), 'utf8'))
     const remote = { ...local, posts: [{ ...local.posts[0], content: { ...local.posts[0].content, revision: revisionOf('# Old\n') } }] }

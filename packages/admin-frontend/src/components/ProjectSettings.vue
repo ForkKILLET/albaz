@@ -8,25 +8,20 @@ const { notice } = useAdmin()
 const { t, message } = useAdminI18n()
 const endpoint = ref('')
 const localDir = ref('')
-const autoCommit = ref(false)
 const cleanEndpoint = computed(() => endpoint.value.trim() || './data')
 const cleanLocalDir = computed(() => localDir.value.trim() || undefined)
-const dataChanged = computed((): boolean => !! settings.value && (
+const dirty = computed((): boolean => !! settings.value && (
   cleanEndpoint.value !== settings.value.config.data.endpoint || cleanLocalDir.value !== settings.value.config.data.localDir
 ))
-const gitChanged = computed((): boolean => !! settings.value && autoCommit.value !== (settings.value.config.git?.autoCommit ?? false))
-const dirty = computed(() => dataChanged.value || gitChanged.value)
 const { settings, busy, stale, error, load, reset, save: saveSettings } = useProjectSettings(dirty, ({ config }) => {
   endpoint.value = config.data.endpoint
   localDir.value = config.data.localDir ?? ''
-  autoCommit.value = config.git?.autoCommit ?? false
 })
 const save = async () => {
   const moved = cleanLocalDir.value !== settings.value?.config.data.localDir
-  if (await saveSettings({
-    ...(dataChanged.value ? { data: { endpoint: cleanEndpoint.value, localDir: cleanLocalDir.value } } : {}),
-    ...(gitChanged.value ? { git: { autoCommit: autoCommit.value } } : {}),
-  })) notice.value = message(moved ? 'projectSettingsRestart' : 'projectSettingsSaved')
+  if (await saveSettings({ data: { endpoint: cleanEndpoint.value, localDir: cleanLocalDir.value } })) {
+    notice.value = message(moved ? 'projectSettingsRestart' : 'projectSettingsSaved')
+  }
 }
 </script>
 
@@ -43,7 +38,6 @@ const save = async () => {
       <label>{{ t('projectLocalDir') }}
         <input v-model="localDir" spellcheck="false" :disabled="busy || ! settings.writable" />
       </label>
-      <label class="actions auto-commit"><input v-model="autoCommit" type="checkbox" :disabled="busy || ! settings.writable" />{{ t('projectAutoCommit') }}</label>
       <div v-if="settings.writable" class="actions">
         <button type="submit" class="primary" :disabled="busy || stale || ! dirty">{{ t(busy ? 'saving' : 'save') }}</button>
         <button v-if="stale" type="button" :disabled="busy" @click="load">{{ t('discardAndReload') }}</button>
@@ -52,7 +46,3 @@ const save = async () => {
     </form>
   </section>
 </template>
-
-<style scoped>
-.auto-commit { flex-direction: row; }
-</style>
