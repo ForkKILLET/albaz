@@ -102,7 +102,6 @@ header {
 .blog-footer {
   margin-top: 3rem;
   padding: 1rem 0 .5rem;
-  border-top: 1px solid var(--border);
   font-size: .875rem;
   text-align: center;
   color: var(--muted);
