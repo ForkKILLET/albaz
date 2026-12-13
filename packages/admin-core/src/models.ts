@@ -1,4 +1,4 @@
-import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
+import type { ManifestMediaType, ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import type { PublishResult, VersionCommit, VersionCommitResult } from './adapters'
 export type { PendingVersionCommit, PostVersionCommit, RemoteVersionHead, VersionCommit, VersionCommitResult } from './adapters'
 
@@ -33,6 +33,11 @@ export interface BlogSnapshot {
 export interface ContentSnapshot {
   text: string
   revision: Revision
+}
+
+export interface ImportableFile {
+  path: string
+  mediaType: ManifestMediaType
 }
 
 export interface PostSnapshot {

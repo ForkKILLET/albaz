@@ -9,8 +9,8 @@ import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
-  AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
+  AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
+  AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -142,6 +142,17 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       case 'GET /api/v1/snapshot': return admin.getSnapshot()
       case 'GET /api/v1/validate': return admin.validate()
       case 'GET /api/v1/status': return admin.getContentStatus()
+      case 'GET /api/v1/imports': {
+        const file = url.searchParams.get('path')
+        if (file === null) return admin.listImportableFiles()
+        const parsed = ManifestRelativePath.safeParse(file)
+        if (! parsed.success) throw new HttpError(400, 'invalid_request', 'Expected a path relative to the data directory')
+        return admin.previewImport(parsed.data)
+      }
+      case 'POST /api/v1/imports': {
+        const { commit, message, ...command } = await readJson(request, AdminImportPost)
+        return (await mutation({ commit, message }, `albaz: import ${command.routePath}`, true)).importPost(command)
+      }
       case 'POST /api/v1/preview/typst': {
         const { path, text } = await readJson(request, AdminTypstPreview)
         const controller = new AbortController()

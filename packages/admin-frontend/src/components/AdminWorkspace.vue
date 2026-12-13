@@ -81,7 +81,7 @@ onMounted(load)
           </template>
           <template v-if="route.name === 'deployed-post'"><span>/</span><span aria-current="page">{{ t('deploymentStatus') }}</span></template>
         </template>
-        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(section === 'posts' ? 'newCrumb' : section) }}</span></template>
+        <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'import' ? 'importPost' : section === 'posts' ? 'newCrumb' : section) }}</span></template>
       </nav>
       <div class="actions header-actions">
         <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>

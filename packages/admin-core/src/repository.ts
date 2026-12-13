@@ -1,6 +1,7 @@
 import type {
   BlogSnapshot,
   ContentSnapshot,
+  ImportableFile,
   MutationResult,
   RepositoryMutation,
   ValidationReport,
@@ -15,4 +16,6 @@ export interface BlogRepository extends BlogReader {
   validate(): Promise<ValidationReport>
   apply(mutation: RepositoryMutation): Promise<MutationResult>
   assertNewContentPath?(contentPath: string): Promise<void>
+  listImportableFiles?(): Promise<ImportableFile[]>
+  readImportableFile?(path: string): Promise<ImportableFile & ContentSnapshot>
 }

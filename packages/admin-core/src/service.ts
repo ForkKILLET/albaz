@@ -5,6 +5,7 @@ import type { ManifestPostV1 } from '@albaz/schema'
 
 import type {
   CreatePostCommand,
+  ImportPostCommand,
   RemovePostCommand,
   SyncContentCommand,
   UpdateBlogCommand,
@@ -26,6 +27,7 @@ import type {
   MutationResult,
   PostContentStatus,
   PostSnapshot,
+  RepositoryMutation,
   RemovePostResult,
   ValidationIssue,
   ValidationReport,
@@ -282,10 +284,45 @@ export class AdminService {
     })
   }
 
+  async listImportableFiles() {
+    if (! this.repository.listImportableFiles) throw new InvalidCommandError('File imports are not supported')
+    const { manifest } = await this.getSnapshot()
+    const indexed = new Set(manifest.posts.map(post => post.content.path))
+    return (await this.repository.listImportableFiles()).filter(file => ! indexed.has(file.path))
+  }
+
+  async previewImport(contentPath: string) {
+    if (! this.repository.readImportableFile) throw new InvalidCommandError('File imports are not supported')
+    const { revision, manifest } = await this.getSnapshot()
+    if (manifest.posts.some(post => post.content.path === contentPath)) throw new InvalidCommandError(`Already indexed: ${contentPath}`)
+    return { ...await this.repository.readImportableFile(contentPath), manifestRevision: revision }
+  }
+
+  async importPost(command: ImportPostCommand): Promise<MutationResult & { id: string }> {
+    if (! this.repository.readImportableFile) throw new InvalidCommandError('File imports are not supported')
+    const snapshot = await this.getSnapshot()
+    assertManifestRevision(command.expectedManifestRevision, snapshot)
+    const { path, mediaType, revision } = await this.repository.readImportableFile(command.contentPath)
+    if (revision !== command.expectedContentRevision) {
+      throw new RevisionConflictError('content', path, command.expectedContentRevision, revision)
+    }
+    return this.registerPost(snapshot, command, { path, mediaType, revision }, {
+      contentChecks: [{ path, expectedRevision: revision }],
+    })
+  }
+
   async createPost(command: CreatePostCommand): Promise<MutationResult & { id: string }> {
     const snapshot = await this.getSnapshot()
     assertManifestRevision(command.expectedManifestRevision, snapshot)
+    const { path, mediaType, text } = command.content
+    return this.registerPost(snapshot, command, { path, mediaType, revision: revisionOf(text) }, {
+      content: { path, text, expectedRevision: null },
+    })
+  }
 
+  private async registerPost(snapshot: BlogSnapshot, command: Omit<CreatePostCommand, 'content'>,
+    content: ManifestPostV1['content'], mutation: Pick<RepositoryMutation, 'content' | 'contentChecks'>,
+  ): Promise<MutationResult & { id: string }> {
     const id = this.generateId()
     const now = this.now().toISOString()
     const post: ManifestPostV1 = {
@@ -296,11 +333,7 @@ export class AdminService {
       createdAt: command.createdAt ?? now,
       updatedAt: now,
       tags: [...command.tags],
-      content: {
-        path: command.content.path,
-        mediaType: command.content.mediaType,
-        revision: revisionOf(command.content.text),
-      },
+      content,
     }
     const manifest = validateManifest({
       ...snapshot.manifest,
@@ -309,11 +342,7 @@ export class AdminService {
     const result = await this.repository.apply({
       expectedManifestRevision: snapshot.revision,
       manifest,
-      content: {
-        path: command.content.path,
-        text: command.content.text,
-        expectedRevision: null,
-      },
+      ...mutation,
     })
     return { ...result, id }
   }

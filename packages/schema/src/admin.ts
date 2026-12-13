@@ -13,16 +13,26 @@ export const AdminUpdateBlog = z.strictObject({
 })
 export type AdminUpdateBlog = z.infer<typeof AdminUpdateBlog>
 
-export const AdminCreatePost = z.strictObject({
+const newPost = {
   ...revision, ...commit,
   title: z.string(),
   summary: z.string(),
   tags: z.array(z.string()),
   routePath: ManifestRelativePath,
-  content: z.strictObject({ path: ManifestRelativePath, mediaType: ManifestMediaType, text: z.string() }),
   createdAt: z.iso.datetime({ offset: true }).optional(),
+}
+export const AdminCreatePost = z.strictObject({
+  ...newPost,
+  content: z.strictObject({ path: ManifestRelativePath, mediaType: ManifestMediaType, text: z.string() }),
 })
 export type AdminCreatePost = z.infer<typeof AdminCreatePost>
+
+export const AdminImportPost = z.strictObject({
+  ...newPost,
+  contentPath: ManifestRelativePath,
+  expectedContentRevision: ContentRevision,
+})
+export type AdminImportPost = z.infer<typeof AdminImportPost>
 
 export const AdminTypstPreview = z.strictObject({ path: ManifestRelativePath, text: z.string() })
 

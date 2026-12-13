@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
-import { AdminCreatePost, AdminUpdatePost, contentExtension } from '@albaz/schema'
+import { AdminCreatePost, AdminImportPost, AdminUpdatePost, contentExtension } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
@@ -20,7 +20,7 @@ import MetadataDiff from '../components/MetadataDiff.vue'
 import TagEditor from '@albaz/frontend-shared/TagEditor.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const props = defineProps<{ routePath?: string }>()
+const props = defineProps<{ routePath?: string, importPath?: string }>()
 const { t, d, n, locale, message, describeError } = useAdminI18n()
 const { client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice } = useAdmin()
 const router = useRouter()
@@ -29,6 +29,8 @@ const baseline = shallowRef<PostDraft>(emptyDraft())
 const original = shallowRef<PostSnapshot>()
 const id = computed(() => original.value?.post.id)
 const isNew = computed(() => props.routePath === undefined)
+const importing = computed(() => props.importPath !== undefined)
+const importRevision = ref('')
 const creationRevision = ref('')
 const loading = ref(true)
 const busy = ref(false)
@@ -45,7 +47,7 @@ const editorId = useId()
 const unsavedId = `${editorId}-unsaved`
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
-const mode = ref<'source' | 'preview' | 'split'>('source')
+const mode = ref<'source' | 'preview' | 'split'>(importing.value ? 'preview' : 'source')
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
 const source = useTemplateRef('source')
 const preview = useTemplateRef('preview')
@@ -76,7 +78,8 @@ const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
 const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
 const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
-const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || (! isNew.value && (! original.value || ! dirty.value)))
+const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value
+  || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const closeSaveOptions = (focus = false) => {
   if (saveOptions.value) saveOptions.value.open = false
   if (focus) saveOptions.value?.querySelector('summary')?.focus()
@@ -95,6 +98,7 @@ const load = async (discard = false) => {
   loading.value = true
   error.value = undefined
   validation.value = {}
+  creationRevision.value = ''
   try {
     if (! isNew.value) {
       const postId = id.value ?? snapshot.value?.manifest.posts.find(post => post.route.path === props.routePath)?.id
@@ -106,6 +110,14 @@ const load = async (discard = false) => {
       original.value = current
       base = draftBase(current)
       syncDraft(postDraft(current))
+    }
+    else if (props.importPath !== undefined) {
+      const file = await client.previewImport(props.importPath)
+      importRevision.value = file.revision
+      creationRevision.value = file.manifestRevision
+      const name = file.path.split('/').at(-1)!
+      syncDraft({ ...emptyDraft(), title: name.replace(/\.[^.]+$/, ''), routePath: file.path,
+        contentPath: file.path, mediaType: file.mediaType, text: file.text })
     }
     else {
       const current = await client.snapshot()
@@ -120,9 +132,10 @@ const load = async (discard = false) => {
     tagInput.value = ''
     contentPathEdited.value = false
     if (discard) clearDraft()
-    const retained = discard ? undefined : drafts.load(id.value)
+    const retained = discard ? undefined : drafts.load(id.value, props.importPath)
     if (retained) {
       Object.assign(draft, retained.draft)
+      if (importing.value) draft.text = baseline.value.text
       tagInput.value = retained.tag
       contentPathEdited.value = retained.contentPathEdited
       if (dirty.value && original.value && draftConflicts(retained.base, original.value)) {
@@ -141,7 +154,7 @@ const load = async (discard = false) => {
 const clearDraft = () => {
   clearTimeout(draftTimer)
   draftTimer = undefined
-  drafts.write(id.value, null)
+  drafts.write(id.value, null, props.importPath)
   draftStatus.value = undefined
 }
 
@@ -152,12 +165,12 @@ const persistDraft = () => {
     if (draftStatus.value) clearDraft()
     return
   }
-  const retained = { draft: { ...draft, tags: [...draft.tags] }, tag: tagInput.value, contentPathEdited: contentPathEdited.value, base }
-  draftStatus.value = drafts.write(id.value, retained) ? 'localDraftSaved' : 'localDraftTemporary'
+  const retained = { draft: { ...draft, tags: [...draft.tags], text: importing.value ? '' : draft.text }, tag: tagInput.value, contentPathEdited: contentPathEdited.value, base }
+  draftStatus.value = drafts.write(id.value, retained, props.importPath) ? 'localDraftSaved' : 'localDraftTemporary'
 }
 
 watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]) => {
-  if (isNew.value && ! contentPathEdited.value) {
+  if (isNew.value && ! importing.value && ! contentPathEdited.value) {
     const extension = contentExtension[mediaType]
     draft.contentPath = routePath ? routePath.endsWith(extension) ? routePath : routePath + extension : ''
   }
@@ -248,7 +261,10 @@ const save = async (commit = false, summary?: string) => {
   validation.value = {}
   error.value = undefined
   const commitOptions = { commit, ...(summary === undefined ? {} : { message: summary }) }
-  const command = isNew.value
+  const command = props.importPath !== undefined
+    ? AdminImportPost.safeParse({ expectedManifestRevision: creationRevision.value, expectedContentRevision: importRevision.value,
+      contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags, ...commitOptions })
+    : isNew.value
     ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions })
     : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions })
   if (! command.success) {
@@ -264,7 +280,9 @@ const save = async (commit = false, summary?: string) => {
     let result: MutationResult
     let createdId: string | undefined
     if (isNew.value) {
-      const created = await client.createPost(AdminCreatePost.parse(command.data))
+      const created = importing.value
+        ? await client.importPost(AdminImportPost.parse(command.data))
+        : await client.createPost(AdminCreatePost.parse(command.data))
       createdId = created.id
       result = created
     }
@@ -276,7 +294,7 @@ const save = async (commit = false, summary?: string) => {
   catch (cause) {
     if (cause instanceof ApiError && cause.code === 'revision_conflict') {
       conflict.value = true
-      error.value = message('conflict')
+      error.value = message(importing.value ? 'importConflict' : 'conflict')
     }
     else if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
       saveState.value = 'savedPending'
@@ -288,6 +306,12 @@ const save = async (commit = false, summary?: string) => {
       error.value = message('saveCommitBlocked', {}, cause.message)
     }
     else if (cause instanceof ApiError && ['manifest_invalid', 'content_already_exists'].includes(cause.code)) {
+      if (importing.value && cause.code === 'manifest_invalid' && Array.isArray(cause.details?.issues)
+        && cause.details.issues.some(issue => typeof issue.path === 'string' && issue.path.endsWith('.route.path'))) {
+        validation.value.routePath = message('importRouteConflict')
+        await revealMetadataError(message('checkFields'))
+        return
+      }
       await revealMetadataError(describeError(cause))
     }
     else error.value = describeError(cause)
@@ -319,9 +343,18 @@ const refreshCreationRevision = async () => {
   if (! isNew.value || busy.value) return
   busy.value = true
   try {
-    const current = await client.snapshot()
-    snapshot.value = current
-    creationRevision.value = current.revision
+    if (props.importPath !== undefined) {
+      const file = await client.previewImport(props.importPath)
+      importRevision.value = file.revision
+      creationRevision.value = file.manifestRevision
+      draft.text = file.text
+      baseline.value = { ...baseline.value, text: file.text }
+    }
+    else {
+      const current = await client.snapshot()
+      snapshot.value = current
+      creationRevision.value = current.revision
+    }
     conflict.value = false
     error.value = undefined
   }
@@ -386,7 +419,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
     <div>
       <RouterLink to="/" class="back-link">{{ t('backToPosts') }}</RouterLink>
       <h1 :aria-describedby="dirty ? unsavedId : undefined">
-        <span v-if="dirty" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ isNew ? t('newPost') : draft.title || t('editPost') }}
+        <span v-if="dirty" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ importing ? t('importPost') : isNew ? t('newPost') : draft.title || t('editPost') }}
       </h1>
       <span :id="unsavedId" class="editor-sr-only">{{ dirty ? t('unsaved') : '' }}</span>
       <p v-if="original || (dirty && draftStatus)" class="muted">
@@ -404,7 +437,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </span>
       <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</button>
       <div v-if="editing" class="actions save-actions">
-        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
+        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : importing ? 'importPost' : isNew ? 'createPost' : 'save') }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
           @keydown.esc.stop.prevent="closeSaveOptions(true)"
           @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
@@ -429,7 +462,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <p ref="errorNotice" class="error" role="alert" tabindex="-1">{{ error() }}</p>
       <div class="actions" v-if="conflict">
         <button v-if="! isNew" @click="compareLatest">{{ t('compareLatest') }}</button>
-        <button v-if="isNew" @click="refreshCreationRevision">{{ t('keepDraft') }}</button>
+          <button v-if="isNew" @click="refreshCreationRevision">{{ t(importing ? 'reloadImport' : 'keepDraft') }}</button>
         <button v-else @click="reload">{{ t('discardAndReload') }}</button>
       </div>
       <RouterLink v-if="savedButUnavailable" to="/">{{ t('returnToPosts') }}</RouterLink>
@@ -462,7 +495,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               <span v-if="fieldError('routePath', 'patch.routePath')" id="route-path-error" class="error">{{ fieldError('routePath', 'patch.routePath') }}</span>
               <span id="route-path-help" class="muted">{{ t('routeHelp') }}</span>
             </label>
-            <label v-if="isNew">
+            <label v-if="isNew && ! importing">
               {{ t('contentPath') }}
               <input v-model="draft.contentPath" spellcheck="false" :aria-invalid="!! fieldError('content.path')" :aria-describedby="fieldError('content.path') ? 'content-path-error content-path-help' : 'content-path-help'" @input="contentPathEdited = true" />
               <span v-if="fieldError('content.path')" id="content-path-error" class="error">{{ fieldError('content.path') }}</span>
@@ -472,7 +505,11 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               <dt>{{ t('contentPath') }}</dt>
               <dd><code>{{ draft.contentPath }}</code></dd>
             </dl>
-            <AppSelect v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
+            <dl v-if="importing" class="file-path">
+              <dt>{{ t('mediaType') }}</dt>
+              <dd>{{ mediaOptions.find(option => option.value === draft.mediaType)?.label }}</dd>
+            </dl>
+            <AppSelect v-else v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
         </fieldset>
         <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
@@ -492,8 +529,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           <span class="muted media-label">{{ draft.mediaType }}</span>
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
-          <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
-          <ContentPreview v-if="mode !== 'source'" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
+          <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
+          <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
           <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>

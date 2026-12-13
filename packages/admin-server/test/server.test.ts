@@ -132,6 +132,61 @@ describe('local admin HTTP API', () => {
     }
   })
 
+  it('imports an unindexed file without rewriting it and rejects stale source revisions', async () => {
+    const file = 'notes/本地.TYP'
+    const source = path.join(data, file)
+    await fs.writeFile(source, '= First\r\n')
+    await fs.writeFile(path.join(data, 'page.htm'), '<p>HTML</p>')
+    await fs.writeFile(path.join(data, 'notes/other.markdown'), '# Markdown')
+    await fs.writeFile(path.join(data, 'notes/skip.txt'), 'Plain text')
+    await fs.writeFile(path.join(data, '@albaz/internal.md'), '# Internal')
+    await fs.writeFile(path.join(root, 'outside.md'), '# Outside')
+    await fs.symlink(path.join(root, 'outside.md'), path.join(data, 'link.md'))
+    const details = (file: string) => '/imports?' + new URLSearchParams({ path: file })
+    expect((await request('/imports', 'GET', undefined, { Authorization: '' })).status).toBe(401)
+    expect((await request('/imports')).body).toEqual(expect.arrayContaining([
+      { path: file, mediaType: 'text/typst' }, { path: 'page.htm', mediaType: 'text/html' },
+      { path: 'notes/other.markdown', mediaType: 'text/markdown' },
+    ]))
+    expect((await request('/imports')).body).toHaveLength(3)
+    expect((await request(details('../outside.md'))).status).toBe(400)
+    expect((await request(details('link.md'))).status).toBe(422)
+    expect((await request(details('notes/hello.md'))).status).toBe(422)
+    const { body: preview } = await request(details(file))
+    const command = { title: 'Local', summary: '', tags: [], routePath: file, contentPath: file,
+      expectedManifestRevision: preview.manifestRevision, expectedContentRevision: preview.revision }
+    await fs.writeFile(source, '= Updated\r\n')
+    expect(await request('/imports', 'POST', command)).toMatchObject({
+      status: 409, body: { error: { code: 'revision_conflict', details: { resource: 'content' } } },
+    })
+    expect((await snapshot()).manifest).toEqual(manifest)
+    const latest = (await request(details(file))).body
+    const before = await fs.stat(source)
+    const imported = await request('/imports', 'POST', { ...command, expectedContentRevision: latest.revision })
+    expect(imported).toMatchObject({ status: 200, body: { id: expect.any(String), changes: [{ path: '@albaz/index.json', kind: 'modified' }] } })
+    expect((await request(`/posts/${imported.body.id}`)).body).toMatchObject({
+      post: { route: { path: file }, content: { path: file, mediaType: 'text/typst', revision: latest.revision } },
+      content: { text: '= Updated\r\n' },
+    })
+    expect(await fs.stat(source)).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs })
+    expect((await request('/imports')).body).toHaveLength(2)
+  })
+
+  it('includes an imported untracked file in an optional Git commit', async () => {
+    initGit()
+    const file = 'notes/existing.html'
+    const text = '<p>Existing</p>'
+    await fs.writeFile(path.join(data, file), text)
+    const { body: preview } = await request('/imports?' + new URLSearchParams({ path: file }))
+    const result = await request('/imports', 'POST', {
+      title: 'Existing', summary: '', tags: [], routePath: 'existing.html', contentPath: file, commit: true,
+      expectedManifestRevision: preview.manifestRevision, expectedContentRevision: preview.revision,
+    })
+    expect(result).toMatchObject({ status: 200, body: { gitCommit: { state: 'committed', message: 'albaz: import existing.html' } } })
+    expect(git(data, 'show', `HEAD:${file}`)).toBe(text)
+    expect(git(data, 'status', '--porcelain')).toBe('')
+  })
+
   it.skipIf(spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status !== 0)('previews an unsaved Typst draft with local imports without modifying blog files', async () => {
     await fs.writeFile(path.join(data, 'notes/format.typ'), '#let greeting = [Hello from Typst]')
     const file = 'notes/new/draft.typ'

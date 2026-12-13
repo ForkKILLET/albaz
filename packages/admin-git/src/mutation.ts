@@ -34,6 +34,7 @@ export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, m
   readContent: file => repository.readContent(file),
   validate: () => repository.validate(),
   assertNewContentPath: repository.assertNewContentPath?.bind(repository),
+  readImportableFile: repository.readImportableFile?.bind(repository),
   async apply(mutation) {
     const external = sync ? (mutation.contentChecks ?? []).map(check => check.path) : []
     const paths = [...new Set([

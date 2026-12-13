@@ -10,6 +10,7 @@ import AppSelect from '../components/AppSelect.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import Pagination from '../components/Pagination.vue'
+import ImportFileDialog from '../components/ImportFileDialog.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const { snapshot, client, capabilities, refresh, drafts } = useAdmin()
@@ -24,6 +25,7 @@ const results = useTemplateRef('results')
 const status = ref<ContentStatusReport>()
 const error = ref<UiMessage>()
 const loading = ref(false)
+const selectingImport = ref(false)
 const deployment = ref<DeploymentReport>()
 const deploymentError = ref<UiMessage>()
 const checkingDeployment = ref(false)
@@ -123,11 +125,13 @@ onMounted(load)
       <span role="status" class="pending-publish-status">{{ pendingPublishLabel }}</span>
       <RouterLink v-if="pendingPostCount && pendingPostCount > 0" class="button" :aria-label="pendingPublishLabel"
         :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('pendingPublishShort', { count: n(pendingPostCount) }) }}</RouterLink>
+      <button type="button" @click="selectingImport = true">{{ t('importFile') }}</button>
       <RouterLink class="button primary new-post" to="/new" :title="drafts.has() ? t('draftBadge') : undefined">
         <span v-if="drafts.has()" class="unsaved-dot unsaved-dot-corner" aria-hidden="true"></span><AppIcon name="plus" />{{ t('newPost') }}
       </RouterLink>
     </div>
   </div>
+  <ImportFileDialog v-if="selectingImport" @close="selectingImport = false" />
   <p v-if="error" class="error" role="alert">{{ error() }}</p>
   <p v-if="deploymentError" class="error" role="status">{{ deploymentError() }}</p>
   <div class="filters">

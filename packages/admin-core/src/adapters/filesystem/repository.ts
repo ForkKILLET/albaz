@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import {
   MANIFEST_PATH,
+  ManifestRelativePath,
   ManifestV1,
   resolveContentLink,
 } from '@albaz/schema'
@@ -11,6 +12,7 @@ import {
   ContentReadError,
   ContentAlreadyExistsError,
   DataRootError,
+  InvalidCommandError,
   ManifestReadError,
   ManifestValidationError,
   PathOutsideDataRootError,
@@ -18,6 +20,7 @@ import {
 import type {
   BlogSnapshot,
   ContentSnapshot,
+  ImportableFile,
   MutationResult,
   RepositoryMutation,
   ValidationIssue,
@@ -48,7 +51,15 @@ const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[
     path: issue.path.map(String).join('.'),
   }))
 
-const postContentExtensionPattern = /\.(?:html?|markdown|md|typ)$/i
+const mediaTypeByExtension = new Map<string, ImportableFile['mediaType']>([
+  ['.md', 'text/markdown'], ['.markdown', 'text/markdown'],
+  ['.htm', 'text/html'], ['.html', 'text/html'], ['.typ', 'text/typst'],
+])
+const mediaTypeFor = (file: string) => mediaTypeByExtension.get(path.posix.extname(file).toLowerCase())
+const importMediaType = (file: string): ImportableFile['mediaType'] | undefined => {
+  if (! ManifestRelativePath.safeParse(file).success || file.split('/').some(part => part.startsWith('.') || part === '@albaz')) return
+  return mediaTypeFor(file)
+}
 
 export interface OpenFileSystemRepositoryOptions {
   dataDir: string
@@ -148,6 +159,34 @@ export class FileSystemBlogRepository implements BlogRepository {
     }
   }
 
+  async listImportableFiles(): Promise<ImportableFile[]> {
+    const files: ImportableFile[] = []
+    const visit = async (dir = '') => {
+      for (const entry of await fs.readdir(path.join(this.dataRoot, dir), { withFileTypes: true })) {
+        if (entry.name.startsWith('.') || entry.name === '@albaz') continue
+        const file = dir ? `${dir}/${entry.name}` : entry.name
+        if (! ManifestRelativePath.safeParse(file).success) continue
+        if (entry.isDirectory()) await visit(file)
+        else if (entry.isFile()) {
+          const mediaType = importMediaType(file)
+          if (mediaType) files.push({ path: file, mediaType })
+        }
+      }
+    }
+    await visit()
+    return files.sort((a, b) => a.path.localeCompare(b.path))
+  }
+
+  async readImportableFile(file: string): Promise<ImportableFile & ContentSnapshot> {
+    const mediaType = importMediaType(file)
+    if (! mediaType) throw new InvalidCommandError(`Unsupported import path: ${file}`)
+    const target = await resolveDataPathForWrite(this.dataRoot, file)
+    if (target !== path.resolve(this.dataRoot, file)) throw new InvalidCommandError(`Cannot import symlinked content: ${file}`)
+    const content = await this.readContent(file)
+    if (revisionOf(content.text) !== content.revision) throw new InvalidCommandError(`Import requires UTF-8 text: ${file}`)
+    return { path: file, mediaType, ...content }
+  }
+
   async validate(): Promise<ValidationReport> {
     const issues: ValidationIssue[] = []
     let snapshot: BlogSnapshot
@@ -231,7 +270,7 @@ export class FileSystemBlogRepository implements BlogRepository {
             else if (
               resolved.kind === 'relative'
               && ! resolved.post
-              && postContentExtensionPattern.test(resolved.contentPath)
+              && mediaTypeFor(resolved.contentPath)
             ) {
               issues.push({
                 severity: 'warning',

@@ -1,9 +1,9 @@
 import type {
-  BlogSnapshot, CommitChanges, ContentMovePlan, ContentMoveResult, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
+  BlogSnapshot, CommitChanges, ContentMovePlan, ContentMoveResult, ContentSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, ImportableFile, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -136,6 +136,13 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     postDiff: (id: string, ref: string) => cachedGet<PostVersionComparison>(diffPath(id) + new URLSearchParams({ ref })),
     deployedPostDiff: (id: string, refresh?: boolean) => cachedGet<PostVersionComparison>(postPath(id) + '/diff', refresh),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
+    importableFiles: () => json<ImportableFile[]>('/imports'),
+    previewImport: (path: string) => json<ImportableFile & ContentSnapshot & { manifestRevision: string }>('/imports?' + new URLSearchParams({ path })),
+    importPost: async (body: AdminImportPost) => {
+      const result = await json<MutationResult & { id: string }>('/imports', 'POST', body)
+      refreshCommittedHistory(result.gitCommit, result.id)
+      return result
+    },
     createPost: async (body: AdminCreatePost) => {
       const result = await json<MutationResult & { id: string }>('/posts', 'POST', body)
       refreshCommittedHistory(result.gitCommit, result.id)

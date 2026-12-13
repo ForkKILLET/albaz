@@ -22,6 +22,11 @@ export interface CreatePostCommand {
   createdAt?: string
 }
 
+export interface ImportPostCommand extends Omit<CreatePostCommand, 'content'> {
+  contentPath: string
+  expectedContentRevision: Revision
+}
+
 export interface UpdatePostCommand {
   id: string
   expected: {
