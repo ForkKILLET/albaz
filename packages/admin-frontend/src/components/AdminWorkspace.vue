@@ -6,8 +6,10 @@ import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from '../api'
 import { adminContext } from '../context'
 import { createDraftStore } from '../drafts'
+import { usePaneSize } from '../pane-size'
 import LanguageSwitch from './LanguageSwitch.vue'
 import IconButton from './IconButton.vue'
+import PaneDivider from './PaneDivider.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ client: AdminClient }>()
@@ -53,6 +55,7 @@ const preference = (name: string, fallback: () => boolean) => {
 const commitOnSave = preference('commitOnSave', () => capabilities.value?.autoCommit ?? false)
 const customCommitMessage = preference('customCommitMessage', () => false)
 const sidebarCollapsed = preference('sidebarCollapsed', () => false)
+const { size: sidebarWidth, bounds: sidebarBounds, remember: rememberSidebarWidth } = usePaneSize('sidebarWidth', 192, 144, 320)
 const editorPreference = <T extends string>(name: string, options: readonly T[], fallback: T | undefined) => {
   const key = `albaz.admin.editor.${name}`
   const initial = localStorage.getItem(key)
@@ -112,8 +115,10 @@ onUnmounted(() => headerObserver?.disconnect())
         <LanguageSwitch />
       </div>
     </header>
-    <main class="workspace-main" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
+    <main class="workspace-main" :class="{ 'sidebar-collapsed': sidebarCollapsed }" :style="{ '--sidebar-width': `${sidebarWidth}px` }">
       <aside class="sidebar">
+        <PaneDivider v-if="! sidebarCollapsed" v-model="sidebarWidth" v-bind="sidebarBounds" class="sidebar-resize"
+          unit="px" controls="admin-sidebar" click-to-resize :label="t('resizeSidebar')" @settled="rememberSidebarWidth" />
         <div class="sidebar-edge">
           <IconButton class="sidebar-toggle" :icon="sidebarCollapsed ? 'chevron-right' : 'chevron-left'"
             :label="t(sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar')"

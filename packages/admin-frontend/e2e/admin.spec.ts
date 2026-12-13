@@ -148,6 +148,53 @@ test('collapses the navigation without losing the current page', async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
 })
 
+test('resizes the sidebar without collapsing it and remembers its width', async ({ page }) => {
+  await page.goto(launchUrl)
+  await expect(page.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Admin navigation' })
+  const divider = page.getByRole('separator', { name: 'Navigation width' })
+  const box = (await divider.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + 90
+  const lineColor = () => divider.evaluate(el => getComputedStyle(el, '::before').backgroundColor)
+  expect(await lineColor()).toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.move(x, y)
+  expect(await lineColor()).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await divider.evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').height))).toBeCloseTo(box.height)
+  const handleMask = await page.locator('.sidebar-edge').evaluate(el => {
+    const mask = getComputedStyle(el, '::after')
+    return Math.abs(Number.parseFloat(mask.height) - el.getBoundingClientRect().height) < .01 && mask.width === '2px'
+  })
+  expect(handleMask).toBe(true)
+  await page.mouse.down()
+  await page.mouse.move(x - 120, y, { steps: 6 })
+  await expect(divider).toHaveAttribute('data-dragging', 'true')
+  expect(await lineColor()).not.toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '144')
+  expect(await lineColor()).toBe('rgba(0, 0, 0, 0)')
+  await expect(nav).toBeVisible()
+  await divider.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '145')
+  await divider.press('ArrowLeft')
+  await expect(divider).toHaveAttribute('aria-valuenow', '144')
+  await divider.press('Shift+ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '160')
+  await expect(divider).toHaveCSS('outline-style', 'solid')
+  await divider.click({ position: { x: 20, y: 90 } })
+  await expect(divider).toHaveAttribute('aria-valuenow', '176')
+  await page.getByRole('button', { name: 'Collapse navigation' }).click()
+  await expect(divider).toBeHidden()
+  await page.getByRole('button', { name: 'Expand navigation' }).click()
+  await expect(divider).toHaveAttribute('aria-valuenow', '176')
+  await page.reload()
+  await expect(divider).toHaveAttribute('aria-valuenow', '176')
+  expect((await page.getByRole('complementary').boundingBox())!.width).toBe(176)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(divider).toBeHidden()
+  await expect(nav).toBeVisible()
+})
+
 test('shows live deployment separately from local synchronization', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   let checks = 0
@@ -1877,6 +1924,46 @@ test('aligns split panes and mirrors their relative scroll position both ways', 
   expect(sourceBox.y).toBe(previewBox.y)
   expect(sourceBox.height).toBe(previewBox.height)
 
+  const divider = page.getByRole('separator', { name: 'Source pane width' })
+  const box = (await divider.boundingBox())!
+  expect(previewBox.x - sourceBox.x - sourceBox.width).toBeCloseTo(12, 1)
+  expect(await divider.evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').height))).toBeCloseTo(box.height)
+  expect(await divider.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return document.elementFromPoint(box.left - 4, box.top + 32) === el
+      && document.elementFromPoint(box.right + 4, box.top + 32) === el
+  })).toBe(true)
+  const x = box.x + box.width / 2
+  const y = box.y + 30
+  const lineColor = () => divider.evaluate(el => getComputedStyle(el, '::before').backgroundColor)
+  expect(await lineColor()).toBe('rgba(0, 0, 0, 0)')
+  for (const clickX of [box.x - 4, x, box.x + box.width + 4]) {
+    await page.mouse.click(clickX, y)
+    await expect(divider).toHaveAttribute('aria-valuenow', '50')
+  }
+  await page.mouse.move(x, y)
+  expect(await lineColor()).not.toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.move(x - 32, y)
+  expect(await lineColor()).toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + sourceBox.width * .3, y, { steps: 6 })
+  await expect(divider).toHaveAttribute('data-dragging', 'true')
+  expect(await lineColor()).not.toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '65')
+  await page.mouse.move(x - 32, y)
+  expect(await lineColor()).toBe('rgba(0, 0, 0, 0)')
+  expect((await source.boundingBox())!.width / (sourceBox.width + previewBox.width)).toBeCloseTo(.65, 2)
+  await divider.press('End')
+  await expect(divider).toHaveAttribute('aria-valuenow', '75')
+  await divider.press('ArrowLeft')
+  await expect(divider).toHaveAttribute('aria-valuenow', '74')
+  await divider.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '75')
+  await divider.press('Shift+ArrowLeft')
+  await expect(divider).toHaveAttribute('aria-valuenow', '70')
+
   const progress = () => page.evaluate(() => {
     const textarea = document.querySelector<HTMLTextAreaElement>('.source')!
     const preview = document.querySelector('iframe')!.contentDocument!.scrollingElement!
@@ -1890,6 +1977,15 @@ test('aligns split panes and mirrors their relative scroll position both ways', 
     scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * .25
   })
   await expect.poll(async () => (await progress()).source).toBeCloseTo(.25, 2)
+  await page.reload()
+  await expect(divider).toHaveAttribute('aria-valuenow', '70')
+  await page.getByRole('button', { name: 'Enter immersive mode' }).click()
+  await expect(divider).toBeVisible()
+  await expect(divider).toHaveAttribute('aria-valuenow', '70')
+  await page.getByRole('button', { name: 'Exit immersive mode' }).click()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(divider).toBeHidden()
+  expect((await frame.boundingBox())!.y).toBeGreaterThan((await source.boundingBox())!.y)
 })
 
 test('keeps the dark theme and supports the desktop editor layout', async ({ page }) => {

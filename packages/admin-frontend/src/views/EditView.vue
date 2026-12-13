@@ -19,6 +19,8 @@ import UnifiedDiff from '../components/UnifiedDiff.vue'
 import MetadataDiff from '../components/MetadataDiff.vue'
 import TagEditor from '@albaz/frontend-shared/TagEditor.vue'
 import ContentDependencies from '../components/ContentDependencies.vue'
+import PaneDivider from '../components/PaneDivider.vue'
+import { usePaneSize } from '../pane-size'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
@@ -50,6 +52,7 @@ const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = computed({ get: () => editorLayout.value ?? (importing.value ? 'preview' : 'source'),
   set: value => { editorLayout.value = value } })
+const { size: sourceWidth, bounds: sourceBounds, remember: rememberSourceWidth } = usePaneSize('editor.splitWidth', 50, 25, 75)
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
 const zoom = ref(100)
 const zoomLabel = computed(() => n(zoom.value / 100, { style: 'percent' }))
@@ -625,8 +628,10 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>
         </div>
-        <div class="editor-panes" :class="'mode-' + mode" :style="{ '--editor-zoom': zoom / 100 }">
-          <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
+        <div class="editor-panes" :class="'mode-' + mode" :style="{ '--editor-zoom': zoom / 100, '--source-width': `${sourceWidth}fr`, '--preview-width': `${100 - sourceWidth}fr` }">
+          <textarea v-if="mode !== 'preview'" :id="`${editorId}-source`" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
+          <PaneDivider v-if="mode === 'split'" v-model="sourceWidth" v-bind="sourceBounds" class="editor-resize" unit="%"
+            :controls="`${editorId}-source`" :label="t('resizeEditorSplit')" @settled="rememberSourceWidth" />
           <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer"
             :dependencies="draft.dependencies" :can-add-dependencies="! busy && ! savedButUnavailable" :zoom="zoom / 100"
             @add-dependency="addPreviewDependency" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
@@ -666,7 +671,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .editor-zoom button:not(.icon-button) { min-inline-size: 4.25rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .media-label, .editor-hint, .small { font-size: .8rem; }
 .editor-panes { --pane-height: max(50vh, 28rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-.mode-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mode-split { grid-template-columns: minmax(0, var(--source-width)) .75rem minmax(0, var(--preview-width)); gap: 0; }
+.editor-resize { position: relative; z-index: 1; }
+.editor-resize::after { content: ''; position: absolute; inset: 0 -.375rem; }
 .source { min-height: 28rem; height: var(--pane-height); width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(.9rem * var(--editor-zoom)); line-height: 1.6; padding: 1rem; }
 .mode-split .source { resize: none; }
 .editor-hint { margin-top: .5rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
@@ -686,7 +693,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
 @media (max-width: 750px) {
-  .mode-split { grid-template-columns: minmax(0, 1fr); }
+  .mode-split { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .editor-panes .pane-divider.editor-resize { display: none; }
   .body-editor:modal .mode-split { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
