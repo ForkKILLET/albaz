@@ -72,7 +72,9 @@ const popularTags = computed(() => {
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, locale.value))
 })
 const confirmCommit = ref<'save' | 'pending'>()
-const saveOptions = useTemplateRef('saveOptions')
+const saveOptionsOpen = ref(false)
+const saveOptionsTrigger = useTemplateRef('saveOptionsTrigger')
+const saveOptionsPanelId = `${editorId}-save-options`
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
 const committing = ref(false)
 const contentPathEdited = ref(false)
@@ -91,17 +93,19 @@ const draftFeedback = computed(() => dirty.value && draftStatus.value ? t(draftS
 const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
 const commitOnly = computed(() => !! capabilities.value?.git && ! dirty.value && !! pendingCommit.value?.files.length)
-const saveVerb = computed(() => shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save')
+const localSaveVerb = computed(() => importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save')
 const saveLabel = computed(() => t(committing.value ? 'committing' : busy.value ? 'saving' : commitOnly.value ? 'commit'
-  : saveVerb.value))
-const saveSizing = computed(() => [t(saveVerb.value), t('saving'), ...(capabilities.value?.git ? [t('committing'), t('commit')] : [])])
+  : shouldCommit.value ? 'saveAndCommit' : localSaveVerb.value))
+const saveSizing = computed(() => [t(localSaveVerb.value), t('saving'), ...(capabilities.value?.git
+  ? [t('saveAndCommit'), ...(! isNew.value ? [t('commit'), t('committing')] : [])] : [])])
 const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
 const closeSaveOptions = (focus = false) => {
-  if (saveOptions.value) saveOptions.value.open = false
-  if (focus) saveOptions.value?.querySelector('summary')?.focus()
+  saveOptionsOpen.value = false
+  if (focus) saveOptionsTrigger.value?.$el.focus()
 }
+watch(editing, current => { if (! current) closeSaveOptions() })
 const requestSave = () => {
   if (! editing.value || primaryDisabled.value) return
   if (commitOnly.value) {
@@ -531,28 +535,27 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
     <div class="actions">
       <RouterLink v-if="id && capabilities?.publish" class="button" :aria-disabled="busy || movingContent || undefined"
         :to="{ name: 'versions', query: { view: 'publish', post: id } }"
-        @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPublication') }}</RouterLink>
-      <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" class="stable-action" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">
-        <span aria-hidden="true" class="action-sizer">{{ t('discardDraft') }}</span>
-        <span aria-hidden="true" class="action-sizer">{{ t('reloadArticle') }}</span>
-        <span>{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</span>
-      </button>
-      <div v-if="editing" class="actions save-actions">
-        <button class="primary stable-action" :disabled="primaryDisabled" @click="requestSave">
+        @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
+      <IconButton v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :icon="dirty ? 'x' : 'sync'"
+        :label="t(dirty ? 'discardDraft' : 'reloadArticle')" :class="{ 'discard-action': dirty }"
+        :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload" />
+      <div v-if="editing" class="save-actions" :class="{ 'with-options': capabilities?.git }"
+        @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }"
+        @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
+        <button type="button" class="primary stable-action" :disabled="primaryDisabled" @click="closeSaveOptions(); requestSave()">
           <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
           <span>{{ saveLabel }}</span>
         </button>
-        <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
-          @keydown.esc.stop.prevent="closeSaveOptions(true)"
-          @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
-          <summary class="button">{{ t('saveOptions') }}</summary>
-          <div class="save-options-panel">
+        <template v-if="capabilities?.git">
+          <IconButton ref="saveOptionsTrigger" class="save-options-trigger" icon="chevron-down" :label="t('saveOptions')"
+            :aria-expanded="saveOptionsOpen" :aria-controls="saveOptionsPanelId" @click="saveOptionsOpen = ! saveOptionsOpen" />
+          <div v-show="saveOptionsOpen" :id="saveOptionsPanelId" class="save-options-panel">
             <p class="muted">{{ t('savePreferencesScope') }}</p>
             <label class="check-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /> {{ t('commitOnSave') }}</label>
             <label class="check-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /> {{ t('customCommitMessage') }}</label>
             <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
           </div>
-        </details>
+        </template>
       </div>
     </div>
   </div>
@@ -714,12 +717,16 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .file-path { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
 .readonly-path { font-size: .875rem; color: var(--muted); background: var(--surface); }
-.save-options { position: relative; }
+.save-actions { position: relative; display: inline-flex; }
+.save-actions.with-options > .primary { border-start-end-radius: 0; border-end-end-radius: 0; }
+.save-options-trigger { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0; color: var(--link); }
+.save-options-trigger[aria-expanded="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.save-options-trigger[aria-expanded="true"] :deep(.icon-tip) { display: none; }
+.discard-action { color: var(--danger); }
 .stable-action { display: inline-grid; align-items: center; }
 .stable-action > span { grid-area: 1 / 1; }
 .stable-action .action-sizer { visibility: hidden; }
 .actions .button[aria-disabled="true"] { opacity: .5; cursor: default; }
-.save-options summary::before { order: 1; margin-inline: .15rem 0; }
 .save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
 .save-options-panel button { margin-top: .4rem; }
 .remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
@@ -734,8 +741,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 }
 @media (max-width: 600px) {
   .metadata-fields, .file-fields, .content-path-control { grid-template-columns: minmax(0, 1fr); }
-  .save-actions { position: relative; }
-  .save-options { position: static; }
-  .save-options-panel { inset-inline: 0 auto; }
+  .page-heading { position: relative; }
+  .save-actions { position: static; }
 }
 </style>

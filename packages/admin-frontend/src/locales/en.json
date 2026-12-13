@@ -218,6 +218,7 @@
   "deploymentTargetMissing": "Git publishing has no complete target.",
   "recheckDeployment": "Recheck live site",
   "reviewPublication": "Review publication",
+  "reviewPostPublication": "Review publication",
   "preparingPublication": "Preparing publication…",
   "publicationNotReviewed": "Not yet reviewed.",
   "publishing": "Pushing to",

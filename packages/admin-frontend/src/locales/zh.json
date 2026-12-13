@@ -218,6 +218,7 @@
   "deploymentTargetMissing": "Git 发布目标尚未配置完整。",
   "recheckDeployment": "重新检查线上",
   "reviewPublication": "审阅发布计划",
+  "reviewPostPublication": "审阅发布",
   "preparingPublication": "正在准备发布计划…",
   "publicationNotReviewed": "尚未审阅发布计划。",
   "publishing": "正在推送到",
