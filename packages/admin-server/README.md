@@ -74,7 +74,7 @@ Send this to `PATCH /posts/:id`. Metadata-only changes do not require the conten
 
 Mutations support optional `commit: boolean` and `message: string` to override the configured auto-commit behavior. An explicit message enables committing unless `commit: false` is set. A successful commit appears in the mutation result as `gitCommit`.
 
-For a separate commit after saving, read `/git/commit/plan`, then confirm with `expectedRevision` and an optional `message`. The server recalculates the reviewed plan and rejects a changed branch, HEAD, or pending file. It includes only the manifest and content paths referenced by the current or HEAD manifest. Staged blog paths block the operation; unrelated paths in the index are preserved. The operation does not push.
+For a separate commit after saving, read `/git/commit/plan`, then confirm with `expectedRevision` and an optional `message`. The server recalculates the reviewed plan and rejects a changed branch, HEAD, or pending file. It includes only the manifest, content paths, and declared dependencies referenced by the current or HEAD manifest. Article-scoped commits exclude dependencies shared with another article. Staged blog paths block the operation; unrelated paths in the index are preserved. The operation does not push.
 
 ### Publication
 

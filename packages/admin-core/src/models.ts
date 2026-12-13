@@ -82,6 +82,10 @@ export interface DeploymentReport {
 export interface PublicationConfirmation {
   state: 'confirmed' | 'pending' | 'unknown' | 'timeout' | 'not-configured'
   report?: DeploymentReport
+  dependencies?: {
+    count: number
+    issues: { path: string, state: 'missing' | 'changed' | 'unknown' }[]
+  }
   message?: string
 }
 

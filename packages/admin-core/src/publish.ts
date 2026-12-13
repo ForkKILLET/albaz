@@ -7,6 +7,7 @@ import { AdminCoreError, InvalidCommandError } from './errors'
 import { compareBlogs } from './deployment'
 import { HttpBlogReader } from './adapters/http'
 import type { AdminService } from './service'
+import { dependencyPaths } from './dependencies'
 
 /** Ensure the immutable publication snapshot is the validated local blog. */
 export const validatePublicationSnapshot = async (local: BlogSnapshot, plan: PublishPlan): Promise<void> => {
@@ -30,8 +31,21 @@ export const preparePublication = async <Plan extends PublishPlan>(
   if (! status.clean) throw new AdminCoreError('publish_content_dirty', 'Content is not synchronized; run albaz sync before publishing')
   const local = await admin.getSnapshot()
   if (local.revision !== status.manifestRevision) throw new AdminCoreError('publish_content_dirty', 'Local manifest changed during validation')
+  const dependencies = new Map<string, string>()
+  const unavailable: string[] = []
+  for (const path of dependencyPaths(local.manifest.posts)) {
+    const revision = await admin.repository.readDependencyRevision(path).catch(() => null)
+    if (revision === null) unavailable.push(path)
+    else dependencies.set(path, revision)
+  }
+  if (unavailable.length) throw new AdminCoreError('publish_dependency_unavailable', `Restore missing or unreadable article dependencies before publishing:\n${unavailable.join('\n')}`)
   const plan = await adapter.plan()
   await validatePublicationSnapshot(local, plan)
+  const uncommitted: string[] = []
+  for (const [path, revision] of dependencies) {
+    if (await plan.reader.readDependencyRevision(path) !== revision) uncommitted.push(path)
+  }
+  if (uncommitted.length) throw new AdminCoreError('publish_dependency_uncommitted', `Commit these article dependencies before publishing:\n${uncommitted.join('\n')}`)
   return { plan, warnings: report.issues.filter(issue => issue.severity === 'warning') }
 }
 
@@ -49,7 +63,22 @@ export const checkPublication = async (
   if (report.error || report.posts.some(entry => entry.deployment.state === 'unknown')) {
     return { state: 'unknown', report }
   }
-  return { state: report.manifestMatches && report.posts.every(entry => entry.deployment.state === 'published') ? 'confirmed' : 'pending', report }
+  if (! report.manifestMatches || report.posts.some(entry => entry.deployment.state !== 'published')) return { state: 'pending', report }
+  const paths = dependencyPaths(report.posts.map(entry => entry.post))
+  if (! paths.length) return { state: 'confirmed', report }
+  const issues: NonNullable<PublicationConfirmation['dependencies']>['issues'] = []
+  for (const path of paths) {
+    try {
+      const expected = await snapshot.readDependencyRevision(path)
+      const actual = await remote.readDependencyRevision(path)
+      if (expected === null) issues.push({ path, state: 'unknown' })
+      else if (actual === null) issues.push({ path, state: 'missing' })
+      else if (actual !== expected) issues.push({ path, state: 'changed' })
+    }
+    catch { issues.push({ path, state: 'unknown' }) }
+  }
+  const state = issues.some(issue => issue.state === 'unknown') ? 'unknown' : issues.length ? 'pending' : 'confirmed'
+  return { state, report, dependencies: { count: paths.length, issues } }
 }
 
 export const createPublicationCheck = (snapshot: BlogReader, resolveEndpoint: ResolveDeploymentEndpoint) =>

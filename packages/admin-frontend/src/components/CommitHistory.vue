@@ -33,7 +33,7 @@ const remoteError = ref(false)
 const changeLabels = {
   created: 'postCreated', removed: 'postRemoved', title: 'title', summary: 'summary', tags: 'tags',
   route: 'routePath', createdAt: 'created', updatedAt: 'updated', 'content.path': 'contentPath',
-  'content.mediaType': 'mediaType', 'content.revision': 'content',
+  'content.mediaType': 'mediaType', 'content.revision': 'content', 'content.dependencies': 'dependencies',
 } as const
 const fields = (changes: string[]) => changes.map(field => {
   const key = changeLabels[field as keyof typeof changeLabels]

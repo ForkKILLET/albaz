@@ -4,8 +4,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
-import { MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
-import { revisionOf, metadataDifferences } from '@albaz/admin-core'
+import { ContentDependency, MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
+import { revisionOf, metadataDifferences, postDependencyPaths } from '@albaz/admin-core'
 import type { BlogReader, PendingVersionCommit, PendingVersionFile, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
 import type { ManifestPostV1 } from '@albaz/schema'
 import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
@@ -145,6 +145,7 @@ export class GitAdapter implements VersionControlAdapter {
     while (true) {
       try {
         if (await fs.realpath(candidate) !== candidate) throw new GitAdapterError('git_path_alias', `Cannot commit a symlinked path: ${file}`)
+        if (candidate === target && ! (await fs.stat(target)).isFile()) throw new GitAdapterError('git_path_invalid', `Cannot commit a non-file path: ${file}`)
         break
       }
       catch (cause) {
@@ -267,12 +268,13 @@ export class GitAdapter implements VersionControlAdapter {
   async postLog(id: string, limit: number, start?: string): Promise<PostVersionCommit[]> {
     const history = await this.log(undefined, start)
     const commits: PostVersionCommit[] = []
-    let newer: { commit: GitCommit, post?: ManifestPostV1, blob: string | null } | undefined
+    let newer: { commit: GitCommit, post?: ManifestPostV1, blob: string | null, dependencies: Map<string, string | null> } | undefined
     let manifestBlob: string | null | undefined
     let previousPost: ManifestPostV1 | undefined
-    const record = (entry: NonNullable<typeof newer>, older?: ManifestPostV1, blob?: string | null) => {
+    const record = (entry: NonNullable<typeof newer>, older?: ManifestPostV1, blob?: string | null, dependencies?: ReadonlyMap<string, string | null>) => {
       const changes = entry.post && older ? metadataDifferences(entry.post, older) : entry.post ? ['created'] : older ? ['removed'] : []
       if (entry.post && older && (entry.blob !== blob || entry.post.content.revision !== older.content.revision)) changes.push('content.revision')
+      if (entry.post && older && ! changes.includes('content.dependencies') && ! isDeepStrictEqual(entry.dependencies, dependencies)) changes.push('content.dependencies')
       if (changes.length) commits.push({ ...entry.commit, changes, contentPath: entry.post?.content.path ?? older?.content.path })
     }
     for (const commit of history) {
@@ -290,9 +292,11 @@ export class GitAdapter implements VersionControlAdapter {
         }
       }
       const blob = previousPost ? await this.blobId(commit.hash, previousPost.content.path) : null
-      if (newer) record(newer, previousPost, blob)
+      const dependencies = new Map<string, string | null>()
+      if (previousPost) for (const file of postDependencyPaths(previousPost)) dependencies.set(file, await this.regularBlobId(commit.hash, file))
+      if (newer) record(newer, previousPost, blob, dependencies)
       if (commits.length >= limit) break
-      newer = { commit, post: previousPost, blob }
+      newer = { commit, post: previousPost, blob, dependencies }
     }
     if (newer && commits.length < limit) record(newer)
     return commits
@@ -353,7 +357,7 @@ export class GitAdapter implements VersionControlAdapter {
       const after = newer.get(id)
       const post = (after ?? before)!
       const metadataChanged = ! isDeepStrictEqual(before, after)
-      const paths = new Set([before, after].flatMap(entry => entry ? [this.repoPath(entry.content.path)] : []))
+      const paths = new Set([before, after].flatMap(entry => entry ? [entry.content.path, ...postDependencyPaths(entry)].map(file => this.repoPath(file)) : []))
       const changes = [...paths].flatMap(path => {
         const file = filesByPath.get(path)
         if (! file) return []
@@ -400,12 +404,17 @@ export class GitAdapter implements VersionControlAdapter {
     return matches
   }
 
-  async blobId(commit: string, file: string): Promise<string | null> {
+  private async blobId(commit: string, file: string, regularOnly = false): Promise<string | null> {
     const entry = await this.text(['ls-tree', '-z', commit, '--', this.repoPath(file)])
     if (! entry) return null
-    const [, type, hash] = entry.split('\t')[0].split(' ')
+    const [mode, type, hash] = entry.split('\t')[0].split(' ')
+    if (regularOnly && (mode !== '100644' && mode !== '100755')) return null
     if (type !== 'blob') throw new GitAdapterError('git_not_file', `Not a file in ${commit}: ${file}`)
     return hash
+  }
+
+  private async regularBlobId(commit: string, file: string): Promise<string | null> {
+    return this.blobId(commit, ContentDependency.shape.path.parse(file), true)
   }
 
   async readBlob(commit: string, file: string): Promise<Buffer | null> {
@@ -420,6 +429,10 @@ export class GitAdapter implements VersionControlAdapter {
       if (! bytes) throw new GitAdapterError('git_file_missing', `File missing in ${commit}: ${file}`)
       return bytes
     }
+    const dependencyRevision = async (file: string) => {
+      const hash = await this.regularBlobId(commit, file)
+      return hash && revisionOf(await this.run(['cat-file', 'blob', hash]))
+    }
     return {
       async readManifest() {
         const bytes = await read(MANIFEST_PATH)
@@ -431,6 +444,7 @@ export class GitAdapter implements VersionControlAdapter {
         const bytes = await read(file)
         return { text: bytes.toString('utf8'), revision: revisionOf(bytes) }
       },
+      readDependencyRevision: dependencyRevision,
     }
   }
 }

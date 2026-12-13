@@ -162,6 +162,8 @@ albaz-admin publish --using git --remote origin --branch main --endpoint https:/
 
 发布检查 manifest、正文完整性及同步状态、工作区和远端分支；拒绝未提交数据、非 fast-forward 及过期计划。Git push 涉及整个分支，预览会列出所有待推送 commits，包括数据目录之外的已提交修改。`--dry-run` 会查询远端并 fetch 目标分支供比较，但不 push、不改工作区或本地分支。无变化时跳过 push。发布成功后比较固定的提交快照与实际线上 manifest/正文，不受之后本地编辑影响。`--wait` 默认等待 120 秒，每 3 秒检查一次；超时退出码为 2，JSON 结果仍包含成功的 push 与超时状态。未配置线上端点时允许普通发布，但拒绝等待。
 
+登记在 `content.dependencies` 中的文件必须存在并纳入该次 Git 快照。线上 manifest 和正文匹配后，发布确认还会按字节校验依赖，报告缺失、不同或无法读取的路径；可用 `--json` 读取 `deployment.dependencies`。自动提交不会顺手提交外部改动的依赖，请在 Web 管理端「版本 → 待提交」审阅，或自行用 Git 提交。
+
 `validate` 发现数据错误时退出码为 2。普通 core/CLI 错误写到 stderr，默认使用可读文本，`--json` 下使用结构化 JSON；Commander 参数错误沿用 Commander 自己的错误输出。
 
 本包导出 `registerAdminCommands()`，由 `@albaz/cli` 注册同一组命令；`createAdminCli()` 和 `albaz-admin` binary 是只安装本包时的独立薄入口，行为与上述命令一致。

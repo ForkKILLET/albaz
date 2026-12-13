@@ -1,4 +1,4 @@
-import { MANIFEST_PATH, MANIFEST_VERSION, ManifestV1, ManifestRelativePath, RUNTIME_CONFIG_PATH, RuntimeConfigV1 } from '@albaz/schema'
+import { ContentDependency, MANIFEST_PATH, MANIFEST_VERSION, ManifestV1, ManifestRelativePath, RUNTIME_CONFIG_PATH, RuntimeConfigV1 } from '@albaz/schema'
 import type { BlogReader } from '../repository'
 import type { BlogSnapshot, ContentSnapshot } from '../models'
 import { revisionOf } from '../revision'
@@ -13,12 +13,6 @@ export const httpDirectoryUrl = (value: string): URL => {
 const requestSignal = (signal?: AbortSignal): AbortSignal => signal
   ? AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   : AbortSignal.timeout(15_000)
-
-const readBytes = async (url: URL, request: typeof fetch, signal?: AbortSignal): Promise<Uint8Array> => {
-  const response = await request(url, { headers: { 'Cache-Control': 'no-cache' }, signal: requestSignal(signal) })
-  if (! response.ok) throw new Error(`HTTP ${response.status}: ${url}`)
-  return new Uint8Array(await response.arrayBuffer())
-}
 
 export const discoverDataEndpoint = async (site: string, request: typeof fetch = fetch, signal?: AbortSignal): Promise<string> => {
   const base = httpDirectoryUrl(site)
@@ -40,9 +34,18 @@ export class HttpBlogReader implements BlogReader {
     this.signal = signal
   }
 
-  private read(path: string) {
+  private read(path: string, allowMissing?: false): Promise<Uint8Array>
+  private read(path: string, allowMissing: true): Promise<Uint8Array | null>
+  private async read(path: string, allowMissing = false): Promise<Uint8Array | null> {
     const encoded = path === MANIFEST_PATH ? MANIFEST_PATH : ManifestRelativePath.parse(path).split('/').map(encodeURIComponent).join('/')
-    return readBytes(new URL(`./${encoded}`, this.endpoint), this.request, this.signal)
+    const url = new URL(`./${encoded}`, this.endpoint)
+    const response = await this.request(url, { headers: { 'Cache-Control': 'no-cache' }, signal: requestSignal(this.signal) })
+    if (! response.ok) {
+      await response.body?.cancel()
+      if (allowMissing && (response.status === 404 || response.status === 410)) return null
+      throw new Error(`HTTP ${response.status}: ${url}`)
+    }
+    return new Uint8Array(await response.arrayBuffer())
   }
 
   async readManifest(): Promise<BlogSnapshot> {
@@ -61,5 +64,10 @@ export class HttpBlogReader implements BlogReader {
   async readContent(path: string): Promise<ContentSnapshot> {
     const bytes = await this.read(path)
     return { text: Buffer.from(bytes).toString('utf8'), revision: revisionOf(bytes) }
+  }
+
+  async readDependencyRevision(path: string): Promise<string | null> {
+    const bytes = await this.read(ContentDependency.shape.path.parse(path), true)
+    return bytes && revisionOf(bytes)
   }
 }

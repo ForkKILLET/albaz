@@ -61,7 +61,7 @@ const prepare = async () => {
   }
   catch (cause) {
     dirty.value = cause instanceof ApiError && cause.code === 'git_publish_dirty'
-    if (! dirty.value) error.value = describeError(cause)
+    error.value = describeError(cause)
   }
   finally { checking.value = false }
 }
@@ -83,7 +83,7 @@ const publish = async () => {
   catch (cause) {
     preview.value = undefined
     dirty.value = cause instanceof ApiError && cause.code === 'git_publish_dirty'
-    if (! dirty.value) error.value = cause instanceof ApiError && cause.code === 'git_publish_plan_stale'
+    error.value = cause instanceof ApiError && cause.code === 'git_publish_plan_stale'
       ? message('publicationPlanChanged') : describeError(cause)
   }
   finally { publishing.value = false }
@@ -142,6 +142,19 @@ const recheck = async (waitForLive = false) => {
         </div>
       </dl>
       <button v-if="capabilities?.deployment" type="button" :disabled="! canRecheck" @click="recheck()">{{ t('recheckDeployment') }}</button>
+    </section>
+    <details v-if="dirty && error">
+      <summary>{{ t('publicationUncommittedFiles') }}</summary>
+      <p class="error">{{ error() }}</p>
+    </details>
+    <section v-if="deployment?.dependencies" class="fields" :aria-label="t('publicationDependencies')">
+      <p v-if="deployment.dependencies.issues.length" role="status">{{ t('publicationDependencyIssues') }}</p>
+      <p v-else class="clean" role="status">{{ t('publicationDependenciesConfirmed', { count: deployment.dependencies.count }, deployment.dependencies.count) }}</p>
+      <ul v-if="deployment.dependencies.issues.length" class="publish-list">
+        <li v-for="issue in deployment.dependencies.issues" :key="issue.path">
+          <code>{{ issue.path }}</code> · {{ t(issue.state === 'missing' ? 'publicationDependencyMissing' : issue.state === 'changed' ? 'publicationDependencyChanged' : 'publicationDependencyUnknown') }}
+        </li>
+      </ul>
     </section>
     <template v-if="preview">
       <ul v-if="preview.warnings.length" class="publish-list">

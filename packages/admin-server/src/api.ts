@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import {
   compareBlogs, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
-  openFileSystemRepository, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
+  openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
@@ -127,15 +127,17 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (parsed.success) before = parsed.data
     }
     let sharedIndex = false
+    const filesFor = (post: ManifestV1['posts'][number]) => [post.content.path, ...postDependencyPaths(post)]
     let defaultMessage = 'albaz: update blog data'
     if (postId !== undefined) {
       const post = manifest.posts.find(item => item.id === postId)
       if (! post) throw new PostNotFoundError(postId)
       const previousPost = before?.posts.find(item => item.id === postId)
       const withoutPost = (value: ManifestV1) => ({ ...value, posts: value.posts.filter(item => item.id !== postId) })
+      const otherFiles = new Set([...manifest.posts, ...(before?.posts ?? [])].filter(item => item.id !== postId).flatMap(filesFor))
       paths.add(post.content.path)
-      if (previousPost && ! manifest.posts.some(item => item.id !== postId && item.content.path === previousPost.content.path)) {
-        paths.add(previousPost.content.path)
+      for (const file of [...postDependencyPaths(post), ...(previousPost ? filesFor(previousPost) : [])]) {
+        if (! otherFiles.has(file)) paths.add(file)
       }
       if (! isDeepStrictEqual(previousPost, post)) {
         // The index is committed as a whole file, so it must only describe this post's changes.
@@ -146,14 +148,12 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     }
     else {
       paths.add(MANIFEST_PATH)
-      for (const post of [...manifest.posts, ...(before?.posts ?? [])]) paths.add(post.content.path)
+      for (const post of [...manifest.posts, ...(before?.posts ?? [])]) for (const file of filesFor(post)) paths.add(file)
     }
     const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? defaultMessage, postId === undefined)
     const index = plan.files.find(file => file.path === MANIFEST_PATH)
-    if (postId !== undefined && index) {
-      if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
-      if (sharedIndex) index.blocked ??= 'shared-index'
-    }
+    if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
+    if (index && sharedIndex) index.blocked ??= 'shared-index'
     if (postId === undefined && (! previous || before) && index && ! index.blocked) {
       plan.manifestDiff = { before, after: manifest }
     }

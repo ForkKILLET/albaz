@@ -15,6 +15,8 @@ export type AdminCoreErrorCode =
   | 'transaction_recovery_failed'
   | 'publish_validation_failed'
   | 'publish_content_dirty'
+  | 'publish_dependency_unavailable'
+  | 'publish_dependency_uncommitted'
 
 export class AdminCoreError extends Error {
   override name = 'AdminCoreError'

@@ -6,6 +6,7 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { revisionOf } from '@albaz/admin-core'
+import { ManifestV1 } from '@albaz/schema'
 import { startAdminServer } from '../src'
 import type { AdminServer, StartAdminServerOptions } from '../src'
 
@@ -441,6 +442,35 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
   })
 
+  it('reviews exclusive dependencies with an article and shared dependencies with the blog', async () => {
+    const shared = 'notes/shared.typ'
+    const cover = 'notes/cover.png'
+    const indexed = ManifestV1.parse(manifest)
+    const dependency = (path: string) => ({ path, source: 'manual' as const })
+    indexed.posts[0].content.dependencies = [dependency(cover), dependency(shared)]
+    indexed.posts[1].content.dependencies = [dependency(shared)]
+    await fs.writeFile(path.join(data, '@albaz/index.json'), JSON.stringify(indexed))
+    await fs.writeFile(path.join(data, shared), '// Old')
+    initGit()
+    await fs.writeFile(path.join(data, cover), Buffer.of(255, 0))
+    await fs.writeFile(path.join(data, shared), '// New')
+    const query = '?' + new URLSearchParams({ post: id })
+    const plan = (await request('/git/commit/plan' + query)).body
+    expect(plan.files.map((file: { path: string }) => file.path)).toEqual([cover])
+    await fs.writeFile(path.join(data, cover), Buffer.of(254, 0))
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    const refreshed = (await request('/git/commit/plan' + query)).body
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: refreshed.revision })).toMatchObject({ status: 200, body: { paths: [cover] } })
+    const global = (await request('/git/commit/plan')).body
+    expect(global.files.map((file: { path: string }) => file.path)).toEqual([shared])
+    expect(await request('/git/commit', 'POST', { expectedRevision: global.revision })).toMatchObject({ status: 200, body: { paths: [shared] } })
+    const head = git(data, 'rev-parse', 'HEAD')
+    expect(await request(`/git/commit/changes?hash=${head}`)).toMatchObject({ status: 200, body: { posts: [
+      { id, files: [{ path: shared }] }, { id: 'other-id', files: [{ path: shared }] },
+    ], otherFiles: [] } })
+    expect((await request(postPath + '/log')).body.commits[0]).toMatchObject({ hash: head, changes: ['content.dependencies'] })
+  })
+
   it('compares deployed data and pushes only an explicitly confirmed Git plan', async () => {
     initGit()
     const remote = path.join(root, 'remote.git')
@@ -486,6 +516,50 @@ describe('local admin HTTP API', () => {
     expect(git(remote, 'rev-parse', 'main')).toBe(revision)
     expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: 0 } })
     expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'changed' } }, { deployment: { state: 'published' } }] })
+  })
+
+  it('blocks missing and ignored dependencies, then verifies the exact published dependency bytes over HTTP', async () => {
+    const dep = 'notes/cover.png'
+    const expectedBytes = Buffer.of(255, 0, 1)
+    const indexed = ManifestV1.parse(manifest)
+    indexed.posts[0].content.dependencies = [{ path: dep, source: 'manual' }]
+    await fs.writeFile(path.join(data, '@albaz/index.json'), JSON.stringify(indexed))
+    await fs.writeFile(path.join(data, '.gitignore'), `${dep}\n`)
+    initGit()
+    const remote = path.join(root, 'remote.git')
+    await fs.mkdir(remote)
+    git(remote, 'init', '--bare', '-q', '-b', 'main')
+    git(data, 'remote', 'add', 'origin', remote)
+    git(data, 'push', '-qu', 'origin', 'main')
+    let online: Buffer | undefined
+    remoteServer = http.createServer((req, res) => {
+      if (req.url === '/@albaz/index.json') res.end(JSON.stringify(indexed))
+      else if (req.url === '/notes/hello.md') res.end(original)
+      else if (req.url === '/notes/other.md') res.end(other)
+      else if (req.url === `/${dep}` && online) res.end(online)
+      else { res.statusCode = 404; res.end() }
+    })
+    await new Promise<void>(resolve => remoteServer!.listen(0, '127.0.0.1', resolve))
+    const address = remoteServer.address()
+    if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
+    await start({ publication: {}, resolveDeployment: () => `http://127.0.0.1:${address.port}/` })
+    expect(await request('/publish/plan', 'POST')).toMatchObject({ status: 422, body: { error: { code: 'publish_dependency_unavailable' } } })
+    await fs.writeFile(path.join(data, dep), expectedBytes)
+    expect(await request('/publish/plan', 'POST')).toMatchObject({ status: 422, body: { error: { code: 'publish_dependency_uncommitted' } } })
+    await fs.writeFile(path.join(data, '.gitignore'), '')
+    git(data, 'commit', '-qam', 'Unignore assets')
+    const pending = (await request('/git/commit/plan')).body
+    expect(await request('/git/commit', 'POST', { expectedRevision: pending.revision })).toMatchObject({ status: 200, body: { paths: [dep] } })
+    const reviewed = await request('/publish/plan', 'POST')
+    expect(reviewed).toMatchObject({ status: 200, body: { deployment: { state: 'pending', dependencies: { issues: [{ path: dep, state: 'missing' }] } } } })
+    const { target, revision, remoteRevision, sourceBranch } = reviewed.body.plan
+    expect(await request('/publish', 'POST', { expected: { target, revision, remoteRevision, sourceBranch } })).toMatchObject({ status: 200, body: { state: 'published' } })
+    expect(git(remote, 'rev-parse', 'main')).toBe(revision)
+    online = Buffer.of(254, 0, 1)
+    const check = `/publish/deployment?revision=${revision}`
+    expect(await request(check)).toMatchObject({ status: 200, body: { state: 'pending', dependencies: { issues: [{ path: dep, state: 'changed' }] } } })
+    online = expectedBytes
+    expect(await request(check)).toMatchObject({ status: 200, body: { state: 'confirmed', dependencies: { count: 1, issues: [] } } })
   })
 
   it('orders committed article versions when the deployed manifest is found in Git', async () => {

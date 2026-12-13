@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { compareBlogs, comparePost, discoverDataEndpoint, HttpBlogReader, revisionOf } from '../src/index'
+import { checkPublication, compareBlogs, comparePost, discoverDataEndpoint, HttpBlogReader, revisionOf } from '../src/index'
 import type { BlogReader } from '../src/index'
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 
@@ -9,12 +9,27 @@ const post = (id: string, text: string, file = `${id}.md`): ManifestPostV1 => ({
   content: { path: file, mediaType: 'text/markdown', revision: revisionOf(text) },
 })
 const manifest = (posts: ManifestPostV1[]): ManifestV1 => ({ version: 1, blog: { title: 'Blog' }, posts })
-const reader = (posts: ManifestPostV1[], files: Record<string, string>): BlogReader => ({
+const reader = (posts: ManifestPostV1[], files: Record<string, string | Uint8Array>): BlogReader => ({
   async readManifest() { const value = manifest(posts); return { manifest: value, revision: revisionOf(JSON.stringify(value)) } },
-  async readContent(path) { if (!(path in files)) throw new Error('Missing content'); return { text: files[path], revision: revisionOf(files[path]) } },
+  async readContent(path) { if (!(path in files)) throw new Error('Missing content'); return { text: String(files[path]), revision: revisionOf(files[path]) } },
+  async readDependencyRevision(path) { return path in files ? revisionOf(files[path]) : null },
 })
 
 describe('deployment comparison', () => {
+  it('confirms once shared dependencies match the published snapshot byte for byte', async () => {
+    const dep = [{ path: 'cover.png', source: 'manual' }] as const
+    const posts = [post('a', 'a'), post('b', 'b')].map(entry => ({ ...entry, content: { ...entry.content, dependencies: [...dep] } }))
+    const bodies = { 'a.md': 'a', 'b.md': 'b' }
+    const expected = reader(posts, { ...bodies, 'cover.png': Uint8Array.of(255) })
+    const stale = reader(posts, { ...bodies, 'cover.png': Uint8Array.of(254) })
+    const remoteRead = vi.spyOn(stale, 'readDependencyRevision')
+    expect(await checkPublication(expected, stale)).toMatchObject({ state: 'pending', dependencies: { count: 1, issues: [{ path: 'cover.png', state: 'changed' }] } })
+    expect(remoteRead).toHaveBeenCalledExactlyOnceWith('cover.png')
+    expect(await checkPublication(expected, reader(posts, bodies))).toMatchObject({ state: 'pending', dependencies: { issues: [{ state: 'missing' }] } })
+    remoteRead.mockRejectedValueOnce(new Error('Network unavailable'))
+    expect(await checkPublication(expected, stale)).toMatchObject({ state: 'unknown', dependencies: { issues: [{ state: 'unknown' }] } })
+    expect(await checkPublication(expected, expected)).toMatchObject({ state: 'confirmed', dependencies: { count: 1, issues: [] } })
+  })
   it('compares stable IDs, metadata and actual local content, not timestamps alone', async () => {
     const a = post('a', 'a')
     const b = post('b', 'b', 'old/b.md')

@@ -34,7 +34,7 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
     await this.repository.assertNoOperation()
     const status = await this.repository.status()
     if (! status.branch || ! status.head) throw new GitAdapterError('git_publish_no_head', 'Check out a branch with a commit before publishing')
-    if (! status.clean) throw new GitAdapterError('git_publish_dirty', 'Commit changes in the data directory before publishing')
+    if (! status.clean) throw new GitAdapterError('git_publish_dirty', `Commit changes in the data directory before publishing:\n${status.files.map(file => file.path).join('\n')}`)
     return { branch: status.branch, head: status.head }
   }
 

@@ -161,6 +161,20 @@ export class FileSystemBlogRepository implements BlogRepository {
     }
   }
 
+  private async resolveDependency(file: string): Promise<string> {
+    const target = await resolveExistingDataPath(this.dataRoot, ContentDependency.shape.path.parse(file))
+    const relative = path.relative(this.dataRoot, target).split(path.sep).join('/')
+    if (! ContentDependency.shape.path.safeParse(relative).success || ! (await fs.stat(target)).isFile()) {
+      throw new ContentReadError(file, 'not-file')
+    }
+    return target
+  }
+
+  async readDependencyRevision(file: string): Promise<string | null> {
+    try { return revisionOf(await fs.readFile(await this.resolveDependency(file))) }
+    catch (cause) { if (isNodeError(cause) && cause.code === 'ENOENT') return null; throw cause }
+  }
+
   async listImportableFiles(): Promise<ImportableFile[]> {
     const files: ImportableFile[] = []
     const visit = async (dir = '') => {
@@ -225,12 +239,7 @@ export class FileSystemBlogRepository implements BlogRepository {
     for (const post of snapshot.manifest.posts) {
       for (const dependency of post.content.dependencies ?? []) {
         try {
-          const target = await resolveExistingDataPath(this.dataRoot, dependency.path)
-          const relative = path.relative(this.dataRoot, target).split(path.sep).join('/')
-          if (! ContentDependency.shape.path.safeParse(relative).success) throw new Error('Not a public file')
-          const stat = await fs.stat(target)
-          if (! stat.isFile()) throw new Error('Not a regular file')
-          await fs.access(target, constants.R_OK)
+          await fs.access(await this.resolveDependency(dependency.path), constants.R_OK)
         }
         catch {
           issues.push({ severity: 'warning', code: 'content_dependency_unavailable',

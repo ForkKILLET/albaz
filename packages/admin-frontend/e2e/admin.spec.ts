@@ -12,6 +12,7 @@ let launchUrl: string
 let liveSite: http.Server | undefined
 let liveManifest: Buffer
 let liveBody: Buffer
+let liveCover: Buffer | undefined
 const watchConfig = (root: string) => path.join(root, 'watch.config.json')
 const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
 const seedGit = () => {
@@ -45,7 +46,14 @@ test.beforeEach(async ({}, testInfo) => {
   if (testInfo.title.includes('live deployment') || publish) {
     liveManifest = await fs.readFile(path.join(root, '@albaz/index.json'))
     liveBody = await fs.readFile(path.join(root, 'posts/welcome.md'))
-    liveSite = http.createServer((request, response) => response.end(request.url === '/@albaz/index.json' ? liveManifest : liveBody))
+    liveCover = undefined
+    liveSite = http.createServer((request, response) => {
+      if (request.url === '/posts/cover.png') {
+        if (! liveCover) response.statusCode = 404
+        return response.end(liveCover)
+      }
+      response.end(request.url === '/@albaz/index.json' ? liveManifest : liveBody)
+    })
     await new Promise<void>(resolve => { liveSite!.listen(0, '127.0.0.1', resolve) })
     const address = liveSite.address()
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
@@ -356,6 +364,10 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   const initial = remoteHead()
   const manifestPath = path.join(root, '@albaz/index.json')
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+  const cover = Buffer.of(255, 0, 1)
+  await fs.writeFile(path.join(root, 'posts/cover.png'), cover)
+  git('add', 'posts/cover.png')
+  manifest.posts[0].content.dependencies = [{ path: 'posts/cover.png', source: 'manual' }]
   const commit = async (title: string) => {
     manifest.blog.title = title
     manifest.posts[0].title = title
@@ -432,7 +444,13 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   finally { resumePush(); resumeCheck() }
   await expect(status.getByText('The live site does not match this version yet.', { exact: true })).toBeVisible()
   liveManifest = await fs.readFile(manifestPath)
+  const dependencies = page.getByRole('region', { name: 'Article dependencies' })
   await recheck.click()
+  await expect(dependencies).toContainText('posts/cover.png · Missing online')
+  await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
+  liveCover = cover
+  await recheck.click()
+  await expect(dependencies).toContainText('1 dependency matches.')
   await expect(status.getByText('The live site matches this version.', { exact: true })).toBeVisible()
   await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
   expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))

@@ -10,6 +10,8 @@ import type {
 export interface BlogReader {
   readManifest(): Promise<BlogSnapshot>
   readContent(contentPath: string): Promise<ContentSnapshot>
+  /** Hash exact bytes of a declared public dependency, or return null if it is absent. */
+  readDependencyRevision(path: string): Promise<string | null>
 }
 
 export interface BlogRepository extends BlogReader {

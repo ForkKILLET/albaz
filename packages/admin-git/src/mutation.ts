@@ -32,6 +32,7 @@ export const postUpdateCommitMessage = (selector: { id: string } | { routePath: 
 export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, message: GitCommitMessage, sync = false): BlogRepository => ({
   readManifest: () => repository.readManifest(),
   readContent: file => repository.readContent(file),
+  readDependencyRevision: file => repository.readDependencyRevision(file),
   validate: () => repository.validate(),
   assertNewContentPath: repository.assertNewContentPath?.bind(repository),
   readImportableFile: repository.readImportableFile?.bind(repository),

@@ -32,6 +32,10 @@ const describeConfirmation = (confirmation: PublicationConfirmation): string => 
     ...(report ? ['published', 'changed', 'unpublished', 'remote-only', 'unknown'].map(state => `  ${report.posts.filter(entry => entry.deployment.state === state).length} ${state}`) : []),
     ...(report && ! report.manifestMatches ? ['  Manifest differs from the prepared snapshot'] : []),
     ...(report?.error ? [`  ${report.error}`] : []),
+    ...(confirmation.dependencies ? [
+      `  Article dependencies: ${confirmation.dependencies.count - confirmation.dependencies.issues.length}/${confirmation.dependencies.count} match`,
+      ...confirmation.dependencies.issues.map(issue => `    ${issue.path}: ${issue.state}`),
+    ] : []),
     ...(confirmation.message ? [`  ${confirmation.message}`] : []),
   ].join('\n')
 }
