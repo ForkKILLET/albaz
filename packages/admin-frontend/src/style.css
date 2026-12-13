@@ -70,6 +70,10 @@ code { font-size: inherit; }
 .session-panel h1 { margin: 1.5rem 0 .5rem; }
 .session-panel .fields { margin-top: 1.5rem; }
 .fields { display: flex; flex-direction: column; gap: 1rem; }
+.dependency-list { display: grid; gap: .2rem; padding: 0; list-style: none; font-size: .875rem; }
+.dependency-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .4rem; padding: .1rem .35rem; border-radius: .25rem; }
+.dependency-row code { min-width: 0; overflow-wrap: anywhere; }
+.dependency-source { font-size: .8em; white-space: nowrap; }
 .workspace { display: grid; grid-template-rows: auto 1fr; width: min(100%, 1600px); min-height: 100dvh; background: var(--surface); margin: auto; }
 .workspace-header { display: flex; align-items: center; gap: 1rem; padding: .85rem 1.5rem; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .crumb { display: flex; flex-wrap: wrap; gap: .25rem .45rem; align-items: baseline; min-width: 0; font-size: .9rem; overflow-wrap: anywhere; }

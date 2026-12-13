@@ -4,6 +4,7 @@ import { ContentDependency, ManifestRelativePath } from '@albaz/schema'
 import type { ManifestMediaType } from '@albaz/schema'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
+import IconButton from './IconButton.vue'
 
 const props = defineProps<{ path: string, mediaType: ManifestMediaType, text: string, disabled?: boolean }>()
 const model = defineModel<ContentDependency[]>()
@@ -37,6 +38,9 @@ const add = () => {
   setEntries([...candidates.value.filter(entry => entry.path !== file.value), { path: file.value, source: 'manual' }])
   input.value = ''
 }
+const markManual = (path: string) => {
+  setEntries(candidates.value.map(entry => entry.path === path ? { path, source: 'manual' } : entry))
+}
 const scan = async () => {
   if (! canScan.value || busy.value || props.disabled) return
   const controller = pending = new AbortController()
@@ -63,25 +67,32 @@ const scan = async () => {
 
 <template>
   <div class="fields dependencies">
-    <label>{{ t('contentDependencies') }}
-      <input v-model="input" :disabled="disabled || busy" placeholder="images/example.png" spellcheck="false"
-        :aria-describedby="hint" :aria-invalid="!! file && ! valid || undefined" @keydown.enter.prevent="add" />
-    </label>
-    <p :id="hint" class="muted">{{ t(file && ! valid ? 'invalidDependency' : 'dependencyHelp') }}</p>
-    <div class="actions">
-      <button type="button" :disabled="disabled || busy || ! valid" @click="add">{{ t('addDependency') }}</button>
+    <div class="actions dependency-heading">
+      <label :for="hint + '-path'">{{ t('contentDependencies') }}</label>
       <button v-if="mediaType !== 'text/html'" type="button" :disabled="disabled || busy || ! canScan" @click="scan">
         {{ t(busy ? 'scanningDependencies' : 'scanDependencies') }}
       </button>
     </div>
+    <div class="dependency-input">
+      <input :id="hint + '-path'" v-model="input" :disabled="disabled || busy" placeholder="images/example.png" spellcheck="false"
+        :aria-describedby="hint" :aria-invalid="!! file && ! valid || undefined" @keydown.enter.prevent="add" />
+      <IconButton icon="plus" :label="t('addDependency')" :disabled="disabled || busy || ! valid" @click="add" />
+    </div>
+    <p :id="hint" class="muted">{{ t(file && ! valid ? 'invalidDependency' : 'dependencyHelp') }}</p>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-else-if="scanned" class="muted" role="status">{{ t('dependenciesScanned') }}</p>
-    <ul v-if="candidates.length" class="fields dependency-list">
-      <li v-for="entry in candidates" :key="entry.path" class="actions">
+    <ul v-if="candidates.length" class="dependency-list">
+      <li v-for="entry in candidates" :key="entry.path" class="dependency-row">
         <code>{{ entry.path }}</code>
-        <span class="muted">{{ t(entry.source === 'auto' ? 'autoDependency' : 'manualDependency') }}</span>
-        <button type="button" :disabled="disabled || busy" :aria-label="t('removeDependency', { path: entry.path })"
-          @click="setEntries(candidates.filter(candidate => candidate.path !== entry.path))">{{ t('removeDependencyShort') }}</button>
+        <div class="dependency-actions">
+          <button v-if="entry.source === 'auto'" type="button" class="muted dependency-source keep-dependency" :disabled="disabled || busy"
+            :aria-label="t('keepDependency', { path: entry.path })" :title="t('keepDependency', { path: entry.path })" @click="markManual(entry.path)">{{ t('autoDependency') }}</button>
+          <span v-else class="muted dependency-source">{{ t('manualDependency') }}</span>
+          <IconButton icon="x" class="dependency-remove" :disabled="disabled || busy" :label="t('removeDependency', { path: entry.path })"
+            @click="setEntries(candidates.filter(candidate => candidate.path !== entry.path))">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+          </IconButton>
+        </div>
       </li>
     </ul>
   </div>
@@ -89,7 +100,13 @@ const scan = async () => {
 
 <style scoped>
 .dependencies { border-top: 1px solid var(--border); padding-top: .75rem; gap: .4rem; min-width: 0; }
-.dependencies p, .dependency-list { font-size: .85rem; overflow-wrap: anywhere; }
-.dependency-list { list-style: none; padding: 0; }
+.dependencies p { font-size: .85rem; overflow-wrap: anywhere; }
+.dependency-heading { justify-content: space-between; }
+.dependency-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+.dependency-actions { display: inline-flex; align-items: baseline; gap: .25rem; }
+.keep-dependency, .dependency-remove { min-height: max(24px, 1.5rem); padding: 0; border: 0; background: transparent; }
+.keep-dependency:hover:not(:disabled) { color: var(--link); text-decoration: underline; }
+.dependency-remove { inline-size: max(24px, 1.5rem); border-radius: 50%; color: var(--link); }
+.dependency-remove:hover:not(:disabled) { background: var(--accent-soft); }
 .dependencies .error { white-space: pre-wrap; }
 </style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ContentDependency } from '@albaz/schema'
+import type { ContentDependency as Dependency } from '@albaz/schema'
 import { useAdminI18n } from '../i18n'
 import UnifiedDiff from './UnifiedDiff.vue'
 
@@ -11,6 +13,7 @@ const showHash = ref(false)
 const labels = {
   id: 'postId', title: 'title', summary: 'summary', tags: 'tags', 'route.path': 'routePath',
   createdAt: 'created', updatedAt: 'updated', 'content.path': 'contentPath', 'content.mediaType': 'mediaType',
+  'content.dependencies': 'contentDependencies',
   'content.revision': 'metadataContentRevision', 'footer.html': 'footerHtml',
 } as const
 const fields = (object?: Metadata, prefix = ''): [string, unknown][] => Object.entries(object ?? {}).flatMap(([key, value]) => {
@@ -23,15 +26,30 @@ const tagChanges = (value: unknown, other: unknown) => {
   const unchanged = new Set(tags(other))
   return tags(value).map(text => ({ text, changed: ! unchanged.has(text) }))
 }
+const parseDependencies = (value: unknown): Dependency[] => {
+  if (! Array.isArray(value)) return []
+  return value.flatMap(item => {
+    const parsed = ContentDependency.safeParse(item)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+const dependencyChanges = (value: unknown, other: unknown) => {
+  const previous = new Map(parseDependencies(other).map(entry => [entry.path, entry.source]))
+  return parseDependencies(value).map(entry => ({ ...entry, changed: previous.get(entry.path) !== entry.source }))
+}
 const rows = computed(() => {
   const before = new Map(fields(props.before))
   const after = new Map(fields(props.after))
-  return [...new Set([...after.keys(), ...before.keys()])].flatMap(key => {
+  const keys = new Set([...after.keys(), ...before.keys()])
+  if (keys.delete('content.revision')) keys.add('content.revision')
+  return [...keys].flatMap(key => {
     const from = before.get(key)
     const to = after.get(key)
     if (JSON.stringify(from) === JSON.stringify(to)) return []
     const tags = key === 'tags' ? { from: tagChanges(from, to), to: tagChanges(to, from) } : undefined
-    return [{ key, from, to, tags }]
+    const dependencies = key === 'content.dependencies' ? { from: dependencyChanges(from, to), to: dependencyChanges(to, from) } : undefined
+    if (dependencies && ! [...dependencies.from, ...dependencies.to].some(entry => entry.changed)) return []
+    return [{ key, from, to, tags, dependencies }]
   })
 })
 const text = (key: string, value: unknown) => {
@@ -68,7 +86,7 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
         </th>
         <td v-if="row.key === 'content.revision' && ! showHash" colspan="2" class="muted">SHA-256</td>
         <template v-else>
-          <td v-for="side in ['from', 'to'] as const" :key="side" :class="{ [`diff-${side}`]: ! row.tags && row[side] !== undefined }">
+          <td v-for="side in ['from', 'to'] as const" :key="side" :class="{ [`diff-${side}`]: ! row.tags && ! row.dependencies && row[side] !== undefined }">
             <template v-if="row.tags">
               <div v-if="row.tags[side].length" class="tags">
                 <span v-for="(tag, index) in row.tags[side]" :key="index" class="tag" :class="{ [`tag-${side}`]: tag.changed }">
@@ -78,6 +96,18 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
                   </template>{{ tag.text }}
                 </span>
               </div>
+              <span v-else class="muted">—</span>
+            </template>
+            <template v-else-if="row.dependencies">
+              <ul v-if="row.dependencies[side].length" class="dependency-list">
+                <li v-for="entry in row.dependencies[side]" :key="entry.path" class="dependency-row" :class="{ [`tag-${side}`]: entry.changed }">
+                  <span v-if="entry.changed"><span aria-hidden="true">{{ side === 'from' ? '−' : '+' }}</span>
+                    <span class="sr-only">{{ t(side === 'from' ? 'diffRemovedLine' : 'diffAddedLine') }}</span>
+                  </span>
+                  <code>{{ entry.path }}</code>
+                  <span class="muted dependency-source">{{ t(entry.source === 'auto' ? 'autoDependency' : 'manualDependency') }}</span>
+                </li>
+              </ul>
               <span v-else class="muted">—</span>
             </template>
             <code v-else-if="['route.path', 'content.path', 'content.revision', 'footer.html'].includes(row.key)">{{ text(row.key, row[side]) }}</code>
