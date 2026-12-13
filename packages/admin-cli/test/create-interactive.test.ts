@@ -37,6 +37,34 @@ describe('admin CLI interactive post creation', () => {
     await fs.rm(tempDir, { recursive: true, force: true })
   })
 
+  it('keeps a new draft unpublished and only consumes it on explicit resume', async () => {
+    const privateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-create-drafts-'))
+    try {
+      const args = ['node', 'albaz-admin', '--data-dir', tempDir, 'post', 'create']
+      const source = path.join(tempDir, 'source.md')
+      const destination = path.join(tempDir, 'notes/shared.md')
+      const manifestFile = path.join(tempDir, '@albaz/index.json')
+      const before = await fs.readFile(manifestFile, 'utf8')
+      await fs.writeFile(source, '# Shared draft\n')
+      const cli = () => createAdminCli({
+        io,
+        resolveDraftDirectory: () => privateDir,
+        editorRunner: async (_editor, file) => {
+          expect(await fs.readFile(file, 'utf8')).toBe('# Shared draft\n')
+        },
+      })
+      await cli().parseAsync([...args, '--draft-only', '--title', 'Shared', '--route-path', 'notes/shared',
+        '--content-path', 'notes/shared.md', '--media-type', 'text/markdown', '--content-file', source])
+      expect(await fs.readFile(manifestFile, 'utf8')).toBe(before)
+      await expect(fs.access(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(cli().parseAsync(args)).rejects.toMatchObject({ code: 'draft_exists' })
+      await cli().parseAsync([...args, '--resume-draft'])
+      expect(await fs.readFile(destination, 'utf8')).toBe('# Shared draft\n')
+      await expect(cli().parseAsync([...args, '--resume-draft'])).rejects.toMatchObject({ code: 'draft_not_found' })
+    }
+    finally { await fs.rm(privateDir, { recursive: true, force: true }) }
+  })
+
   it('defaults to interactive creation when no create options are given', async () => {
     vi.stubEnv('ALBAZ_EDITOR', 'fake-editor')
     io.color = true

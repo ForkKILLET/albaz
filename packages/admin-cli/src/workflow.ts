@@ -14,10 +14,6 @@ import type { ManifestV1 } from '@albaz/schema'
 import type { PostReference } from './reference'
 
 export type CreatePostIntent = Omit<CreatePostCommand, 'expectedManifestRevision'>
-type ManifestMediaType = NonNullable<
-  NonNullable<UpdatePostCommand['patch']['content']>['mediaType']
->
-
 export interface UpdatePostIntent {
   reference: PostReference
   patch: Omit<UpdatePostCommand['patch'], 'content'> & {
@@ -26,15 +22,6 @@ export interface UpdatePostIntent {
       mediaType?: NonNullable<UpdatePostCommand['patch']['content']>['mediaType']
     }
   }
-}
-
-export interface PostEditSession {
-  id: string
-  contentPath: string
-  mediaType: ManifestMediaType
-  text: string
-  manifestRevision: string
-  contentRevision: string
 }
 
 export interface AdminCliWorkflow {
@@ -49,11 +36,6 @@ export interface AdminCliWorkflow {
   commitPostUpdate(
     current: PostSnapshot,
     patch: UpdatePostIntent['patch'],
-  ): Promise<MutationResult>
-  beginPostEdit(reference: PostReference): Promise<PostEditSession>
-  commitPostEdit(
-    session: PostEditSession,
-    content: { text: string, mediaType: ManifestMediaType },
   ): Promise<MutationResult>
   removePost(reference: PostReference): Promise<RemovePostResult>
 }
@@ -179,31 +161,6 @@ export const createAdminCliWorkflow = (
             }
           : {}),
       },
-    })
-  },
-
-  async beginPostEdit(reference) {
-    const snapshot = await admin.getSnapshot()
-    const id = resolvePostId(snapshot.manifest, reference)
-    const current = await admin.getPost(id)
-    return {
-      id,
-      contentPath: current.post.content.path,
-      mediaType: current.post.content.mediaType,
-      text: current.content.text,
-      manifestRevision: current.manifestRevision,
-      contentRevision: current.content.revision,
-    }
-  },
-
-  commitPostEdit(session, content) {
-    return admin.updatePost({
-      id: session.id,
-      expected: {
-        manifestRevision: session.manifestRevision,
-        contentRevision: session.contentRevision,
-      },
-      patch: { content },
     })
   },
 

@@ -87,6 +87,12 @@ const resolveProjectDataDir = async (command: UnknownOptionReader) => {
   return projectConfig.data.localDir
 }
 
+const resolveProjectDraftDirectory = async (command: UnknownOptionReader) => {
+  const { createProjectConfigLoader } = await import('./config/loader')
+  const { config } = command.optsWithGlobals()
+  return (await createProjectConfigLoader({ configFile: typeof config === 'string' ? config : undefined }).load()).drafts?.directory
+}
+
 const resolveProjectDeployment = async (command: UnknownOptionReader, signal?: AbortSignal) => {
   const { createProjectConfigLoader } = await import('./config/loader')
   const { config } = command.optsWithGlobals()
@@ -270,6 +276,7 @@ export const createCli = ({
   const adminCli = registerAdminCommands(cli, {
     ...admin,
     resolveDataDir: admin?.resolveDataDir ?? resolveProjectDataDir,
+    resolveDraftDirectory: admin?.resolveDraftDirectory ?? resolveProjectDraftDirectory,
     resolveDeployment: admin?.resolveDeployment ?? resolveProjectDeployment,
     resolvePublish: admin?.resolvePublish ?? resolveProjectPublish,
     resolveCommit: admin?.resolveCommit ?? resolveProjectCommit,

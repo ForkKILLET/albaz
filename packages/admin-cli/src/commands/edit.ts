@@ -3,26 +3,27 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import {
-  RevisionConflictError,
-} from '@albaz/admin-core'
+import { AdminCoreError, openFileSystemAdmin, RevisionConflictError } from '@albaz/admin-core'
 import { createTwoFilesPatch } from 'diff'
-import { contentExtension, type ManifestMediaType } from '@albaz/schema'
+import { contentExtension, draftKey, metadataForDraft, type ManifestMediaType } from '@albaz/schema'
+import { isDeepStrictEqual } from 'node:util'
 import { GitCommitError, openMutationAdmin } from '../mutation'
 
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
-import { PostEditError } from '../errors'
+import { AdminCliError, PostEditError } from '../errors'
+import { clearSavedDraft, selectDraft, type DraftOptions } from '../drafts'
 import { formatMutation } from '../format'
 import type { PagerRunner } from '../pager'
 import { resolvePager, runPager } from '../pager'
 import type { PostReference } from '../reference'
 import { formatPostReference } from '../reference'
+import { runSelect, type SelectRunner } from '../select'
 import { createAdminCliWorkflow } from '../workflow'
 
 type MediaType = ManifestMediaType
 
-export interface EditPostOptions {
+export interface EditPostOptions extends DraftOptions {
   editor?: string
   mediaType?: MediaType
   pager?: string | boolean
@@ -97,22 +98,31 @@ export const editPost = async (
   options: EditPostOptions,
   editorRunner: EditorRunner = runEditor,
   pagerRunner: PagerRunner = runPager,
+  select: SelectRunner = runSelect,
 ): Promise<void> => {
-  const admin = await openMutationAdmin(context, `albaz: edit ${formatPostReference(reference)}`)
-  const workflow = createAdminCliWorkflow(admin)
-  const session = await workflow.beginPostEdit(reference)
+  const workflow = createAdminCliWorkflow(await openFileSystemAdmin({ dataDir: context.dataDir }))
+  const saved = await workflow.getPost(reference)
+  const key = draftKey(saved.post.id)
+  const { store, current, ignore } = await selectDraft(context, key, options, select)
+  const metadata = metadataForDraft(saved.post)
+  const base = { metadata, contentRevision: saved.content.revision }
+  const retained = current?.value
+  if (current && ! isDeepStrictEqual(retained?.base, base) && ! options.draftOnly) {
+    throw new AdminCliError('draft_conflict', 'The saved article changed after this draft was started. Review it in admin before saving.')
+  }
+  const draft = retained?.draft ?? { ...metadata, text: saved.content.text }
   const referenceText = formatPostReference(reference)
   const userConfig = await loadUserConfig()
   const editor = resolveEditor(options.editor, userConfig.editor)
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-edit-'))
   const editedFile = path.join(
     tempDir,
-    `post${extensionFor(session.contentPath, session.mediaType)}`,
+    `post${extensionFor(draft.contentPath, draft.mediaType)}`,
   )
   let preserveEditedFile = false
 
   try {
-    await fs.writeFile(editedFile, session.text, {
+    await fs.writeFile(editedFile, draft.text, {
       encoding: 'utf8',
       mode: 0o600,
     })
@@ -144,11 +154,13 @@ export const editPost = async (
       )
     }
 
-    const mediaType = options.mediaType ?? session.mediaType
-    if (text === session.text && mediaType === session.mediaType) {
+    const mediaType = options.mediaType ?? draft.mediaType
+    const value = { draft: { ...draft, text, mediaType }, base: retained ? retained.base : base,
+      tag: retained?.tag ?? '', contentPathEdited: retained?.contentPathEdited ?? false }
+    if (! current && ! options.draftOnly && text === saved.content.text && mediaType === metadata.mediaType) {
       const result = {
-        manifestRevision: session.manifestRevision,
-        contentRevision: session.contentRevision,
+        manifestRevision: saved.manifestRevision,
+        contentRevision: saved.content.revision,
         changes: [],
         diff: '',
       }
@@ -161,26 +173,44 @@ export const editPost = async (
       return
     }
 
-    const diff = text === session.text
+    const diff = text === saved.content.text
       ? ''
       : createTwoFilesPatch(
-          session.contentPath,
-          session.contentPath,
-          session.text,
+          metadata.contentPath,
+          metadata.contentPath,
+          saved.content.text,
           text,
           'before',
           'after',
         )
     let result
+    let pending = current
     try {
-      result = await workflow.commitPostEdit(session, {
-        text,
-        mediaType,
+      if (! ignore) pending = await store.write(key, { expected: current?.revision ?? null, value })
+      if (options.draftOnly) {
+        context.write({ draft: pending }, `Draft saved: ${referenceText}`)
+        return
+      }
+      const tags = value.tag.trim() && ! draft.tags.includes(value.tag.trim()) ? [...draft.tags, value.tag.trim()] : draft.tags
+      const admin = await openMutationAdmin(context, `albaz: edit ${referenceText}`)
+      result = await createAdminCliWorkflow(admin).commitPostUpdate(saved, {
+        ...(draft.title !== metadata.title ? { title: draft.title } : {}),
+        ...(draft.summary !== metadata.summary ? { summary: draft.summary } : {}),
+        ...(! isDeepStrictEqual(tags, metadata.tags) ? { tags } : {}),
+        ...(draft.routePath !== metadata.routePath ? { routePath: draft.routePath } : {}),
+        ...(! isDeepStrictEqual(draft.dependencies ?? [], metadata.dependencies ?? []) ? { dependencies: draft.dependencies ?? [] } : {}),
+        ...(diff || mediaType !== metadata.mediaType ? { content: { text, mediaType } } : {}),
       })
     }
     catch (cause) {
-      if (cause instanceof GitCommitError) throw cause
+      if (cause instanceof GitCommitError) {
+        await clearSavedDraft(store, key, pending?.revision, context)
+        throw cause
+      }
       preserveEditedFile = true
+      if (cause instanceof AdminCoreError && cause.code === 'draft_conflict') {
+        throw new PostEditError(cause.code, cause.message, editedFile, { cause })
+      }
       if (cause instanceof RevisionConflictError) {
         throw new PostEditError(
           'edit_conflict',
@@ -197,6 +227,7 @@ export const editPost = async (
       )
     }
     const output = { ...result, diff }
+    await clearSavedDraft(store, key, pending?.revision, context)
     context.write(
       output,
       formatMutation(`Post updated: ${referenceText}`, result, {

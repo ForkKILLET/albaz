@@ -87,6 +87,49 @@ describe('admin CLI post edit', () => {
     expect(resolveEditor(undefined, 'configured-editor')).toBe('configured-editor')
   })
 
+  it('asks how to handle an existing draft and lets either flag bypass the prompt', async () => {
+    const file = path.join(tempDir, 'content/existing.md')
+    const args = ['node', 'albaz-admin', '--data-dir', tempDir, 'post', 'edit', 'existing', '--no-pager']
+    io.isTTY = true
+    const editor = vi.fn<EditorRunner>()
+    const select = vi.fn(async () => 'cancel')
+    const cli = () => createAdminCli({ io, editorRunner: editor, selectRunner: select })
+    editor.mockImplementationOnce(async (_editor, temporary) => fs.writeFile(temporary, '# Shared draft\n'))
+    await cli().parseAsync([...args, '--draft-only'])
+    expect(await fs.readFile(file, 'utf8')).toBe('# Existing\n')
+
+    await expect(cli().parseAsync(args)).rejects.toMatchObject({ code: 'interactive_cancelled', exitCode: 130 })
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({
+      initialValue: 'cancel',
+      choices: [
+        { value: 'resume', label: 'Continue draft' },
+        { value: 'ignore', label: 'Edit saved version (keep draft)' },
+        { value: 'cancel', label: 'Cancel' },
+      ],
+    }))
+    expect(editor).toHaveBeenCalledTimes(1)
+    await expect(cli().parseAsync([...args, '--json'])).rejects.toMatchObject({ code: 'draft_exists' })
+    expect(select).toHaveBeenCalledTimes(1)
+
+    const savedVersion = async (_editor: string, temporary: string) => {
+      expect(await fs.readFile(temporary, 'utf8')).toBe('# Existing\n')
+    }
+    select.mockResolvedValueOnce('ignore')
+    editor.mockImplementationOnce(savedVersion)
+    await cli().parseAsync(args)
+    editor.mockImplementationOnce(savedVersion)
+    await cli().parseAsync([...args, '--ignore-draft'])
+    expect(select).toHaveBeenCalledTimes(2)
+
+    select.mockResolvedValueOnce('resume')
+    editor.mockImplementationOnce(async (_editor, temporary) => {
+      expect(await fs.readFile(temporary, 'utf8')).toBe('# Shared draft\n')
+    })
+    await cli().parseAsync(args)
+    expect(await fs.readFile(file, 'utf8')).toBe('# Shared draft\n')
+    expect(select).toHaveBeenCalledTimes(3)
+  })
+
   it('resolves pager preferences in CLI, environment, and user-config order', () => {
     vi.stubEnv('ALBAZ_PAGER', 'albaz-pager')
     vi.stubEnv('PAGER', 'generic-pager')

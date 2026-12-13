@@ -55,6 +55,7 @@ export type PublishConfigResolver = (command: UnknownOptionReader) => import('./
 export interface RegisterAdminCommandsOptions {
   io?: AdminCliIo
   resolveDataDir?: DataDirResolver
+  resolveDraftDirectory?: DataDirResolver
   resolveDeployment?: DeploymentResolver
   resolvePublish?: PublishConfigResolver
   resolveCommit?: CommitResolver
@@ -158,12 +159,15 @@ const runPostEdit = async (
   editorRunner?: EditorRunner,
   pagerRunner?: PagerRunner,
   resolveCommit?: CommitResolver,
+  resolveDraftDirectory?: DataDirResolver,
+  selectRunner?: SelectRunner,
 ) => (await import('./commands/edit')).editPost(
-  await contextFor(command, io, resolveDataDir, resolveCommit),
+  { ...await contextFor(command, io, resolveDataDir, resolveCommit), draftDirectory: await resolveDraftDirectory?.(command) },
   reference,
   options,
   editorRunner,
   pagerRunner,
+  selectRunner,
 )
 
 const runSetBlogTitle = async (
@@ -205,11 +209,14 @@ const runPostCreate = async (
   promptRunner?: PromptRunner,
   editorRunner?: EditorRunner,
   resolveCommit?: CommitResolver,
+  resolveDraftDirectory?: DataDirResolver,
+  selectRunner?: SelectRunner,
 ) => (await import('./commands/create')).createPost(
-  await contextFor(command, io, resolveDataDir, resolveCommit),
+  { ...await contextFor(command, io, resolveDataDir, resolveCommit), draftDirectory: await resolveDraftDirectory?.(command) },
   options,
   promptRunner,
   editorRunner,
+  selectRunner,
 )
 
 const runPostUpdate = async (
@@ -280,6 +287,7 @@ export const registerAdminCommands = <
   {
     io = nodeIo,
     resolveDataDir,
+    resolveDraftDirectory,
     resolveDeployment,
     resolvePublish,
     resolveCommit,
@@ -459,6 +467,9 @@ export const registerAdminCommands = <
     .argument('[route-path]', 'current public route path')
     .addOption(postIdOption())
     .option('--editor <command>', 'editor command')
+    .option('--resume-draft', 'resume an existing shared draft')
+    .option('--ignore-draft', 'edit the saved article without modifying its existing draft')
+    .option('--draft-only', 'keep the result as a draft without saving the article')
     .option('--pager <command>', 'pager command')
     .option('--no-pager', 'print the diff without a pager')
     .addOption(mediaTypeOption())
@@ -472,11 +483,16 @@ export const registerAdminCommands = <
         editorRunner,
         pagerRunner,
         resolveCommit,
+        resolveDraftDirectory,
+        selectRunner,
       ))
 
   post
     .command('create')
     .description('create a post and its content file')
+    .option('--resume-draft', 'resume the shared new-post draft')
+    .option('--ignore-draft', 'start from scratch without modifying the existing draft')
+    .option('--draft-only', 'keep the new article as a draft')
     .option('-i, --interactive', 'prompt for missing fields and edit new content')
     .option('--title <title>', 'post title')
     .option('--summary <summary>', 'post summary')
@@ -496,6 +512,8 @@ export const registerAdminCommands = <
         promptRunner,
         editorRunner,
         resolveCommit,
+        resolveDraftDirectory,
+        selectRunner,
       ))
 
   post

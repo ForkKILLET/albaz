@@ -9,6 +9,7 @@ export interface AdminCliIo {
 
 export interface CommandContext {
   dataDir: string
+  draftDirectory?: string
   json: boolean
   color: boolean
   isTTY: boolean

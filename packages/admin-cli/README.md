@@ -103,6 +103,20 @@ albaz -D ./data post remove <route-path>
 
 如果编辑期间数据发生变化、编辑器失败或保存失败，真实正文不会被静默覆盖，CLI 会保留临时副本并在错误的 `editedFile` 字段中给出恢复路径。成功或无变化时会自动清理临时目录。
 
+## 共享草稿
+
+Admin 网页会自动把草稿保存在本机，CLI 可接着编辑：
+
+```sh
+albaz post edit notes/hello --resume-draft
+albaz post edit notes/hello --draft-only
+albaz post create --resume-draft
+```
+
+`--draft-only` 不写文章正文或索引，也不会提交到 Git。终端发现已有草稿时会询问：继续草稿、跳过并保留草稿，或取消。可加 `--resume-draft` 或 `--ignore-draft` 跳过询问；非交互或 `--json` 模式遇到草稿时需显式指定其一。`--draft-only` 不可跳过已有草稿。
+
+默认存放在 `${XDG_STATE_HOME:-~/.local/state}/albaz/drafts/<workspace-id>/`。如需与项目一起备份，可在 `albaz.config.yaml` 中设置 `drafts.directory: ./.albaz/drafts`（相对运行目录）。每个项目应使用独立目录；它必须位于博客数据目录外，且不应被 Git 跟踪或被部署任务复制。已有项目可在 `.gitignore` 加上 `/.albaz/`。
+
 ## 用户偏好配置
 
 编辑器和 pager 是当前用户的工具偏好，不是博客的可发布 metadata，也不影响 renderer。因此它们不写入项目的 `albaz.config.*`，更不会写入数据目录中的 manifest，而是使用独立的用户级 YAML：

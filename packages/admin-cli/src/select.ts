@@ -159,7 +159,7 @@ export const runSelect: SelectRunner = request => new Promise(
       if (key.ctrl && key.name === 'c') {
         finish(new AdminCliError(
           'interactive_cancelled',
-          'Interactive update cancelled',
+          'Interactive selection cancelled',
           130,
         ))
         return
@@ -167,7 +167,7 @@ export const runSelect: SelectRunner = request => new Promise(
       if (key.name === 'escape') {
         finish(new AdminCliError(
           'interactive_cancelled',
-          'Interactive update cancelled',
+          'Interactive selection cancelled',
           130,
         ))
         return

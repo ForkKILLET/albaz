@@ -2,11 +2,12 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { ManifestValidationError } from '@albaz/admin-core'
-import { contentExtension, ManifestMediaType } from '@albaz/schema'
+import { AdminCoreError, ManifestValidationError } from '@albaz/admin-core'
+import { contentExtension, draftKey, ManifestMediaType, type ArticleDraft } from '@albaz/schema'
 
 import { GitCommitError, openMutationAdmin } from '../mutation'
 import { loadUserConfig } from '../config'
+import { clearSavedDraft, selectDraft, type DraftOptions } from '../drafts'
 import type { CommandContext } from '../context'
 import { AdminCliError, PostEditError } from '../errors'
 import {
@@ -15,12 +16,13 @@ import {
 } from '../format'
 import type { PromptRequest, PromptRunner } from '../prompt'
 import { runPrompt } from '../prompt'
+import { runSelect, type SelectRunner } from '../select'
 import { relativePathIssue } from '../validation'
 import { createAdminCliWorkflow } from '../workflow'
 import type { EditorRunner } from './edit'
 import { resolveEditor, runEditor } from './edit'
 
-export interface CreatePostOptions {
+export interface CreatePostOptions extends DraftOptions {
   interactive?: boolean
   title?: string
   summary?: string
@@ -121,12 +123,25 @@ interface ResolvedCreateOptions {
 const shouldCreateInteractively = (options: CreatePostOptions): boolean =>
   options.interactive === true
   || Object.entries(options).every(([name, value]) =>
-    name === 'interactive' || value === undefined)
+    ['interactive', 'resumeDraft', 'ignoreDraft', 'draftOnly'].includes(name) || value === undefined)
 
 const resolveCreateOptions = async (
   options: CreatePostOptions,
   prompt: PromptRunner,
+  retained?: ArticleDraft,
 ): Promise<ResolvedCreateOptions> => {
+  if (retained) {
+    const draft = retained.draft
+    return {
+      title: options.title ?? (draft.title || await askRequired(prompt, { message: 'Title', style: 'title' })),
+      summary: options.summary ?? draft.summary,
+      tags: options.tag ?? [...new Set([...draft.tags, ...(retained.tag.trim() ? [retained.tag.trim()] : [])])],
+      routePath: options.routePath ?? (draft.routePath || await askRelativePath(prompt, { message: 'Route path' })),
+      contentPath: options.contentPath ?? (draft.contentPath || await askRelativePath(prompt, { message: 'Content path' })),
+      mediaType: options.mediaType ?? draft.mediaType,
+      contentFile: options.contentFile, createdAt: options.createdAt ?? retained.createdAt, editor: options.editor,
+    }
+  }
   if (! shouldCreateInteractively(options)) {
     return {
       title: requireOption(options.title, '--title'),
@@ -183,13 +198,16 @@ export const createPost = async (
   options: CreatePostOptions,
   prompt: PromptRunner = runPrompt,
   editorRunner: EditorRunner = runEditor,
+  select: SelectRunner = runSelect,
 ): Promise<void> => {
   const contextualPrompt: PromptRunner = request => prompt({
     ...request,
     color: request.color ?? context.color,
   })
-  const resolved = await resolveCreateOptions(options, contextualPrompt)
-  if (shouldCreateInteractively(options)) {
+  const key = draftKey()
+  const { store, current, ignore } = await selectDraft(context, key, options, select)
+  const resolved = await resolveCreateOptions(options, contextualPrompt, current?.value)
+  if (shouldCreateInteractively(options) || current) {
     context.writeError(`${formatPostCreatePreview(resolved, {
       color: context.color,
     })}\n\n`)
@@ -210,7 +228,7 @@ export const createPost = async (
       const extension = path.posix.extname(resolved.contentPath)
         || contentExtension[resolved.mediaType]
       editedFile = path.join(editDir, `post${extension}`)
-      await fs.writeFile(editedFile, '', {
+      await fs.writeFile(editedFile, current?.value.draft.text ?? '', {
         encoding: 'utf8',
         mode: 0o600,
       })
@@ -230,7 +248,20 @@ export const createPost = async (
     }
 
     let result
+    let pending = current
     try {
+      const { title, summary, tags, routePath, contentPath, mediaType, createdAt } = resolved
+      const dependencies = current?.value.draft.dependencies
+      if (! ignore && (current || options.draftOnly || editedFile)) {
+        pending = await store.write(key, { expected: current?.revision ?? null, value: {
+          draft: { title, summary, tags, routePath, contentPath, mediaType, text, dependencies },
+          tag: '', contentPathEdited: true, createdAt,
+        } })
+      }
+      if (options.draftOnly) {
+        context.write({ draft: pending }, `Draft saved: ${routePath}`)
+        return
+      }
       const admin = await openMutationAdmin(context, `albaz: create ${resolved.routePath}`)
       result = await createAdminCliWorkflow(admin).createPost({
         title: resolved.title,
@@ -243,12 +274,19 @@ export const createPost = async (
           text,
         },
         createdAt: resolved.createdAt,
+        dependencies,
       })
     }
     catch (cause) {
-      if (cause instanceof GitCommitError) throw cause
+      if (cause instanceof GitCommitError) {
+        await clearSavedDraft(store, key, pending?.revision, context)
+        throw cause
+      }
       if (editedFile) {
         preserveEditedFile = true
+        if (cause instanceof AdminCoreError && cause.code === 'draft_conflict') {
+          throw new PostEditError(cause.code, cause.message, editedFile, { cause })
+        }
         throw new PostEditError(
           'create_save_failed',
           `Cannot create the post: ${messageOf(cause)}`,
@@ -263,6 +301,7 @@ export const createPost = async (
       }
       throw cause
     }
+    await clearSavedDraft(store, key, pending?.revision, context)
     context.write(
       result,
       formatCreatedPost(resolved.routePath, result, { color: context.color }),
