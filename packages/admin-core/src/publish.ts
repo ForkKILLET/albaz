@@ -7,7 +7,7 @@ import { AdminCoreError, InvalidCommandError } from './errors'
 import { compareBlogs } from './deployment'
 import { HttpBlogReader } from './adapters/http'
 import type { AdminService } from './service'
-import { dependencyPaths } from './dependencies'
+import { compareDependencies, dependencyPaths } from './dependencies'
 
 /** Ensure the immutable publication snapshot is the validated local blog. */
 export const validatePublicationSnapshot = async (local: BlogSnapshot, plan: PublishPlan): Promise<void> => {
@@ -59,26 +59,16 @@ export const checkPublication = async (
   snapshot: BlogReader,
   remote: BlogReader,
 ): Promise<PublicationConfirmation> => {
-  const report = await compareBlogs(snapshot, remote, { verify: true })
-  if (report.error || report.posts.some(entry => entry.deployment.state === 'unknown')) {
-    return { state: 'unknown', report }
-  }
-  if (! report.manifestMatches || report.posts.some(entry => entry.deployment.state !== 'published')) return { state: 'pending', report }
-  const paths = dependencyPaths(report.posts.map(entry => entry.post))
-  if (! paths.length) return { state: 'confirmed', report }
-  const issues: NonNullable<PublicationConfirmation['dependencies']>['issues'] = []
-  for (const path of paths) {
-    try {
-      const expected = await snapshot.readDependencyRevision(path)
-      const actual = await remote.readDependencyRevision(path)
-      if (expected === null) issues.push({ path, state: 'unknown' })
-      else if (actual === null) issues.push({ path, state: 'missing' })
-      else if (actual !== expected) issues.push({ path, state: 'changed' })
-    }
-    catch { issues.push({ path, state: 'unknown' }) }
-  }
-  const state = issues.some(issue => issue.state === 'unknown') ? 'unknown' : issues.length ? 'pending' : 'confirmed'
-  return { state, report, dependencies: { count: paths.length, issues } }
+  const local = await snapshot.readManifest()
+  const paths = dependencyPaths(local.manifest.posts)
+  const [report, dependencies] = await Promise.all([
+    compareBlogs(snapshot, remote, { verify: true, snapshot: local }),
+    paths.length ? compareDependencies(snapshot, remote, paths) : undefined,
+  ])
+  const unknown = report.error || report.posts.some(entry => entry.deployment.state === 'unknown')
+    || dependencies?.issues.some(issue => issue.state === 'unknown' || issue.state === 'local-missing')
+  const pending = ! report.manifestMatches || report.posts.some(entry => entry.deployment.state !== 'published') || !! dependencies?.issues.length
+  return { state: unknown ? 'unknown' : pending ? 'pending' : 'confirmed', report, ...(dependencies ? { dependencies } : {}) }
 }
 
 export const createPublicationCheck = (snapshot: BlogReader, resolveEndpoint: ResolveDeploymentEndpoint) =>

@@ -14,8 +14,8 @@ export const metadataDifferences = (local: ManifestPostV1, remote: ManifestPostV
   ]
 }
 
-export const compareBlogs = async (local: BlogReader, remote: BlogReader, options: { verify?: boolean, ids?: readonly string[] } = {}): Promise<DeploymentReport> => {
-  const snapshot = await local.readManifest()
+export const compareBlogs = async (local: BlogReader, remote: BlogReader, options: { verify?: boolean, ids?: readonly string[], snapshot?: BlogSnapshot } = {}): Promise<DeploymentReport> => {
+  const snapshot = options.snapshot ?? await local.readManifest()
   let deployed: BlogSnapshot | undefined
   let error: string | undefined
   try { deployed = await remote.readManifest() }

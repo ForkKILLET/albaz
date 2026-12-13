@@ -1,5 +1,5 @@
 import type {
-  BlogSnapshot, CommitChanges, CommitRewordPlan, CommitRewordResult, ContentMovePlan, ContentMoveResult, ContentSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, ImportableFile, MutationResult, PendingVersionCommit,
+  BlogSnapshot, CommitChanges, CommitRewordPlan, CommitRewordResult, ContentMovePlan, ContentMoveResult, ContentSnapshot, ContentStatusReport, ContentSyncResult, DependencyDeploymentReport, DeploymentReport, ImportableFile, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
@@ -52,6 +52,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
+  const dependencyDeploymentPath = (id: string) => postPath(id) + '/dependencies/deployment'
   const commitScope = (post?: string) => post === undefined ? '' : '?' + new URLSearchParams({ post })
   const history = <T extends VersionCommit>(path: string, cursor?: string) =>
     cachedGet<{ commits: T[], nextCursor: string | null }>(cursor ? `${path}?${new URLSearchParams({ cursor })}` : path)
@@ -82,7 +83,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const invalidateDeployment = () => {
     for (const key of reads.keys()) {
-      if (key === '/deployment' || /^\/posts\/[^/]+\/diff$/.test(key)) reads.delete(key)
+      if (key === '/deployment' || /^\/posts\/[^/]+\/(?:diff|dependencies\/deployment)$/.test(key)) reads.delete(key)
     }
   }
   return {
@@ -156,6 +157,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     postLog,
     postDiff: (id: string, ref: string) => cachedGet<PostVersionComparison>(diffPath(id) + new URLSearchParams({ ref })),
     deployedPostDiff: (id: string, refresh?: boolean) => cachedGet<PostVersionComparison>(postPath(id) + '/diff', refresh),
+    dependencyDeployment: (id: string, refresh?: boolean) => cachedGet<DependencyDeploymentReport & { paths: string[] }>(dependencyDeploymentPath(id), refresh),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
     importableFiles: () => json<ImportableFile[]>('/imports'),
     previewImport: (path: string) => json<ImportableFile & ContentSnapshot & { manifestRevision: string }>('/imports?' + new URLSearchParams({ path })),
@@ -171,6 +173,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     },
     updatePost: async (id: string, body: AdminUpdatePost) => {
       const result = await json<MutationResult>(postPath(id), 'PATCH', body)
+      if (body.patch.dependencies) reads.delete(dependencyDeploymentPath(id))
       refreshCommittedHistory(result.gitCommit, id)
       return result
     },

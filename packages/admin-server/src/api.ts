@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 import {
-  compareBlogs, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
+  compareBlogs, compareDependencies, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
   openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
@@ -313,7 +313,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       }
     }
 
-    const match = /^\/api\/v1\/posts\/([^/]+)(?:\/(log|diff|move|move\/plan))?$/.exec(route)
+    const match = /^\/api\/v1\/posts\/([^/]+)(?:\/(log|diff|dependencies\/deployment|move|move\/plan))?$/.exec(route)
     if (match) {
       const id = decodeId(match[1])
       switch (`${method} ${match[2] ?? ''}`) {
@@ -335,6 +335,14 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           return (await mutation({ commit, message }, `albaz: move ${id} to ${expected.destinationPath}`)).movePostContent({ id, ...expected })
         }
         case 'GET log': return { id, ...await historyPage(url, id) }
+        case 'GET dependencies/deployment': {
+          const { manifest } = await admin.getSnapshot()
+          const post = manifest.posts.find(entry => entry.id === id)
+          if (! post) throw new PostNotFoundError(id)
+          const paths = postDependencyPaths(post)
+          const remote = await remoteReader((await deployment()).resolve)
+          return { paths, ...await compareDependencies(admin.repository, remote, paths) }
+        }
         case 'GET diff': {
           const ref = url.searchParams.get('ref')
           const git = ref !== null ? await openGit() : undefined

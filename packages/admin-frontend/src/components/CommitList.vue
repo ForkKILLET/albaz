@@ -2,13 +2,13 @@
 import type { VersionCommit } from '@albaz/admin-core/models'
 import { useAdminI18n } from '../i18n'
 
-defineProps<{ commits: readonly T[], highlighted?: readonly string[] }>()
+defineProps<{ commits: readonly T[], noTopBorder?: boolean }>()
 const { d } = useAdminI18n()
 </script>
 
 <template>
-  <ol class="commit-list">
-    <li v-for="commit in commits" :key="commit.hash" :class="{ highlighted: highlighted?.includes(commit.hash) }">
+  <ol class="commit-list" :class="{ 'no-top-border': noTopBorder }">
+    <li v-for="commit in commits" :key="commit.hash">
       <div class="commit-row">
         <div>
           <div class="commit-subject">{{ commit.subject }}</div>
@@ -29,7 +29,7 @@ const { d } = useAdminI18n()
 <style scoped>
 .commit-list { list-style: none; padding: 0; min-width: 0; }
 .commit-list > li { padding: .75rem 0; border-block-start: 1px solid var(--border); overflow-wrap: anywhere; }
-.commit-list > .highlighted { border-inline-start: 2px solid var(--color-primary); padding-inline-start: .65rem; }
+.commit-list.no-top-border > li:first-child { border-block-start: 0; padding-block-start: 0; }
 .commit-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .commit-row > div { min-width: 0; }
 .commit-subject { font-weight: 500; }

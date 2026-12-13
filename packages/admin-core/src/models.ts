@@ -95,13 +95,15 @@ export interface DeploymentReport {
   posts: DeploymentEntry[]
 }
 
+export interface DependencyDeploymentReport {
+  count: number
+  issues: { path: string, state: 'missing' | 'changed' | 'local-missing' | 'unknown' }[]
+}
+
 export interface PublicationConfirmation {
   state: 'confirmed' | 'pending' | 'unknown' | 'timeout' | 'not-configured'
   report?: DeploymentReport
-  dependencies?: {
-    count: number
-    issues: { path: string, state: 'missing' | 'changed' | 'unknown' }[]
-  }
+  dependencies?: DependencyDeploymentReport
   message?: string
 }
 

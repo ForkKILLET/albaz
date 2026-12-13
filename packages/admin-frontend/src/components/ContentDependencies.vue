@@ -3,20 +3,34 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ContentDependency, ManifestRelativePath } from '@albaz/schema'
 import type { ManifestMediaType } from '@albaz/schema'
 import { useAdmin } from '../context'
+import { dependencyIssueLabels } from '../dependency-status'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
 
-const props = defineProps<{ path: string, mediaType: ManifestMediaType, text: string, disabled?: boolean }>()
+const props = defineProps<{ path: string, mediaType: ManifestMediaType, text: string, active: boolean, disabled?: boolean, postId?: string, savedPaths?: readonly string[], savedRevision?: string }>()
 const model = defineModel<ContentDependency[]>()
-const { client } = useAdmin()
+const { client, capabilities } = useAdmin()
 const { t, describeError } = useAdminI18n()
 const input = ref('')
 const busy = ref(false)
 const scanned = ref(false)
 const error = ref<UiMessage>()
+const deployment = ref<Awaited<ReturnType<typeof client.dependencyDeployment>>>()
+const checkingDeployment = ref(false)
+const deploymentError = ref<UiMessage>()
 const hint = useId()
 let pending: AbortController | undefined
 const candidates = computed(() => model.value ?? [])
+const savedPaths = computed(() => JSON.stringify(props.savedPaths ?? []))
+const canCheck = computed(() => !! props.postId && !! capabilities.value?.deployment && !! props.savedPaths?.length)
+const deploymentRows = computed(() => {
+  const issues = new Map(deployment.value?.issues.map(issue => [issue.path, issue.state]))
+  const paths = new Set(deployment.value?.paths)
+  const saved = new Set(props.savedPaths)
+  return candidates.value.map(entry => ({ ...entry, state: paths.has(entry.path) ? issues.get(entry.path) ?? 'matches' as const
+    : deployment.value && ! saved.has(entry.path) ? 'unsaved' as const : undefined }))
+})
+const onlineIssues = computed(() => deploymentRows.value.filter(({ state }) => state === 'missing' || state === 'changed').length)
 const file = computed(() => input.value.trim())
 const valid = computed(() => ContentDependency.shape.path.safeParse(file.value).success
   && file.value !== props.path && ! candidates.value.some(entry => entry.path === file.value && entry.source === 'manual'))
@@ -31,6 +45,31 @@ const cancelScan = () => {
 }
 watch(() => [props.path, props.mediaType, props.text], cancelScan)
 onBeforeUnmount(cancelScan)
+
+const checkDeployment = async (refresh = false) => {
+  if (! canCheck.value || checkingDeployment.value || props.disabled) return
+  const requested = savedPaths.value
+  const revision = props.savedRevision
+  checkingDeployment.value = true
+  deploymentError.value = undefined
+  deployment.value = undefined
+  try {
+    const status = await client.dependencyDeployment(props.postId!, refresh)
+    if (requested === savedPaths.value && revision === props.savedRevision) deployment.value = status
+  }
+  catch (cause) { if (requested === savedPaths.value && revision === props.savedRevision) deploymentError.value = describeError(cause) }
+  finally {
+    checkingDeployment.value = false
+    if ((requested !== savedPaths.value || revision !== props.savedRevision) && props.active) void checkDeployment()
+  }
+}
+watch([savedPaths, () => props.savedRevision, () => props.active, () => props.disabled], ([paths, revision, active], previous) => {
+  if (paths !== previous?.[0] || revision !== previous?.[1]) {
+    deployment.value = undefined
+    deploymentError.value = undefined
+  }
+  if (active && ! deployment.value && ! deploymentError.value) void checkDeployment()
+}, { immediate: true })
 
 const setEntries = (entries: ContentDependency[]) => { model.value = entries.length ? entries : undefined }
 const add = () => {
@@ -69,9 +108,14 @@ const scan = async () => {
   <div class="fields dependencies">
     <div class="actions dependency-heading">
       <label :for="hint + '-path'">{{ t('contentDependencies') }}</label>
-      <button v-if="mediaType !== 'text/html'" type="button" :disabled="disabled || busy || ! canScan" @click="scan">
-        {{ t(busy ? 'scanningDependencies' : 'scanDependencies') }}
-      </button>
+      <div class="actions">
+        <button v-if="canCheck" type="button" :disabled="disabled || checkingDeployment" @click="checkDeployment(true)">
+          {{ t(checkingDeployment ? 'checkingDependencyDeployment' : 'checkDependencyDeployment') }}
+        </button>
+        <button v-if="mediaType !== 'text/html'" type="button" :disabled="disabled || busy || ! canScan" @click="scan">
+          {{ t(busy ? 'scanningDependencies' : 'scanDependencies') }}
+        </button>
+      </div>
     </div>
     <div class="dependency-input">
       <input :id="hint + '-path'" v-model="input" :disabled="disabled || busy" placeholder="images/example.png" spellcheck="false"
@@ -81,18 +125,21 @@ const scan = async () => {
     <p :id="hint" class="muted">{{ t(file && ! valid ? 'invalidDependency' : 'dependencyHelp') }}</p>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-else-if="scanned" class="muted" role="status">{{ t('dependenciesScanned') }}</p>
+    <p v-if="deploymentError" class="error" role="alert">{{ deploymentError() }}</p>
+    <p v-else-if="onlineIssues" class="dependency-warning" role="status">{{ t('dependencyDeploymentWarning', { count: onlineIssues }, onlineIssues) }}</p>
     <ul v-if="candidates.length" class="dependency-list">
-      <li v-for="entry in candidates" :key="entry.path" class="dependency-row editable-dependency">
-        <code>{{ entry.path }}</code>
-        <div class="dependency-actions">
+      <li v-for="entry in deploymentRows" :key="entry.path" class="dependency-row editable-dependency">
+        <div class="dependency-details">
+          <code>{{ entry.path }}</code>
+          <span v-if="entry.state" class="dependency-source" :class="entry.state === 'matches' ? 'clean' : entry.state === 'unsaved' ? 'muted' : 'dependency-warning'">
+            {{ t(entry.state === 'matches' ? 'publicationDependencyMatches' : entry.state === 'unsaved' ? 'publicationDependencyUnsaved' : dependencyIssueLabels[entry.state]) }}
+          </span>
           <button v-if="entry.source === 'auto'" type="button" class="muted dependency-source keep-dependency" :disabled="disabled || busy"
             :aria-label="t('keepDependency', { path: entry.path })" :title="t('keepDependency', { path: entry.path })" @click="markManual(entry.path)">{{ t('autoDependency') }}</button>
           <span v-else class="muted dependency-source">{{ t('manualDependency') }}</span>
-          <IconButton icon="x" class="dependency-remove" :disabled="disabled || busy" :label="t('removeDependency', { path: entry.path })"
-            @click="setEntries(candidates.filter(candidate => candidate.path !== entry.path))">
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
-          </IconButton>
         </div>
+        <IconButton icon="x" class="dependency-remove" :disabled="disabled || busy" :label="t('removeDependency', { path: entry.path })"
+          @click="setEntries(candidates.filter(candidate => candidate.path !== entry.path))" />
       </li>
     </ul>
   </div>
@@ -104,10 +151,13 @@ const scan = async () => {
 .dependency-heading { justify-content: space-between; }
 .dependency-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 .editable-dependency { padding-block: 0; padding-inline-end: 0; }
-.dependency-actions { display: inline-flex; flex: none; align-items: center; gap: .25rem; }
+.dependency-details { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0 .4rem; padding-block: .125rem; }
+.dependency-details .dependency-source { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .keep-dependency, .dependency-remove { min-height: max(24px, 1.5rem); padding: 0; border: 0; background: transparent; }
+.keep-dependency { display: grid; place-items: center; line-height: inherit; }
 .keep-dependency:hover:not(:disabled) { color: var(--link); text-decoration: underline; }
-.dependency-remove { inline-size: max(24px, 1.5rem); border-radius: .3rem; color: var(--link); }
+.dependency-remove { flex: none; inline-size: max(24px, 1.5rem); border-radius: .3rem; color: var(--link); }
 .dependency-remove:hover:not(:disabled) { background: var(--accent-soft); }
 .dependencies .error { white-space: pre-wrap; }
+.dependency-warning { color: var(--warning); }
 </style>

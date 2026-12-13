@@ -632,8 +632,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             </dl>
             <AppSelect v-else v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
-          <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType"
-            :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" />
+          <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType" :active="activeTab === 'metadata'"
+            :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" :post-id="id"
+            :saved-paths="baseline.dependencies?.map(entry => entry.path)" :saved-revision="original?.manifestRevision" />
         </fieldset>
       </section>
       <dialog v-show="activeTab === 'content'" :id="panelId('content')" ref="bodyDialog" open class="body-editor"

@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { PublicationConfirmation, PublicationPreview, PublicationResult } from '@albaz/admin-core/models'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
+import { dependencyIssueLabels } from '../dependency-status'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import { postLocation } from '../post-route'
 import CommitDialog from './CommitDialog.vue'
@@ -32,6 +33,10 @@ const article = computed(() => snapshot.value?.manifest.posts.find(post => post.
 const busy = computed(() => checking.value || publishing.value || rechecking.value)
 const reviewed = computed(() => result.value ?? preview.value)
 const canRecheck = computed(() => ! busy.value && (result.value || preview.value && ! preview.value.plan.commits.length))
+const dependencies = computed(() => rechecking.value ? undefined : deployment.value?.dependencies)
+const showDependencies = computed(() => capabilities.value?.deployment
+  && (dependencies.value || snapshot.value?.manifest.posts.some(post => post.content.dependencies?.length)))
+const unconfirmedDependencies = computed(() => dependencies.value?.issues.filter(issue => issue.state === 'missing' || issue.state === 'changed').length ?? 0)
 const states = {
   confirmed: 'publicationConfirmed', pending: 'publicationPending', unknown: 'publicationUnknown',
   timeout: 'publicationTimeout', 'not-configured': 'deploymentNotConfigured',
@@ -140,6 +145,25 @@ const recheck = async (waitForLive = false) => {
             </p>
           </dd>
         </div>
+        <div v-if="showDependencies">
+          <dt>{{ t('publicationDependencies') }}</dt>
+          <dd>
+            <div role="region" :aria-label="t('publicationDependencies')">
+              <details v-if="dependencies?.issues.length" class="dependency-issues">
+                <summary class="dependency-warning"><span role="status">
+                  {{ unconfirmedDependencies ? t('dependencyDeploymentWarning', { count: unconfirmedDependencies }, unconfirmedDependencies) : t('publicationDependencyIssues') }}
+                </span></summary>
+                <ul class="publish-list">
+                  <li v-for="issue in dependencies.issues" :key="issue.path">
+                    <code>{{ issue.path }}</code> · {{ t(dependencyIssueLabels[issue.state]) }}
+                  </li>
+                </ul>
+              </details>
+              <p v-else-if="dependencies" class="clean" role="status">{{ t('publicationDependenciesConfirmed', { count: dependencies.count }, dependencies.count) }}</p>
+              <p v-else class="muted" role="status">{{ t(checking || rechecking ? 'checkingDependencyDeployment' : 'publicationDependenciesNotChecked') }}</p>
+            </div>
+          </dd>
+        </div>
       </dl>
       <button v-if="capabilities?.deployment" type="button" :disabled="! canRecheck" @click="recheck()">{{ t('recheckDeployment') }}</button>
     </section>
@@ -147,15 +171,6 @@ const recheck = async (waitForLive = false) => {
       <summary>{{ t('publicationUncommittedFiles') }}</summary>
       <p class="error">{{ error() }}</p>
     </details>
-    <section v-if="deployment?.dependencies" class="fields" :aria-label="t('publicationDependencies')">
-      <p v-if="deployment.dependencies.issues.length" role="status">{{ t('publicationDependencyIssues') }}</p>
-      <p v-else class="clean" role="status">{{ t('publicationDependenciesConfirmed', { count: deployment.dependencies.count }, deployment.dependencies.count) }}</p>
-      <ul v-if="deployment.dependencies.issues.length" class="publish-list">
-        <li v-for="issue in deployment.dependencies.issues" :key="issue.path">
-          <code>{{ issue.path }}</code> · {{ t(issue.state === 'missing' ? 'publicationDependencyMissing' : issue.state === 'changed' ? 'publicationDependencyChanged' : 'publicationDependencyUnknown') }}
-        </li>
-      </ul>
-    </section>
     <template v-if="preview">
       <ul v-if="preview.warnings.length" class="publish-list">
         <li v-for="(warning, index) in preview.warnings" :key="index">{{ warning.message }}</li>
@@ -163,7 +178,7 @@ const recheck = async (waitForLive = false) => {
       <template v-if="preview.plan.commits.length">
         <h3>{{ t('publicationCommits') }}</h3>
         <p v-if="article" class="muted">{{ t(preview.focusedCommits?.length ? 'publicationHighlighting' : 'publicationNoArticleCommits', { title: article.title }) }}</p>
-        <CommitList :commits="preview.plan.commits" :highlighted="preview.focusedCommits">
+        <CommitList :commits="preview.plan.commits" no-top-border>
           <template #badge="{ commit }"><span v-if="preview.focusedCommits?.includes(commit.hash)" class="focused-badge">{{ t('publicationFocusedPost') }}</span></template>
           <template #actions="{ commit }">
             <IconButton icon="file-diff" :label="t('viewCommitChanges')" :aria-expanded="expanded === commit.hash" @click="expanded = expanded === commit.hash ? undefined : commit.hash" />
@@ -171,8 +186,8 @@ const recheck = async (waitForLive = false) => {
           <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :focused-post="focusedPost" /></template>
         </CommitList>
         <div class="actions">
-          <label v-if="capabilities?.deployment" class="checkbox-label"><input v-model="wait" type="checkbox" :disabled="busy" /><span>{{ t('waitForDeployment') }}</span></label>
           <button type="button" class="primary" :disabled="busy" @click="confirming = true">{{ t('pushCommits') }}</button>
+          <label v-if="capabilities?.deployment" class="checkbox-label"><input v-model="wait" type="checkbox" :disabled="busy" /><span>{{ t('waitForDeployment') }}</span></label>
         </div>
       </template>
     </template>
@@ -188,6 +203,8 @@ const recheck = async (waitForLive = false) => {
 .publication-stages { display: grid; flex: 1 1 25rem; min-width: 0; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .85rem; }
 .publication-stages > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
 .publication-stages dt { font-weight: 600; }
+/* Keep the status paragraph's line height when branch names and hashes use a different font. */
+.publication-stages dd > p code { line-height: 0; }
 .publication-status > button { background: var(--input); border-color: var(--border); }
 @media (max-width: 600px) {
   .publication-stages { grid-template-columns: minmax(0, 1fr); }
@@ -196,7 +213,9 @@ const recheck = async (waitForLive = false) => {
 }
 .publish-list { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 .publish-list li + li { margin-top: .35rem; }
-.focused-badge { color: var(--link); }
+.dependency-warning { color: var(--warning); }
+.dependency-issues .publish-list { margin-block-start: .35rem; }
+.focused-badge { border-radius: 999px; background: var(--accent-soft); color: var(--link); padding: .1rem .5rem; white-space: nowrap; }
 :deep(button[aria-expanded="true"]) { border-color: var(--color-primary); }
 .fields { overflow-wrap: anywhere; }
 </style>

@@ -50,6 +50,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/publish/deployment?revision=<commit>` | Check live data against the exact Git commit, without pushing. Add `wait=true` to wait up to 60 seconds for it to go live. |
 | GET | `/publish/pending-count` | Count articles added, removed, or changed between the configured Git target and local HEAD without fetching or checking the live site; `count: null` if the comparison cannot be established locally. |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
+| GET | `/posts/:id/dependencies/deployment` | Compare the saved post's declared dependencies with the configured live data endpoint, independently of the online manifest. Returns checked paths and any missing, changed, or unverifiable files. |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |
 | POST | `/publish/plan` | No body; validated Git plan, warnings and deployment status |
 | POST | `/publish` | `AdminPublish` → Git push result, plan and warnings. Deployment is checked separately. |

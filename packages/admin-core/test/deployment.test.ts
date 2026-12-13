@@ -29,6 +29,9 @@ describe('deployment comparison', () => {
     remoteRead.mockRejectedValueOnce(new Error('Network unavailable'))
     expect(await checkPublication(expected, stale)).toMatchObject({ state: 'unknown', dependencies: { issues: [{ state: 'unknown' }] } })
     expect(await checkPublication(expected, expected)).toMatchObject({ state: 'confirmed', dependencies: { count: 1, issues: [] } })
+    expect(await checkPublication(expected, reader([post('a', 'a'), post('b', 'b')], bodies))).toMatchObject({
+      state: 'pending', report: { manifestMatches: false }, dependencies: { issues: [{ path: 'cover.png', state: 'missing' }] },
+    })
   })
   it('compares stable IDs, metadata and actual local content, not timestamps alone', async () => {
     const a = post('a', 'a')
