@@ -25,7 +25,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
 const { t, d, n, locale, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice } = useAdmin()
+const { client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -73,7 +73,6 @@ const popularTags = computed(() => {
 })
 const confirmCommit = ref<'save' | 'pending'>()
 const saveOptions = useTemplateRef('saveOptions')
-const saveState = ref<'saved' | 'committed'>()
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
 const committing = ref(false)
 const contentPathEdited = ref(false)
@@ -88,11 +87,14 @@ const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
   history: false,
 }))
 const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
+const draftFeedback = computed(() => dirty.value && draftStatus.value ? t(draftStatus.value) : '')
 const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
 const commitOnly = computed(() => !! capabilities.value?.git && ! dirty.value && !! pendingCommit.value?.files.length)
+const saveVerb = computed(() => shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save')
 const saveLabel = computed(() => t(committing.value ? 'committing' : busy.value ? 'saving' : commitOnly.value ? 'commit'
-  : shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save'))
+  : saveVerb.value))
+const saveSizing = computed(() => [t(saveVerb.value), t('saving'), ...(capabilities.value?.git ? [t('committing'), t('commit')] : [])])
 const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
@@ -115,6 +117,7 @@ const exitImmersive = (restoreFocus = true) => {
   if (! immersive.value || ! bodyDialog.value) return
   bodyDialog.value.close()
   bodyDialog.value.open = true
+  toastTarget.value = undefined
   immersive.value = false
   if (restoreFocus) void nextTick(() => immersiveToggle.value?.$el.focus({ preventScroll: true }))
 }
@@ -124,6 +127,7 @@ const toggleImmersive = () => {
   // Promote the inline editor in place, keeping its textarea and preview mounted.
   dialog.close()
   dialog.showModal()
+  toastTarget.value = dialog
   immersive.value = true
   void nextTick(() => (source.value ?? immersiveToggle.value?.$el)?.focus({ preventScroll: true }))
 }
@@ -151,11 +155,11 @@ const commitSaved = async (summary?: string) => {
   if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! plan.branch || plan.files.some(file => file.blocked)) return
   busy.value = committing.value = true
   error.value = undefined
+  toast.value = undefined
   try {
     const result = await client.commitPending({ expectedRevision: plan.revision, ...(summary === undefined ? {} : { message: summary }) }, id.value)
     if (result.state === 'committed') {
-      saveState.value = 'committed'
-      notice.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
+      toast.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
     }
     await refreshPendingCommit()
   }
@@ -201,7 +205,6 @@ const load = async (discard = false) => {
       syncDraft(emptyDraft())
     }
     savedButUnavailable.value = false
-    saveState.value = undefined
     conflict.value = false
     latest.value = undefined
     tagInput.value = ''
@@ -309,7 +312,7 @@ const syncScroll = (from?: Element | null, to?: Element | null) => {
   mirrored.set(to, to.scrollTop)
 }
 
-const afterSave = async (createdId?: string) => {
+const afterSave = async (createdId?: string, commitFailure?: UiMessage) => {
   syncDraft(draft)
   clearDraft()
   // Do not retry a write that succeeded, even if the follow-up read fails.
@@ -327,12 +330,18 @@ const afterSave = async (createdId?: string) => {
     if (path !== props.routePath) {
       busy.value = false
       await router.replace(postLocation(path))
+      // A new editor replaces this one, so keep a failed commit visible there.
+      if (commitFailure) notice.value = commitFailure
     }
-    else await refreshPendingCommit()
+    else {
+      await refreshPendingCommit()
+      if (commitFailure) error.value = commitFailure
+    }
   }
   catch (cause) {
     savedButUnavailable.value = true
-    error.value = message('savedReloadFailed', {}, errorMessage(cause))
+    const reloadFailure = message('savedReloadFailed', {}, errorMessage(cause))
+    error.value = commitFailure ? () => `${commitFailure()}\n${reloadFailure()}` : reloadFailure
   }
 }
 
@@ -359,6 +368,7 @@ const save = async (commit = false, summary?: string) => {
     return
   }
   busy.value = true
+  toast.value = undefined
   try {
     let result: MutationResult
     let createdId: string | undefined
@@ -370,8 +380,7 @@ const save = async (commit = false, summary?: string) => {
       result = created
     }
     else result = await client.updatePost(original.value!.post.id, AdminUpdatePost.parse(command.data))
-    saveState.value = result.gitCommit?.state === 'committed' ? 'committed' : 'saved'
-    notice.value = message(saveState.value === 'committed' ? 'savedAndCommitted' : 'saved')
+    toast.value = message(result.gitCommit?.state === 'committed' ? 'savedAndCommitted' : 'saved')
     await afterSave(createdId)
   }
   catch (cause) {
@@ -380,10 +389,7 @@ const save = async (commit = false, summary?: string) => {
       error.value = message(importing.value ? 'importConflict' : 'conflict')
     }
     else if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
-      saveState.value = 'saved'
-      await afterSave()
-      error.value = message('commitFailed', {}, cause.message)
-      notice.value = error.value
+      await afterSave(undefined, message('commitFailed', {}, cause.message))
     }
     else if (cause instanceof ApiError && cause.code === 'git_dirty_paths') {
       error.value = message('saveCommitBlocked', {}, cause.message)
@@ -486,6 +492,7 @@ onMounted(() => {
   window.addEventListener('keydown', shortcuts)
 })
 onBeforeUnmount(() => {
+  if (immersive.value) toastTarget.value = undefined
   if (draftTimer) persistDraft()
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('keydown', shortcuts)
@@ -502,22 +509,26 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
     <div>
       <RouterLink to="/" class="back-link">{{ t('backToPosts') }}</RouterLink>
       <h1 :aria-describedby="dirty ? unsavedId : undefined">
-        <span v-if="dirty" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ importing ? t('importPost') : isNew ? t('newPost') : draft.title || t('editPost') }}
+        <span v-if="dirty" class="unsaved-dot" :title="[t('unsaved'), draftFeedback].filter(Boolean).join(' · ')" aria-hidden="true"></span>{{ importing ? t('importPost') : isNew ? t('newPost') : draft.title || t('editPost') }}
       </h1>
       <span :id="unsavedId" class="editor-sr-only">{{ dirty ? t('unsaved') : '' }}</span>
-      <p v-if="original || (dirty && draftStatus)" class="muted">
-        <time v-if="original" :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time>
-        <span v-if="original && dirty && draftStatus" aria-hidden="true"> · </span>
-        <span class="draft-status" role="status">{{ dirty && draftStatus ? t(draftStatus) : '' }}</span>
-      </p>
+      <p v-if="original" class="muted"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
+      <p role="status" :class="dirty && draftStatus === 'localDraftTemporary' ? 'draft-status' : 'editor-sr-only'">{{ draftFeedback }}</p>
     </div>
     <div class="actions">
-      <RouterLink v-if="id && capabilities?.publish && ! busy && ! movingContent" class="button"
-        :to="{ name: 'versions', query: { view: 'publish', post: id } }">{{ t('reviewPublication') }}</RouterLink>
-      <span v-if="editing && ! dirty && ! commitOnly && saveState" class="muted" role="status">{{ t(saveState) }}</span>
-      <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</button>
+      <RouterLink v-if="id && capabilities?.publish" class="button" :aria-disabled="busy || movingContent || undefined"
+        :to="{ name: 'versions', query: { view: 'publish', post: id } }"
+        @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPublication') }}</RouterLink>
+      <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" class="stable-action" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">
+        <span aria-hidden="true" class="action-sizer">{{ t('discardDraft') }}</span>
+        <span aria-hidden="true" class="action-sizer">{{ t('reloadArticle') }}</span>
+        <span>{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</span>
+      </button>
       <div v-if="editing" class="actions save-actions">
-        <button class="primary" :disabled="primaryDisabled" @click="requestSave">{{ saveLabel }}</button>
+        <button class="primary stable-action" :disabled="primaryDisabled" @click="requestSave">
+          <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
+          <span>{{ saveLabel }}</span>
+        </button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
           @keydown.esc.stop.prevent="closeSaveOptions(true)"
           @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
@@ -624,14 +635,16 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             <AppSelect v-if="draft.mediaType === 'text/typst' && mode !== 'source'" v-model="typstRenderer" :label="t('typstPreviewRenderer')" hide-label
               :options="[{ value: 'html', label: t('typstPreviewHtml') }, { value: 'svg', label: t('typstPreviewSvg') }]" />
             <span class="muted media-label">{{ draft.mediaType }}</span>
-            <span v-if="immersive && saveState && ! dirty && ! commitOnly" role="status" class="muted media-label">{{ t(saveState) }}</span>
-            <button v-if="immersive" type="button" class="primary" :disabled="primaryDisabled" @click="requestSave">{{ saveLabel }}</button>
+            <button v-if="immersive" type="button" class="primary stable-action" :disabled="primaryDisabled" @click="requestSave">
+              <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
+              <span>{{ saveLabel }}</span>
+            </button>
             <IconButton ref="immersiveToggle" :icon="immersive ? 'collapse' : 'expand'"
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>
         </div>
         <div class="editor-panes" :class="'mode-' + mode" :style="{ '--editor-zoom': zoom / 100, '--source-width': `${sourceWidth}fr`, '--preview-width': `${100 - sourceWidth}fr` }">
-          <textarea v-if="mode !== 'preview'" :id="`${editorId}-source`" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
+          <textarea v-if="mode !== 'preview'" :id="`${editorId}-source`" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="savedButUnavailable" :readonly="importing || busy" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
           <PaneDivider v-if="mode === 'split'" v-model="sourceWidth" v-bind="sourceBounds" class="editor-resize" unit="%"
             :controls="`${editorId}-source`" :label="t('resizeEditorSplit')" @settled="rememberSourceWidth" />
           <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer"
@@ -657,7 +670,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 <style scoped>
 .back-link { display: inline-block; font-size: .85rem; margin-bottom: .4rem; }
 .editor-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.draft-status { font-size: .85rem; }
+.draft-status { font-size: .85rem; color: var(--warning); }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .body-editor { position: static; min-width: 0; max-inline-size: none; inline-size: 100%; padding: 0; border: 0; background: transparent; color: inherit; }
 .body-editor:modal {
@@ -689,6 +702,10 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
 .readonly-path { font-size: .875rem; color: var(--muted); background: var(--surface); }
 .save-options { position: relative; }
+.stable-action { display: inline-grid; align-items: center; }
+.stable-action > span { grid-area: 1 / 1; }
+.stable-action .action-sizer { visibility: hidden; }
+.actions .button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .save-options summary::before { order: 1; margin-inline: .15rem 0; }
 .save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
 .save-options-panel button { margin-top: .4rem; }

@@ -9,6 +9,7 @@ import { createDraftStore } from '../drafts'
 import { usePaneSize } from '../pane-size'
 import LanguageSwitch from './LanguageSwitch.vue'
 import IconButton from './IconButton.vue'
+import AdminToast from './AdminToast.vue'
 import PaneDivider from './PaneDivider.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
@@ -27,6 +28,8 @@ const section = computed(() => {
 const snapshot = shallowRef<BlogSnapshot | null>(null)
 const capabilities = shallowRef<AdminCapabilities | null>(null)
 const notice = shallowRef<UiMessage>()
+const toast = shallowRef<UiMessage>()
+const toastTarget = shallowRef<HTMLElement>()
 const error = shallowRef<UiMessage>()
 const loading = shallowRef(true)
 const header = useTemplateRef('header')
@@ -85,7 +88,7 @@ const load = async () => {
 }
 
 const drafts = createDraftStore(() => capabilities.value?.workspaceId)
-provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice })
+provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget })
 onMounted(() => {
   void load()
   headerObserver = new IntersectionObserver(([entry]) => { pastHeader.value = entry!.boundingClientRect.bottom <= 0 })
@@ -146,5 +149,8 @@ onUnmounted(() => headerObserver?.disconnect())
       </section>
     </main>
     <IconButton v-if="pastHeader" class="back-to-top" icon="arrow-up" :label="t('backToTop')" @click="backToTop" />
+    <Teleport :to="toastTarget ?? 'body'">
+      <AdminToast v-model="toast" :above-back-to-top="pastHeader && ! toastTarget" />
+    </Teleport>
   </div>
 </template>

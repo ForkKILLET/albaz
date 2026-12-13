@@ -31,6 +31,7 @@ const dirty = ref(false)
 const article = computed(() => snapshot.value?.manifest.posts.find(post => post.id === props.focusedPost))
 const busy = computed(() => checking.value || publishing.value || rechecking.value)
 const reviewed = computed(() => result.value ?? preview.value)
+const canRecheck = computed(() => ! busy.value && (result.value || preview.value && ! preview.value.plan.commits.length))
 const states = {
   confirmed: 'publicationConfirmed', pending: 'publicationPending', unknown: 'publicationUnknown',
   timeout: 'publicationTimeout', 'not-configured': 'deploymentNotConfigured',
@@ -113,32 +114,34 @@ const recheck = async (waitForLive = false) => {
         <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
       </div>
     </div>
-    <section v-if="busy || error || dirty || reviewed" ref="statusBar" class="notice publication-status" tabindex="-1" :aria-label="t('publicationStatus')">
-      <div class="publication-status-text">
-        <p v-if="checking" role="status">{{ t('preparingPublication') }}</p>
-        <p v-if="error || dirty" class="error" role="alert">
-          <template v-if="dirty">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink></template>
-          <template v-else>{{ error?.() }}</template>
-        </p>
-        <dl v-if="reviewed" class="publication-stages">
-          <div>
-            <dt>{{ t('publicationGitStage') }}</dt>
-            <dd role="status" :class="{ clean: !! result }">
-              <template v-if="publishing">{{ t('publishing') }} <code>{{ reviewed.plan.target }}</code></template>
+    <section ref="statusBar" class="notice publication-status" tabindex="-1" :aria-label="t('publicationStatus')">
+      <dl class="publication-stages">
+        <div>
+          <dt>{{ t('publicationGitStage') }}</dt>
+          <dd>
+            <p v-if="error || dirty" class="error" role="alert">
+              <template v-if="dirty">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink></template>
+              <template v-else>{{ error?.() }}</template>
+            </p>
+            <p v-else role="status" :class="result ? 'clean' : ! reviewed && ! checking ? 'muted' : undefined">
+              <template v-if="publishing && reviewed">{{ t('publishing') }} <code>{{ reviewed.plan.target }}</code></template>
               <template v-else-if="result">{{ t(result.state === 'published' ? 'publicationPushed' : 'publicationAlreadyPushed', { target: result.target }) }} <code>{{ result.revision.slice(0, 8) }}</code></template>
-              <template v-else>{{ t(preview?.plan.commits.length ? 'publicationReady' : 'noCommitsToPush') }} <code>{{ reviewed.plan.target }}</code> · <code>{{ reviewed.plan.revision.slice(0, 8) }}</code></template>
-            </dd>
-          </div>
-          <div>
-            <dt>{{ t('publicationLiveStage') }}</dt>
-            <dd v-if="deploymentError" class="error" role="alert">{{ deploymentError() }}</dd>
-            <dd v-else role="status" :class="deployment?.state === 'confirmed' && ! rechecking ? 'clean' : 'muted'">
-              {{ t(rechecking ? waiting ? 'publicationWaiting' : 'publicationCheckingLive' : publishing ? 'publicationCheckAfterPush' : deployment ? states[deployment.state] : 'publicationCheckingLive') }}
-            </dd>
-          </div>
-        </dl>
-      </div>
-      <button v-if="capabilities?.deployment && (result || preview && ! preview.plan.commits.length)" type="button" :disabled="busy" @click="recheck()">{{ t('recheckDeployment') }}</button>
+              <template v-else-if="preview">{{ t(preview.plan.commits.length ? 'publicationReady' : 'noCommitsToPush') }} <code>{{ preview.plan.target }}</code> · <code>{{ preview.plan.revision.slice(0, 8) }}</code></template>
+              <template v-else>{{ t(checking ? 'preparingPublication' : 'publicationNotReviewed') }}</template>
+            </p>
+          </dd>
+        </div>
+        <div>
+          <dt>{{ t('publicationLiveStage') }}</dt>
+          <dd>
+            <p v-if="deploymentError" class="error" role="alert">{{ deploymentError() }}</p>
+            <p v-else role="status" :class="deployment?.state === 'confirmed' && ! rechecking ? 'clean' : 'muted'">
+              {{ t(! capabilities?.deployment ? 'deploymentNotConfigured' : rechecking ? waiting ? 'publicationWaiting' : 'publicationCheckingLive' : publishing ? 'publicationCheckAfterPush' : deployment ? states[deployment.state] : 'publicationCheckAfterReview') }}
+            </p>
+          </dd>
+        </div>
+      </dl>
+      <button v-if="capabilities?.deployment" type="button" :disabled="! canRecheck" @click="recheck()">{{ t('recheckDeployment') }}</button>
     </section>
     <template v-if="preview">
       <ul v-if="preview.warnings.length" class="publish-list">
@@ -169,12 +172,15 @@ const recheck = async (waitForLive = false) => {
 <style scoped>
 .publish-heading { justify-content: space-between; }
 .publication-status { margin-bottom: 0; flex-wrap: wrap; align-items: center; }
-.publication-status-text { flex: 1 1 20rem; min-width: 0; }
-.publication-stages { display: grid; gap: .35rem; }
-.publication-stages > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .85rem; align-items: baseline; }
+.publication-stages { display: grid; flex: 1 1 25rem; min-width: 0; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .85rem; }
+.publication-stages > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
 .publication-stages dt { font-weight: 600; }
 .publication-status > button { background: var(--input); border-color: var(--border); }
-@media (max-width: 600px) { .publication-stages > div { grid-template-columns: minmax(0, 1fr); gap: .1rem; } }
+@media (max-width: 600px) {
+  .publication-stages { grid-template-columns: minmax(0, 1fr); }
+  .publication-stages > div { row-gap: .1rem; }
+  .publication-stages dd { min-block-size: 2lh; }
+}
 .publish-list { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 .publish-list li + li { margin-top: .35rem; }
 .wait-check { flex-direction: row; align-items: center; }

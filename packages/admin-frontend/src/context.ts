@@ -16,6 +16,8 @@ export interface AdminContext {
   drafts: ReturnType<typeof createDraftStore>
   refresh(): Promise<void>
   notice: ShallowRef<UiMessage | undefined>
+  toast: ShallowRef<UiMessage | undefined>
+  toastTarget: ShallowRef<HTMLElement | undefined>
 }
 
 export const adminContext: InjectionKey<AdminContext> = Symbol('admin')

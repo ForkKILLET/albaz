@@ -12,7 +12,7 @@ import IconButton from './IconButton.vue'
 import UnifiedDiff from './UnifiedDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
 
-const { client, notice, customCommitMessage } = useAdmin()
+const { client, toast, customCommitMessage } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
 const plan = shallowRef<PendingVersionCommit>()
 const rawManifest = ref(false)
@@ -55,7 +55,7 @@ const commit = async (summary?: string) => {
   error.value = undefined
   try {
     const result = await client.commitPending({ expectedRevision: plan.value.revision, ...(summary === undefined ? {} : { message: summary }) })
-    notice.value = result.state === 'committed' ? message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' }) : message('noPendingChanges')
+    toast.value = result.state === 'committed' ? message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' }) : message('noPendingChanges')
     await load()
   }
   catch (cause) {
