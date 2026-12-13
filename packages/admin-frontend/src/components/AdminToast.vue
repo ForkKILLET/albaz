@@ -35,7 +35,8 @@ watch([message, hovered, focused], ([current, mouse, focus], _, onCleanup) => {
   background: var(--surface); border: 1px solid var(--border); border-inline-start: 3px solid var(--success);
   border-radius: .4rem; box-shadow: 0 .25rem 1rem #0003;
 }
-.save-toast > button { flex: none; background: transparent; border-color: transparent; }
+.save-toast > button { flex: none; background: transparent; border: 0; border-radius: 50%; }
+.save-toast > button:is(:hover, :focus-visible) { background: var(--accent-soft); }
 .save-toast :deep(.icon-tip) { inset-block-start: auto; inset-block-end: calc(100% + var(--tip-gap)); }
 .save-toast :deep(.icon-tip)::before { inset: 100% 0 calc(-1 * var(--tip-gap) - 2px); }
 @media (max-width: 750px) {
