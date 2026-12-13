@@ -372,7 +372,7 @@
   "saveAndCommit": "保存并提交",
   "commit": "提交",
   "saveOnly": "仅保存",
-  "postRemoval": "移除文章",
+  "moreActions": "更多操作",
   "removePost": "移除文章",
   "retained": "正文文件将保留。",
   "confirmRemove": "从博客移除《{title}》？正文文件将保留。",

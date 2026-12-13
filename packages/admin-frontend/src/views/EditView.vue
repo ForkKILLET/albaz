@@ -76,6 +76,11 @@ const saveOptionsOpen = ref(false)
 const saveActions = useTemplateRef('saveActions')
 const saveOptionsTrigger = useTemplateRef('saveOptionsTrigger')
 const saveOptionsPanelId = `${editorId}-save-options`
+const moreActionsOpen = ref(false)
+const moreActions = useTemplateRef('moreActions')
+const moreActionsTrigger = useTemplateRef('moreActionsTrigger')
+const moreActionsPanelId = `${editorId}-more-actions`
+const retainedId = `${editorId}-retained`
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
 const committing = ref(false)
 const contentPathEdited = ref(false)
@@ -102,16 +107,22 @@ const saveSizing = computed(() => [t(localSaveVerb.value), t('saving'), ...(capa
 const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
+const removeDisabled = computed(() => actionDisabled.value || dirty.value)
 const closeSaveOptions = (focus = false) => {
   saveOptionsOpen.value = false
   if (focus) saveOptionsTrigger.value?.$el.focus()
 }
-// A label click can blur the trigger before the browser focuses and toggles its checkbox.
-const closeSaveOptionsFromOutside = (event: Event) => {
-  const actions = saveActions.value
-  if (saveOptionsOpen.value && actions && ! event.composedPath().includes(actions)) closeSaveOptions()
+const closeMoreActions = (focus = false) => {
+  moreActionsOpen.value = false
+  if (focus) moreActionsTrigger.value?.$el.focus()
 }
-watch(editing, current => { if (! current) closeSaveOptions() })
+// A label click can blur the trigger before the browser focuses and toggles its checkbox.
+const closePopoversFromOutside = (event: Event) => {
+  const path = event.composedPath()
+  if (saveOptionsOpen.value && saveActions.value && ! path.includes(saveActions.value)) closeSaveOptions()
+  if (moreActionsOpen.value && moreActions.value && ! path.includes(moreActions.value)) closeMoreActions()
+}
+watch(editing, current => { if (! current) { closeSaveOptions(); closeMoreActions() } })
 const requestSave = () => {
   if (! editing.value || primaryDisabled.value) return
   if (commitOnly.value) {
@@ -475,7 +486,8 @@ const refreshCreationRevision = async () => {
 }
 
 const remove = async () => {
-  if (! original.value || busy.value || dirty.value || conflict.value || savedButUnavailable.value) return
+  if (! original.value || removeDisabled.value) return
+  closeMoreActions(true)
   if (! window.confirm(t('confirmRemove', { title: original.value.post.title }))) return
   busy.value = true
   error.value = undefined
@@ -513,16 +525,16 @@ onMounted(() => {
   void load()
   window.addEventListener('beforeunload', beforeUnload)
   window.addEventListener('keydown', shortcuts)
-  document.addEventListener('pointerdown', closeSaveOptionsFromOutside)
-  document.addEventListener('focusin', closeSaveOptionsFromOutside)
+  document.addEventListener('pointerdown', closePopoversFromOutside)
+  document.addEventListener('focusin', closePopoversFromOutside)
 })
 onBeforeUnmount(() => {
   if (immersive.value) toastTarget.value = undefined
   if (draftTimer) persistDraft()
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('keydown', shortcuts)
-  document.removeEventListener('pointerdown', closeSaveOptionsFromOutside)
-  document.removeEventListener('focusin', closeSaveOptionsFromOutside)
+  document.removeEventListener('pointerdown', closePopoversFromOutside)
+  document.removeEventListener('focusin', closePopoversFromOutside)
 })
 
 const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
@@ -543,28 +555,39 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <p role="status" :class="dirty && draftStatus === 'localDraftTemporary' ? 'draft-status' : 'editor-sr-only'">{{ draftFeedback }}</p>
     </div>
     <div class="actions">
-      <RouterLink v-if="id && capabilities?.publish" class="button" :aria-disabled="busy || movingContent || undefined"
-        :to="{ name: 'versions', query: { view: 'publish', post: id } }"
-        @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
       <IconButton v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :icon="dirty ? 'x' : 'sync'"
         :label="t(dirty ? 'discardDraft' : 'reloadArticle')" :class="{ 'discard-action': dirty }"
         :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload" />
-      <div v-if="editing" ref="saveActions" class="save-actions" :class="{ 'with-options': capabilities?.git }"
-        @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }">
-        <button type="button" class="primary stable-action" :disabled="primaryDisabled" @click="closeSaveOptions(); requestSave()">
-          <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
-          <span>{{ saveLabel }}</span>
-        </button>
-        <template v-if="capabilities?.git">
-          <IconButton ref="saveOptionsTrigger" class="save-options-trigger" icon="chevron-down" :label="t('saveOptions')"
-            :aria-expanded="saveOptionsOpen" :aria-controls="saveOptionsPanelId" @click="saveOptionsOpen = ! saveOptionsOpen" />
-          <div v-show="saveOptionsOpen" :id="saveOptionsPanelId" class="save-options-panel">
-            <p class="muted">{{ t('savePreferencesScope') }}</p>
-            <label class="checkbox-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /><span>{{ t('commitOnSave') }}</span></label>
-            <label class="checkbox-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /><span>{{ t('customCommitMessage') }}</span></label>
-            <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
+      <RouterLink v-if="id && capabilities?.publish" class="button" :aria-disabled="busy || movingContent || undefined"
+        :to="{ name: 'versions', query: { view: 'publish', post: id } }"
+        @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
+      <div v-if="editing" class="actions editor-save-actions">
+        <div ref="saveActions" class="save-actions" :class="{ 'with-options': capabilities?.git }"
+          @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }">
+          <button type="button" class="primary stable-action" :disabled="primaryDisabled" @click="closeSaveOptions(); requestSave()">
+            <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
+            <span>{{ saveLabel }}</span>
+          </button>
+          <template v-if="capabilities?.git">
+            <IconButton ref="saveOptionsTrigger" class="save-options-trigger" icon="chevron-down" :label="t('saveOptions')"
+              :aria-expanded="saveOptionsOpen" :aria-controls="saveOptionsPanelId" @click="saveOptionsOpen = ! saveOptionsOpen" />
+            <div v-show="saveOptionsOpen" :id="saveOptionsPanelId" class="save-options-panel">
+              <p class="muted">{{ t('savePreferencesScope') }}</p>
+              <label class="checkbox-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /><span>{{ t('commitOnSave') }}</span></label>
+              <label class="checkbox-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /><span>{{ t('customCommitMessage') }}</span></label>
+              <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
+            </div>
+          </template>
+        </div>
+        <div v-if="id" ref="moreActions" class="more-actions"
+          @keydown.esc="event => { if (moreActionsOpen) { event.stopPropagation(); event.preventDefault(); closeMoreActions(true) } }">
+          <IconButton ref="moreActionsTrigger" class="more-actions-trigger" icon="ellipsis" :label="t('moreActions')"
+            :aria-expanded="moreActionsOpen" :aria-controls="moreActionsPanelId" @click="moreActionsOpen = ! moreActionsOpen" />
+          <div v-show="moreActionsOpen" :id="moreActionsPanelId" class="more-actions-panel">
+            <button type="button" class="danger-button" :disabled="removeDisabled" :aria-describedby="retainedId" @click="remove">{{ t('removePost') }}</button>
+            <p :id="retainedId" class="muted small">{{ t('retained') }}</p>
           </div>
-        </template>
+        </div>
       </div>
     </div>
   </div>
@@ -685,10 +708,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <section v-if="id && capabilities?.git" v-show="activeTab === 'history'" :id="panelId('history')" role="tabpanel" :aria-labelledby="tabId('history')">
         <CommitHistory v-if="activeTab === 'history'" :post-id="id" :draft-dirty="dirty" :restore-disabled="actionDisabled" @restore="restoreDraft" />
       </section>
-      <section v-if="! isNew && activeTab !== 'history'" class="remove-post" :aria-label="t('postRemoval')">
-        <button type="button" class="danger-button" :disabled="busy || movingContent || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>
-        <p class="muted small">{{ t('retained') }}</p>
-      </section>
     </form>
   </template>
 </template>
@@ -727,21 +746,24 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .file-path { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
 .readonly-path { font-size: .875rem; color: var(--muted); background: var(--surface); }
+.editor-save-actions { flex-wrap: nowrap; }
 .save-actions { position: relative; display: inline-flex; }
 .save-actions.with-options > .primary { border-start-end-radius: 0; border-end-end-radius: 0; }
 .save-options-trigger { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0; color: var(--link); }
-.save-options-trigger[aria-expanded="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--color-primary); }
-.save-options-trigger[aria-expanded="true"] :deep(.icon-tip) { display: none; }
+:is(.save-options-trigger, .more-actions-trigger)[aria-expanded="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--color-primary); }
+:is(.save-options-trigger, .more-actions-trigger)[aria-expanded="true"] :deep(.icon-tip) { display: none; }
 .discard-action { color: var(--danger); }
 .stable-action { display: inline-grid; align-items: center; }
 .stable-action > span { grid-area: 1 / 1; }
 .stable-action .action-sizer { visibility: hidden; }
 .actions .button[aria-disabled="true"] { opacity: .5; cursor: default; }
-.save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
+.save-options-panel, .more-actions-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
+.save-options-panel { width: min(19rem, calc(100vw - 2rem)); }
 .save-options-panel button { margin-top: .4rem; }
-.remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
+.more-actions { position: relative; }
+.more-actions-panel { display: grid; gap: .35rem; width: min(15rem, calc(100vw - 2rem)); }
 .full-width { grid-column: 1 / -1; }
-.danger-button { color: var(--danger); }
+.danger-button { color: var(--danger); text-align: start; }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
 @media (max-width: 750px) {
   .mode-split { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
@@ -751,6 +773,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 @media (max-width: 600px) {
   .metadata-fields, .file-fields, .content-path-control { grid-template-columns: minmax(0, 1fr); }
   .page-heading { position: relative; }
-  .save-actions { position: static; }
+  .save-actions, .more-actions { position: static; }
 }
 </style>

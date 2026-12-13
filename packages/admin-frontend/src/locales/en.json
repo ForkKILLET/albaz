@@ -372,7 +372,7 @@
   "saveAndCommit": "Save and commit",
   "commit": "Commit",
   "saveOnly": "Save only",
-  "postRemoval": "Post removal",
+  "moreActions": "More actions",
   "removePost": "Remove post",
   "retained": "The article's content file is retained.",
   "confirmRemove": "Remove “{title}” from the blog? The content file will be retained.",
