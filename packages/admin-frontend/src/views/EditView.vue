@@ -485,8 +485,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .file-path { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
 .save-options { position: relative; }
-.save-options summary::after { content: ''; width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-.1rem) rotate(45deg); margin-inline-start: .6rem; }
-.save-options summary::-webkit-details-marker { display: none; }
+.save-options summary::before { order: 1; margin-inline: .15rem 0; }
 .save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
 .save-options-panel button { margin-top: .4rem; }
 .remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }

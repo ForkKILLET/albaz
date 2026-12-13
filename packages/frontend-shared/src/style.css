@@ -61,6 +61,26 @@ a:hover {
   outline-offset: 2px;
 }
 
+summary {
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: '';
+  display: inline-block;
+  inline-size: .45em;
+  block-size: .45em;
+  margin-inline: .15em .65em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  vertical-align: .13em;
+  transform: rotate(-45deg);
+  color: var(--link);
+  flex: none;
+}
+details[open] > summary::before { transform: translateY(-.1em) rotate(45deg); }
+
 .tags {
   display: flex;
   flex-wrap: wrap;
