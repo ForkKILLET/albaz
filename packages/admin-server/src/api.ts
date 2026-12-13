@@ -7,7 +7,7 @@ import {
   openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
-import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
+import { addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
@@ -128,7 +128,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     }
     let sharedIndex = false
     const filesFor = (post: ManifestV1['posts'][number]) => [post.content.path, ...postDependencyPaths(post)]
-    let defaultMessage = 'albaz: update blog data'
+    let defaultMessage = blogDataCommitMessage
     if (postId !== undefined) {
       const post = manifest.posts.find(item => item.id === postId)
       if (! post) throw new PostNotFoundError(postId)
@@ -151,6 +151,9 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       for (const post of [...manifest.posts, ...(before?.posts ?? [])]) for (const file of filesFor(post)) paths.add(file)
     }
     const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? defaultMessage, postId === undefined)
+    if (postId === undefined && options.commitMessage === undefined) {
+      plan.message = adapter.suggestPendingMessage(previous ? before : null, manifest, plan.files) ?? defaultMessage
+    }
     const index = plan.files.find(file => file.path === MANIFEST_PATH)
     if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
     if (index && sharedIndex) index.blocked ??= 'shared-index'

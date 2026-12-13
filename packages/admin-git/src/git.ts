@@ -10,6 +10,7 @@ import type { BlogReader, PendingVersionCommit, PendingVersionFile, VersionContr
 import type { ManifestPostV1 } from '@albaz/schema'
 import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
 import { GitAdapterError } from './errors'
+import { suggestCommitMessage } from './mutation'
 
 const execute = promisify(execFile)
 
@@ -322,6 +323,12 @@ export class GitAdapter implements VersionControlAdapter {
     const { parent, files } = await this.committedFiles(hash)
     const [before, after] = await Promise.all([this.manifestAt(parent), this.manifestAt(hash)])
     return this.describeChanges(before, after, files)
+  }
+
+  suggestPendingMessage(before: ManifestV1 | null | undefined, after: ManifestV1, files: readonly GitFileStatus[]): string | null {
+    return suggestCommitMessage(this.describeChanges(before, after, files.map(file => ({
+      path: this.repoPath(file.path), kind: file.worktree === 'D' ? 'removed' : ['?', 'A'].includes(file.worktree) ? 'added' : 'modified',
+    }))))
   }
 
   async changedPostCount(head: string, base?: string): Promise<number | null> {

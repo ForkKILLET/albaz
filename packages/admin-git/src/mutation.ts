@@ -2,9 +2,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import { PostNotFoundError, RevisionConflictError, revisionOf } from '@albaz/admin-core'
-import type { BlogRepository, MutationResult } from '@albaz/admin-core'
+import type { BlogRepository, CommitChanges, MutationResult } from '@albaz/admin-core'
 import { MANIFEST_PATH } from '@albaz/schema'
-import type { ManifestV1 } from '@albaz/schema'
+import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
 
@@ -21,11 +21,25 @@ export class GitCommitError extends GitAdapterError {
 
 export type GitCommitMessage = string | ((before: ManifestV1, after: ManifestV1) => string)
 
+export const blogDataCommitMessage = 'albaz: update blog data'
+
+const articleCommitMessage = (before?: ManifestPostV1, after?: ManifestPostV1): string => {
+  if (before && after) return `albaz: update ${before.route.path}${after.route.path !== before.route.path ? ` → ${after.route.path}` : ''}`
+  if (after) return `albaz: create ${after.route.path}`
+  return before ? `albaz: remove ${before.route.path}` : blogDataCommitMessage
+}
+
+export const suggestCommitMessage = (changes: CommitChanges): string | null => {
+  if (! changes.blog && ! changes.manifest && ! changes.posts.length) return null
+  if (changes.blog || changes.posts.length !== 1 || changes.otherFiles.length) return blogDataCommitMessage
+  const [post] = changes.posts
+  return articleCommitMessage(post.before, post.after)
+}
+
 export const postUpdateCommitMessage = (selector: { id: string } | { routePath: string }) => (before: ManifestV1, after: ManifestV1): string => {
   const post = before.posts.find(post => 'id' in selector ? post.id === selector.id : post.route.path === selector.routePath)
   if (! post) throw new PostNotFoundError('id' in selector ? selector.id : selector.routePath)
-  const next = after.posts.find(entry => entry.id === post.id)?.route.path
-  return `albaz: update ${post.route.path}${next && next !== post.route.path ? ` → ${next}` : ''}`
+  return articleCommitMessage(post, after.posts.find(entry => entry.id === post.id))
 }
 
 /** Git wraps persistence rather than individual domain commands. */

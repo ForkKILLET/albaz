@@ -378,7 +378,7 @@ describe('local admin HTTP API', () => {
     expect(create.status).toBe(200)
     expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
     const reviewed = (await request('/git/commit/plan')).body
-    expect(reviewed).toMatchObject({ branch: 'main', files: [{ path: '@albaz/index.json' }, { path: 'notes/new.md', patch: expect.stringContaining('+New article') }], excluded: [{ path: 'unrelated.txt' }] })
+    expect(reviewed).toMatchObject({ branch: 'main', message: 'albaz: create new', files: [{ path: '@albaz/index.json' }, { path: 'notes/new.md', patch: expect.stringContaining('+New article') }], excluded: [{ path: 'unrelated.txt' }] })
     await fs.writeFile(path.join(data, 'notes/new.md'), 'Different article')
     expect(await request('/git/commit', 'POST', { expectedRevision: reviewed.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
     expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
@@ -387,6 +387,21 @@ describe('local admin HTTP API', () => {
     expect(committed).toMatchObject({ status: 200, body: { state: 'committed', message: 'Reviewed changes', paths: ['@albaz/index.json', 'notes/new.md'] } })
     expect(git(data, 'diff', '--cached', '--name-only')).toBe('unrelated.txt')
     expect(git(data, 'show', 'HEAD:notes/new.md')).toBe('New article')
+  })
+
+  it('names global article-only commits by route and uses a general summary for mixed changes', async () => {
+    initGit()
+    const update = async (route: string, patch: unknown) => (await request(route, 'PATCH', {
+      expected: { manifestRevision: (await snapshot()).revision }, patch, commit: false,
+    })).status
+    expect(await update(postPath, { routePath: 'new/hello' })).toBe(200)
+    const renamed = (await request('/git/commit/plan')).body
+    expect(renamed.message).toBe('albaz: update hello → new/hello')
+    expect(await request('/git/commit', 'POST', { expectedRevision: renamed.revision })).toMatchObject({ status: 200 })
+    expect((await request(postPath, 'DELETE', { expectedManifestRevision: (await snapshot()).revision })).status).toBe(200)
+    expect((await request('/git/commit/plan')).body.message).toBe('albaz: remove new/hello')
+    expect(await update('/posts/other-id', { title: 'Other change' })).toBe(200)
+    expect((await request('/git/commit/plan')).body.message).toBe('albaz: update blog data')
   })
 
   it('blocks staged blog files, then previews moved and removed content', async () => {

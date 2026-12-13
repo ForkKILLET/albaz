@@ -1706,7 +1706,7 @@ test('reviews and commits saved files without pulling in unrelated staged work',
   await commit.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('textbox')).toHaveCount(0)
-  await expect(dialog).toContainText('albaz: update blog data')
+  await expect(dialog).toContainText('albaz: update welcome')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(git('rev-parse', 'HEAD')).toBe(head)
 
