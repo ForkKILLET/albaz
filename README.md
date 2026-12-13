@@ -6,6 +6,22 @@ Albaz 是一套用本地文件写作、用静态网站发布的博客工具。�
 - 阅读：公开博客支持搜索和多标签筛选。Markdown 文章之间可以用普通相对链接互相引用。
 - 发布：可以手动上传数据，也可以通过 Git 发布。管理界面能查看提交前后的差异，并区分已推送和已在线上生效。
 
+## 界面截图
+
+以下截图来自 ForkKILLET 的博客数据。
+
+**写作：Markdown 分屏编辑与实时预览**
+
+![管理界面左侧编辑 Markdown，右侧预览文章](docs/screenshots/admin-editor.png)
+
+**阅读：在浏览器中渲染 Typst 正文和公式**
+
+![公开博客中的 Typst 文章，包含中文正文与数学公式](docs/screenshots/blog-typst.png)
+
+**发布：审阅待推送提交，分别检查 Git 推送、线上部署和正文依赖**
+
+![发布审阅界面显示待推送提交以及线上部署和正文依赖的状态](docs/screenshots/admin-release.png)
+
 ## 快速体验
 
 需要 pnpm 及 Node.js 20.19+（20.x）或 22.12+。
