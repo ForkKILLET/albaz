@@ -94,7 +94,7 @@ export interface PublicationPreview {
   deployment: PublicationConfirmation
 }
 
-export type PublicationResult = PublishResult & PublicationPreview
+export type PublicationResult = PublishResult & Pick<PublicationPreview, 'plan' | 'warnings'>
 
 export type FileChangeKind = 'created' | 'modified' | 'deleted'
 

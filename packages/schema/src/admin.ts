@@ -99,8 +99,6 @@ export const AdminPublish = z.strictObject({
     sourceBranch: z.string(),
     settingsRevision: z.string().optional(),
   }),
-  wait: z.boolean().optional(),
-  timeout: z.number().int().min(1).max(300).default(60),
 })
 export type AdminPublish = z.input<typeof AdminPublish>
 

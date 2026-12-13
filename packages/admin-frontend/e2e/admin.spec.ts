@@ -286,15 +286,48 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   expect(remoteHead()).toBe(initial)
   await review.click()
   await expect(page.getByText('Changed title', { exact: false })).toBeVisible()
+  const status = page.getByRole('region', { name: 'Publication status' })
+  let resumePush!: () => void
+  const resumeGit = new Promise<void>(resolve => { resumePush = resolve })
+  await page.route('**/api/v1/publish', async route => {
+    await resumeGit
+    await route.continue()
+  }, { times: 1 })
+  let resumeCheck!: () => void
+  const resume = new Promise<void>(resolve => { resumeCheck = resolve })
+  await page.route('**/api/v1/publish/deployment?*', async route => {
+    await resume
+    await route.continue()
+  }, { times: 1 })
   await push.click()
   await dialog.getByRole('button', { name: 'Push commits' }).click()
-  await expect(page.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
-  await expect(page.getByText('The live site does not match this version yet.', { exact: true })).toBeVisible()
-  expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  try {
+    await expect(status.getByText('Pushing to origin/main', { exact: true })).toBeVisible()
+    await expect(status).toBeInViewport()
+    expect(remoteHead()).toBe(initial)
+    resumePush()
+    await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
+    await expect(status.getByText('Checking the live site…', { exact: true })).toBeVisible()
+    expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  }
+  finally { resumePush(); resumeCheck() }
+  await expect(status.getByText('The live site does not match this version yet.', { exact: true })).toBeVisible()
   liveManifest = await fs.readFile(manifestPath)
   await page.getByRole('button', { name: 'Recheck live site' }).click()
-  await expect(page.getByText('The live site matches this version.', { exact: true })).toBeVisible()
+  await expect(status.getByText('The live site matches this version.', { exact: true })).toBeVisible()
+  await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
   expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  await commit('Waited title')
+  await review.click()
+  await expect(page.getByText('Waited title', { exact: false })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Wait for the live version' }).check()
+  await push.click()
+  await dialog.getByRole('button', { name: 'Push commits' }).click()
+  await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
+  await expect(status.getByText('Waiting for this version to go live…', { exact: true })).toBeVisible()
+  expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  liveManifest = await fs.readFile(manifestPath)
+  await expect(status.getByText('The live site matches this version.', { exact: true })).toBeVisible({ timeout: 10_000 })
   await page.getByRole('link', { name: 'Posts', exact: false }).click()
   await expect(page.getByRole('cell', { name: /Matches live site/ })).toBeVisible()
   await page.getByRole('link', { name: 'Versions', exact: true }).click()

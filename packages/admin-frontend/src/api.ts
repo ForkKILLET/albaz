@@ -1,7 +1,7 @@
 import type {
   BlogSnapshot, CommitChanges, ContentMovePlan, ContentMoveResult, ContentStatusReport, ContentSyncResult, DeploymentReport, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
-  PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
+  PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost } from '@albaz/schema'
 
@@ -102,8 +102,9 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       invalidateDeployment()
       return result
     },
-    checkPublication: async (revision: string) => {
-      const result = await json<PublicationResult['deployment']>('/publish/deployment?' + new URLSearchParams({ revision }))
+    checkPublication: async (revision: string, wait = false) => {
+      const query = new URLSearchParams({ revision, ...(wait ? { wait: 'true' } : {}) })
+      const result = await json<PublicationConfirmation>('/publish/deployment?' + query)
       invalidateDeployment()
       return result
     },

@@ -195,7 +195,10 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         if (! current.publish) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
         const revision = commitHash(url.searchParams.get('revision'))
         const reader = await (await openGit()).reader(revision)
-        return createPublicationCheck(reader, current.resolve ?? (() => undefined))(AbortSignal.timeout(15_000))
+        const check = createPublicationCheck(reader, current.resolve ?? (() => undefined))
+        return current.resolve && url.searchParams.get('wait') === 'true'
+          ? waitForPublication(check, 60_000)
+          : check(AbortSignal.timeout(15_000))
       }
       case 'POST /api/v1/publish/plan': {
         const { adapter, preview, warnings, check } = await publication(await deployment())
@@ -208,15 +211,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const { expected } = command
         const current = await deployment()
         if (expected.settingsRevision !== current.revision) throw new HttpError(409, 'git_publish_plan_stale', 'Publication settings changed; prepare a new plan')
-        const { adapter, plan, preview, warnings, check } = await publication(current)
+        const { adapter, plan, preview, warnings } = await publication(current)
         if (expected.target !== plan.target || expected.revision !== plan.revision || expected.remoteRevision !== plan.remoteRevision || expected.sourceBranch !== plan.sourceBranch) {
           throw new HttpError(409, 'git_publish_plan_stale', 'Publication changed; prepare a new plan')
         }
-        if (command.wait && (await check(AbortSignal.timeout(15_000))).state === 'not-configured') throw new HttpError(409, 'deployment_not_configured', 'Waiting requires a deployed data endpoint')
         if ((await deployment()).revision !== current.revision) throw new HttpError(409, 'git_publish_plan_stale', 'Publication settings changed; prepare a new plan')
         const result = await adapter.publish(plan)
-        const confirmation = command.wait ? await waitForPublication(check, command.timeout * 1000) : await check(AbortSignal.timeout(15_000))
-        return { ...result, plan: preview, warnings, deployment: confirmation }
+        return { ...result, plan: preview, warnings }
       }
     }
 

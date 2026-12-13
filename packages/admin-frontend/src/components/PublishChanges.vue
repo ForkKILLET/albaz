@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { PublicationConfirmation, PublicationPreview, PublicationResult } from '@albaz/admin-core/models'
 import { ApiError } from '../api'
@@ -16,16 +16,21 @@ const { client, capabilities, snapshot } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const preview = shallowRef<PublicationPreview>()
 const result = shallowRef<PublicationResult>()
+const deployment = shallowRef<PublicationConfirmation>()
 const error = shallowRef<UiMessage>()
+const deploymentError = shallowRef<UiMessage>()
 const checking = ref(false)
 const rechecking = ref(false)
 const publishing = ref(false)
 const confirming = ref(false)
 const wait = ref(false)
+const waiting = ref(false)
+const statusBar = useTemplateRef('statusBar')
 const expanded = ref<string>()
 const dirty = ref(false)
 const article = computed(() => snapshot.value?.manifest.posts.find(post => post.id === props.focusedPost))
 const busy = computed(() => checking.value || publishing.value || rechecking.value)
+const reviewed = computed(() => result.value ?? preview.value)
 const states = {
   confirmed: 'publicationConfirmed', pending: 'publicationPending', unknown: 'publicationUnknown',
   timeout: 'publicationTimeout', 'not-configured': 'deploymentNotConfigured',
@@ -33,15 +38,26 @@ const states = {
 onBeforeRouteLeave(() => ! publishing.value)
 onBeforeRouteUpdate(() => ! publishing.value)
 
+const revealStatus = async () => {
+  await nextTick()
+  statusBar.value?.scrollIntoView({ block: 'nearest' })
+  statusBar.value?.focus({ preventScroll: true })
+}
+
 const prepare = async () => {
   if (busy.value) return
   checking.value = true
   preview.value = undefined
   result.value = undefined
+  deployment.value = undefined
+  deploymentError.value = undefined
   error.value = undefined
   expanded.value = undefined
   dirty.value = false
-  try { preview.value = await client.planPublish(props.focusedPost) }
+  try {
+    preview.value = await client.planPublish(props.focusedPost)
+    deployment.value = preview.value.deployment
+  }
   catch (cause) {
     dirty.value = cause instanceof ApiError && cause.code === 'git_publish_dirty'
     if (! dirty.value) error.value = describeError(cause)
@@ -55,11 +71,12 @@ const publish = async () => {
   const { target, revision, remoteRevision, sourceBranch, settingsRevision } = preview.value.plan
   publishing.value = true
   error.value = undefined
+  deployment.value = undefined
+  deploymentError.value = undefined
+  const waitForLive = wait.value && !! capabilities.value?.deployment
+  void revealStatus()
   try {
-    result.value = await client.publish({
-      expected: { target, revision, remoteRevision, sourceBranch, settingsRevision },
-      wait: wait.value && !! capabilities.value?.deployment,
-    })
+    result.value = await client.publish({ expected: { target, revision, remoteRevision, sourceBranch, settingsRevision } })
     preview.value = undefined
   }
   catch (cause) {
@@ -69,20 +86,20 @@ const publish = async () => {
       ? message('publicationPlanChanged') : describeError(cause)
   }
   finally { publishing.value = false }
+  if (result.value) await recheck(waitForLive)
 }
 onMounted(() => { if (props.focusedPost) void prepare() })
 
-const recheck = async () => {
-  const reviewed = result.value ?? preview.value
-  if (! reviewed || busy.value) return
+const recheck = async (waitForLive = false) => {
+  if (! reviewed.value || busy.value) return
+  const { revision } = reviewed.value.plan
   rechecking.value = true
-  error.value = undefined
+  waiting.value = waitForLive
+  deploymentError.value = undefined
   try {
-    const deployment = await client.checkPublication(reviewed.plan.revision)
-    if (result.value) result.value = { ...result.value, deployment }
-    else if (preview.value) preview.value = { ...preview.value, deployment }
+    deployment.value = await client.checkPublication(revision, waitForLive)
   }
-  catch (cause) { error.value = describeError(cause) }
+  catch (cause) { deploymentError.value = describeError(cause) }
   finally { rechecking.value = false }
 }
 </script>
@@ -96,16 +113,34 @@ const recheck = async () => {
         <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
       </div>
     </div>
-    <p v-if="busy" role="status">{{ t(publishing ? 'publishing' : rechecking ? 'checkingDeployment' : 'preparingPublication') }}</p>
-    <p v-if="error" class="error" role="alert">{{ error() }}</p>
-    <p v-if="dirty" class="error" role="alert">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink></p>
-    <template v-if="result">
-      <p role="status">{{ t(result.state === 'published' ? 'publicationPushed' : 'publicationAlreadyPushed', { target: result.target }) }} <code>{{ result.revision.slice(0, 8) }}</code></p>
-      <p role="status" :class="result.deployment.state === 'confirmed' ? 'clean' : 'muted'">{{ t(states[result.deployment.state]) }}</p>
-    </template>
+    <section v-if="busy || error || dirty || reviewed" ref="statusBar" class="notice publication-status" tabindex="-1" :aria-label="t('publicationStatus')">
+      <div class="publication-status-text">
+        <p v-if="checking" role="status">{{ t('preparingPublication') }}</p>
+        <p v-if="error || dirty" class="error" role="alert">
+          <template v-if="dirty">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink></template>
+          <template v-else>{{ error?.() }}</template>
+        </p>
+        <dl v-if="reviewed" class="publication-stages">
+          <div>
+            <dt>{{ t('publicationGitStage') }}</dt>
+            <dd role="status" :class="{ clean: !! result }">
+              <template v-if="publishing">{{ t('publishing') }} <code>{{ reviewed.plan.target }}</code></template>
+              <template v-else-if="result">{{ t(result.state === 'published' ? 'publicationPushed' : 'publicationAlreadyPushed', { target: result.target }) }} <code>{{ result.revision.slice(0, 8) }}</code></template>
+              <template v-else>{{ t(preview?.plan.commits.length ? 'publicationReady' : 'noCommitsToPush') }} <code>{{ reviewed.plan.target }}</code> · <code>{{ reviewed.plan.revision.slice(0, 8) }}</code></template>
+            </dd>
+          </div>
+          <div>
+            <dt>{{ t('publicationLiveStage') }}</dt>
+            <dd v-if="deploymentError" class="error" role="alert">{{ deploymentError() }}</dd>
+            <dd v-else role="status" :class="deployment?.state === 'confirmed' && ! rechecking ? 'clean' : 'muted'">
+              {{ t(rechecking ? waiting ? 'publicationWaiting' : 'publicationCheckingLive' : publishing ? 'publicationCheckAfterPush' : deployment ? states[deployment.state] : 'publicationCheckingLive') }}
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <button v-if="capabilities?.deployment && (result || preview && ! preview.plan.commits.length)" type="button" :disabled="busy" @click="recheck()">{{ t('recheckDeployment') }}</button>
+    </section>
     <template v-if="preview">
-      <p>{{ t('publicationTarget') }}: <code>{{ preview.plan.target }}</code> · <code>{{ preview.plan.revision.slice(0, 8) }}</code></p>
-      <p class="muted">{{ t(states[preview.deployment.state]) }}</p>
       <ul v-if="preview.warnings.length" class="publish-list">
         <li v-for="(warning, index) in preview.warnings" :key="index">{{ warning.message }}</li>
       </ul>
@@ -124,11 +159,7 @@ const recheck = async () => {
           <button type="button" class="primary" :disabled="busy" @click="confirming = true">{{ t('pushCommits') }}</button>
         </div>
       </template>
-      <p v-else class="muted">{{ t('noCommitsToPush') }}</p>
     </template>
-    <div v-if="capabilities?.deployment && (result || preview && ! preview.plan.commits.length)" class="actions">
-      <button type="button" :disabled="busy" @click="recheck">{{ t('recheckDeployment') }}</button>
-    </div>
     <CommitDialog v-if="confirming && preview" :title="t('pushCommits')" :custom="false" @cancel="confirming = false" @confirm="publish">
       <p>{{ t('confirmPublication', { target: preview.plan.target }) }}</p>
     </CommitDialog>
@@ -137,6 +168,13 @@ const recheck = async () => {
 
 <style scoped>
 .publish-heading { justify-content: space-between; }
+.publication-status { margin-bottom: 0; flex-wrap: wrap; align-items: center; }
+.publication-status-text { flex: 1 1 20rem; min-width: 0; }
+.publication-stages { display: grid; gap: .35rem; }
+.publication-stages > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .85rem; align-items: baseline; }
+.publication-stages dt { font-weight: 600; }
+.publication-status > button { background: var(--input); border-color: var(--border); }
+@media (max-width: 600px) { .publication-stages > div { grid-template-columns: minmax(0, 1fr); gap: .1rem; } }
 .publish-list { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 .publish-list li + li { margin-top: .35rem; }
 .wait-check { flex-direction: row; align-items: center; }

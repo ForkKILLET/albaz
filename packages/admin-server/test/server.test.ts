@@ -276,7 +276,10 @@ describe('local admin HTTP API', () => {
     const expected = { target, revision, remoteRevision, sourceBranch }
     expect((await request('/publish', 'POST', { expected: { ...expected, revision: initial } })).status).toBe(409)
     expect(git(remote, 'rev-parse', 'main')).toBe(initial)
-    expect(await request('/publish', 'POST', { expected })).toMatchObject({ status: 200, body: { state: 'published', revision, deployment: { state: 'pending' } } })
+    const pushed = await request('/publish', 'POST', { expected })
+    expect(pushed).toMatchObject({ status: 200, body: { state: 'published', revision } })
+    expect(pushed.body).not.toHaveProperty('deployment')
+    expect(await request(`/publish/deployment?revision=${revision}`)).toMatchObject({ status: 200, body: { state: 'pending' } })
     expect(git(remote, 'rev-parse', 'main')).toBe(revision)
     expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'published' } }, { deployment: { state: 'published' } }] })
   })
