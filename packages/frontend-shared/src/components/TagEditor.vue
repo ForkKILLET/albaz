@@ -27,14 +27,14 @@ const updateOverflow = () => {
   clippedEnd.value = row.scrollWidth - row.clientWidth - row.scrollLeft > 1
 }
 watch([scrollport, chips], ([row, content], _, onCleanup) => {
-  if (! filter.value || ! row || ! content) return
+  if (! row || ! content) return
   const observer = new ResizeObserver(updateOverflow)
   observer.observe(row)
   observer.observe(content)
   onCleanup(() => observer.disconnect())
 })
 const revealChip = (event: FocusEvent) => {
-  if (filter.value && event.target instanceof HTMLElement) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  if (event.target instanceof HTMLElement) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
 const trimmedQuery = computed(() => query.value.trim())
@@ -155,8 +155,7 @@ const onKeydown = (event: KeyboardEvent) => {
 </template>
 
 <style scoped>
-.tag-editor, .tag-field { display: grid; gap: .5rem; min-width: 0; }
-.tag-editor { gap: .3rem; }
+.tag-editor { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
 .tag-label { min-width: 0; }
 .icon-button.tag-remove {
@@ -193,31 +192,29 @@ const onKeydown = (event: KeyboardEvent) => {
 .tag-remove:hover:not(:disabled) .tag-remove-circle { background: var(--accent-soft); }
 .tag-remove:focus-visible { outline: none; }
 .tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.tag-control { position: relative; max-width: 25rem; }
+.tag-control { position: relative; min-width: 0; }
 .tag-suggestions li { cursor: pointer; min-height: var(--control-height); display: flex; align-items: center; padding: .35rem .5rem; border-radius: .2rem; overflow-wrap: anywhere; }
 .tag-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--accent-soft); color: var(--link); }
 .tag-suggestions .new-tag-option { justify-content: space-between; gap: .5rem; color: var(--success); }
 .tag-suggestions .new-tag-option:is(:hover, [aria-selected="true"]) { background: color-mix(in srgb, var(--success) 13%, var(--input)); }
 .new-tag-option svg { flex: none; }
 .no-tag-matches { padding: .45rem .75rem; color: var(--muted); }
-.tag-filter { font-size: .875rem; }
-.tag-filter .tag-control, .tag-filter .tag-input { min-width: 0; max-width: none; }
-.tag-filter .tag-field {
+.tag-field {
   display: flex; align-items: center; gap: .3rem; min-height: var(--control-height);
   border: 1px solid var(--border); border-radius: .3rem; padding: .15rem .4rem; background: var(--input);
 }
-.tag-filter .tag-field:has(input:focus) { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: 1px; }
-.tag-filter .tag-input { flex: 1 0 6.5rem; min-width: 0; }
-.tag-filter .tag-input input { border: 0; background: none; padding: .2rem; min-height: 1.8rem; outline: none; }
-.tag-filter .clear-tags { flex: none; inline-size: 1.8rem; min-height: 1.8rem; }
+.tag-field:has(input:focus) { border-color: var(--color-primary); outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.tag-input { flex: 1 0 6.5rem; min-width: 0; }
+.tag-input input { border: 0; background: none; padding: .2rem; min-height: 1.8rem; outline: none; }
+.clear-tags { flex: none; inline-size: 1.8rem; min-height: 1.8rem; }
 @media (width > 38rem) {
-  .tag-filter .tag-chips { position: relative; flex: 0 1 auto; min-width: 0; }
-  .tag-filter .tag-scroll { overflow-x: auto; }
-  .tag-filter .tag-scroll::-webkit-scrollbar { height: .2rem; }
-  .tag-filter .tag-scroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 999px; }
-  .tag-filter .tags { width: max-content; flex-wrap: nowrap; padding-block: 1px; }
-  .tag-filter .tag-label { white-space: nowrap; }
-  .tag-filter .tag-remove :deep(.icon-tip) { display: none; }
+  .tag-chips { position: relative; flex: 0 1 auto; min-width: 0; }
+  .tag-scroll { overflow-x: auto; }
+  .tag-scroll::-webkit-scrollbar { height: .2rem; }
+  .tag-scroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 999px; }
+  .tags { width: max-content; flex-wrap: nowrap; padding-block: 1px; }
+  .tag-label { white-space: nowrap; }
+  .tag-remove :deep(.icon-tip) { display: none; }
   .tag-chips.clipped-start::before, .tag-chips.clipped-end::after {
     content: ''; position: absolute; z-index: 1; pointer-events: none; inset-block: 0; width: .8rem;
   }
@@ -225,8 +222,8 @@ const onKeydown = (event: KeyboardEvent) => {
   .tag-chips.clipped-end::after { right: 0; background: linear-gradient(to left, var(--input), transparent); }
 }
 @media (max-width: 38rem) {
-  .tag-filter .tag-field { flex-wrap: wrap; }
-  .tag-filter .tag-chips, .tag-filter .tag-scroll, .tag-filter .tags { display: contents; }
-  .tag-filter .tag-input { flex-basis: min(6.5rem, 100%); }
+  .tag-field { flex-wrap: wrap; }
+  .tag-chips, .tag-scroll, .tags { display: contents; }
+  .tag-input { flex-basis: min(6.5rem, 100%); }
 }
 </style>

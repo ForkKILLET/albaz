@@ -582,10 +582,14 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               <span v-if="fieldError('content.path')" id="content-path-error" class="error">{{ fieldError('content.path') }}</span>
               <span id="content-path-help" class="muted">{{ t('contentPathHelp') }}</span>
             </label>
-            <dl v-else class="file-path">
-              <dt>{{ t('contentPath') }}</dt>
-              <dd><code>{{ draft.contentPath }}</code></dd>
-            </dl>
+            <div v-else class="content-path-field">
+              <label :for="`${editorId}-content-path`">{{ t('contentPath') }}</label>
+              <div class="content-path-control">
+                <input :id="`${editorId}-content-path`" class="readonly-path" :value="draft.contentPath" disabled />
+                <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
+                  :disabled="busy || dirty || conflict || savedButUnavailable" @moved="load" />
+              </div>
+            </div>
             <dl v-if="importing" class="file-path">
               <dt>{{ t('mediaType') }}</dt>
               <dd>{{ mediaOptions.find(option => option.value === draft.mediaType)?.label }}</dd>
@@ -595,8 +599,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType"
             :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" />
         </fieldset>
-        <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
-          :disabled="busy || dirty || conflict || savedButUnavailable" @moved="load" />
       </section>
       <dialog v-show="activeTab === 'content'" :id="panelId('content')" ref="bodyDialog" open class="body-editor"
         :role="immersive ? undefined : 'tabpanel'" :aria-labelledby="immersive ? undefined : tabId('content')"
@@ -677,12 +679,15 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .source { min-height: 28rem; height: var(--pane-height); width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(.9rem * var(--editor-zoom)); line-height: 1.6; padding: 1rem; }
 .mode-split .source { resize: none; }
 .editor-hint { margin-top: .5rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
-.metadata { border: 1px solid var(--border); border-radius: .3rem; min-width: 0; }
+.metadata { min-width: 0; }
 .metadata-overview { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; margin-bottom: .75rem; min-width: 0; font-size: .875rem; overflow-wrap: anywhere; }
-.metadata-fields { border: 0; padding: 1rem; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .75rem 1rem; }
-.file-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: .75rem 1rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.metadata-fields { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .75rem 1rem; }
+.file-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: .75rem 1rem; padding-top: .5rem; }
+.content-path-field { display: grid; gap: .3rem; min-width: 0; }
+.content-path-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 .file-path { display: grid; gap: .3rem; min-width: 0; font-size: .875rem; }
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
+.readonly-path { font-size: .875rem; color: var(--muted); background: var(--surface); }
 .save-options { position: relative; }
 .save-options summary::before { order: 1; margin-inline: .15rem 0; }
 .save-options-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); width: min(19rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
@@ -698,7 +703,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
   .body-editor:modal .mode-split { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
-  .metadata-fields, .file-fields { grid-template-columns: minmax(0, 1fr); }
+  .metadata-fields, .file-fields, .content-path-control { grid-template-columns: minmax(0, 1fr); }
   .save-actions { position: relative; }
   .save-options { position: static; }
   .save-options-panel { inset-inline: 0 auto; }

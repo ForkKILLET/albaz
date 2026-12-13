@@ -301,6 +301,8 @@
   "routeHelp": "Public route, relative to /post.",
   "contentPath": "Content path",
   "moveContent": "Move content file",
+  "moveContentShort": "Move",
+  "changeMoveDestination": "Change destination",
   "moveContentHelp": "The public route and post ID stay the same. Save any draft changes before moving.",
   "destinationPath": "Destination path",
   "reviewMove": "Review move",

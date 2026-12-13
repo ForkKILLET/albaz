@@ -82,7 +82,7 @@ const scan = async () => {
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-else-if="scanned" class="muted" role="status">{{ t('dependenciesScanned') }}</p>
     <ul v-if="candidates.length" class="dependency-list">
-      <li v-for="entry in candidates" :key="entry.path" class="dependency-row">
+      <li v-for="entry in candidates" :key="entry.path" class="dependency-row editable-dependency">
         <code>{{ entry.path }}</code>
         <div class="dependency-actions">
           <button v-if="entry.source === 'auto'" type="button" class="muted dependency-source keep-dependency" :disabled="disabled || busy"
@@ -99,14 +99,15 @@ const scan = async () => {
 </template>
 
 <style scoped>
-.dependencies { border-top: 1px solid var(--border); padding-top: .75rem; gap: .4rem; min-width: 0; }
+.dependencies { padding-top: .5rem; gap: .4rem; min-width: 0; }
 .dependencies p { font-size: .85rem; overflow-wrap: anywhere; }
 .dependency-heading { justify-content: space-between; }
 .dependency-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
-.dependency-actions { display: inline-flex; align-items: baseline; gap: .25rem; }
+.editable-dependency { padding-block: 0; padding-inline-end: 0; }
+.dependency-actions { display: inline-flex; flex: none; align-items: center; gap: .25rem; }
 .keep-dependency, .dependency-remove { min-height: max(24px, 1.5rem); padding: 0; border: 0; background: transparent; }
 .keep-dependency:hover:not(:disabled) { color: var(--link); text-decoration: underline; }
-.dependency-remove { inline-size: max(24px, 1.5rem); border-radius: 50%; color: var(--link); }
+.dependency-remove { inline-size: max(24px, 1.5rem); border-radius: .3rem; color: var(--link); }
 .dependency-remove:hover:not(:disabled) { background: var(--accent-soft); }
 .dependencies .error { white-space: pre-wrap; }
 </style>
