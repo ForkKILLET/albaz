@@ -49,6 +49,9 @@ const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = ref<'source' | 'preview' | 'split'>(importing.value ? 'preview' : 'source')
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
+const immersive = ref(false)
+const bodyDialog = useTemplateRef('bodyDialog')
+const immersiveToggle = useTemplateRef('immersiveToggle')
 const source = useTemplateRef('source')
 const preview = useTemplateRef('preview')
 const errorNotice = useTemplateRef('errorNotice')
@@ -78,6 +81,7 @@ const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
 const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
 const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
+const saveLabel = computed(() => t(busy.value ? 'saving' : shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save'))
 const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value
   || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const closeSaveOptions = (focus = false) => {
@@ -89,6 +93,28 @@ const requestSave = () => {
   if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = true
   else void save(shouldCommit.value)
 }
+const exitImmersive = (restoreFocus = true) => {
+  if (! immersive.value || ! bodyDialog.value) return
+  bodyDialog.value.close()
+  bodyDialog.value.open = true
+  immersive.value = false
+  if (restoreFocus) void nextTick(() => immersiveToggle.value?.$el.focus({ preventScroll: true }))
+}
+const toggleImmersive = () => {
+  if (immersive.value) return exitImmersive()
+  const dialog = bodyDialog.value!
+  // Promote the inline editor in place, keeping its textarea and preview mounted.
+  dialog.close()
+  dialog.showModal()
+  immersive.value = true
+  void nextTick(() => (source.value ?? immersiveToggle.value?.$el)?.focus({ preventScroll: true }))
+}
+watch(error, failure => {
+  if (failure && immersive.value) {
+    exitImmersive(false)
+    void nextTick(() => errorNotice.value?.focus())
+  }
+})
 const syncDraft = (next: PostDraft) => {
   Object.assign(draft, next, { tags: [...next.tags] })
   baseline.value = { ...next, tags: [...next.tags] }
@@ -437,7 +463,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </span>
       <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</button>
       <div v-if="editing" class="actions save-actions">
-        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : importing ? 'importPost' : isNew ? 'createPost' : 'save') }}</button>
+        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ saveLabel }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
           @keydown.esc.stop.prevent="closeSaveOptions(true)"
           @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
@@ -515,7 +541,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
           :disabled="busy || dirty || conflict || savedButUnavailable" @moved="load" />
       </section>
-      <section v-show="activeTab === 'content'" :id="panelId('content')" role="tabpanel" :aria-labelledby="tabId('content')" class="body-editor">
+      <dialog v-show="activeTab === 'content'" :id="panelId('content')" ref="bodyDialog" open class="body-editor"
+        :role="immersive ? undefined : 'tabpanel'" :aria-labelledby="immersive ? undefined : tabId('content')"
+        :aria-label="immersive ? t('immersiveEditor') : undefined" @cancel.prevent="exitImmersive()">
         <div v-if="draft.routePath || draft.tags.length" class="metadata-overview" role="group" :aria-label="t('postSummary')">
           <code v-if="draft.routePath" class="muted">/{{ draft.routePath }}</code>
           <span v-if="draft.tags.length" class="tags">
@@ -526,7 +554,13 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           <div class="mode-switch" role="group" :aria-label="t('editorMode')">
             <IconButton v-for="(icon, value) in modeIcons" :key="value" :icon="icon" :label="t(value)" :aria-pressed="mode === value" @click="mode = value" />
           </div>
-          <span class="muted media-label">{{ draft.mediaType }}</span>
+          <div class="actions body-actions">
+            <span class="muted media-label">{{ draft.mediaType }}</span>
+            <span v-if="immersive && saveState && ! dirty" role="status" class="muted media-label">{{ t(saveState) }}</span>
+            <button v-if="immersive" type="button" class="primary" :disabled="saveDisabled" @click="requestSave">{{ saveLabel }}</button>
+            <IconButton ref="immersiveToggle" :icon="immersive ? 'collapse' : 'expand'"
+              :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
+          </div>
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
           <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
@@ -536,7 +570,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>
           <span v-if="mode !== 'source'">{{ t('previewHint') }}</span>
         </div>
-      </section>
+      </dialog>
       <section v-if="id && capabilities?.git" v-show="activeTab === 'history'" :id="panelId('history')" role="tabpanel" :aria-labelledby="tabId('history')">
         <CommitHistory v-if="activeTab === 'history'" :post-id="id" />
       </section>
@@ -553,8 +587,17 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .editor-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .draft-status { font-size: .85rem; }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.body-editor { min-width: 0; }
+.body-editor { position: static; min-width: 0; max-inline-size: none; inline-size: 100%; padding: 0; border: 0; background: transparent; color: inherit; }
+.body-editor:modal {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  max-block-size: none; block-size: 100%; margin: 0; padding: clamp(.75rem, 2vw, 1.5rem); background: var(--surface);
+}
+:global(body:has(.body-editor:modal)) { overflow: hidden; }
+.body-editor:modal .metadata-overview { display: none; }
+.body-editor:modal .editor-panes { --pane-height: 100%; flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.body-editor:modal .source { min-height: 0; resize: none; }
 .editor-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .65rem; flex-wrap: wrap; }
+.body-actions { margin-inline-start: auto; }
 .mode-switch { display: flex; gap: .25rem; flex-wrap: wrap; }
 .mode-switch button[aria-pressed="true"] { border-color: var(--color-primary); color: var(--link); background: color-mix(in srgb, var(--color-primary) 12%, var(--input)); }
 .media-label, .editor-hint, .small { font-size: .8rem; }
@@ -578,7 +621,10 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
-@media (max-width: 750px) { .mode-split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 750px) {
+  .mode-split { grid-template-columns: minmax(0, 1fr); }
+  .body-editor:modal .mode-split { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
   .metadata-fields, .file-fields { grid-template-columns: minmax(0, 1fr); }
   .save-actions { position: relative; }

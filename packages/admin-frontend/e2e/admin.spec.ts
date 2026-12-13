@@ -839,6 +839,58 @@ for (const width of [1360, 375]) {
   })
 }
 
+test('expands the existing editor in place and preserves its draft and save behavior', async ({ page }) => {
+  seedGit()
+  const file = path.join(root, 'posts/welcome.md')
+  const original = await fs.readFile(file, 'utf8')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  const enter = page.getByRole('button', { name: 'Enter immersive mode' })
+  const source = page.getByRole('textbox', { name: 'Article content' })
+  const draft = '# Immersive draft'
+  await source.fill(draft)
+  await source.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 11))
+  await enter.press('Enter')
+  const immersive = page.getByRole('dialog', { name: 'Immersive editor' })
+  await expect(immersive).toBeVisible()
+  await expect(source).toBeFocused()
+  expect(await source.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([2, 11])
+  await source.press('Escape')
+  await expect(immersive).toHaveCount(0)
+  await expect(enter).toBeFocused()
+  await expect(source).toHaveValue(draft)
+  expect(await fs.readFile(file, 'utf8')).toBe(original)
+
+  await page.getByText('Save options', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Default to Save and commit' }).check()
+  await page.getByRole('checkbox', { name: 'Custom commit message' }).check()
+  await page.getByRole('checkbox', { name: 'Custom commit message' }).press('Escape')
+  await enter.click()
+  await immersive.getByRole('button', { name: 'Split', exact: true }).click()
+  await expect(immersive.frameLocator('iframe').getByRole('heading', { name: 'Immersive draft' })).toBeVisible()
+  const preview = immersive.locator('iframe')
+  for (const width of [1360, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    const box = (await immersive.boundingBox())!
+    expect(box).toMatchObject({ x: 0, y: 0, width, height: 900 })
+    const left = (await source.boundingBox())!
+    const right = (await preview.boundingBox())!
+    expect(left.height).toBeGreaterThan(300)
+    if (width > 750) expect(right.x).toBeGreaterThan(left.x + left.width)
+    else expect(right.y).toBeGreaterThan(left.y + left.height)
+  }
+  await immersive.getByRole('button', { name: 'Save and commit', exact: true }).click()
+  const commit = page.getByRole('dialog', { name: 'Save and commit' })
+  await commit.getByRole('textbox', { name: 'Commit message' }).fill('Edit in immersive mode')
+  await commit.getByRole('button', { name: 'Save and commit' }).click()
+  await expect(immersive.getByRole('status')).toHaveText('Committed')
+  expect(await fs.readFile(file, 'utf8')).toBe(draft)
+  expect(git('log', '-1', '--format=%s')).toBe('Edit in immersive mode')
+  await immersive.getByRole('button', { name: 'Exit immersive mode' }).click()
+  await expect(immersive).toHaveCount(0)
+  await expect(enter).toBeFocused()
+})
+
 test('keeps the route below the title when the post has no summary', async ({ page }) => {
   const file = path.join(root, '@albaz/index.json')
   const manifest = JSON.parse(await fs.readFile(file, 'utf8'))
