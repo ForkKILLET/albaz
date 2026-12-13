@@ -56,6 +56,8 @@ h2 { font-size: 1.15rem; }
 code, .crumb, .date-cell time { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 code { font-size: inherit; }
 .muted { color: var(--muted); }
+.unsaved-dot { display: inline-block; inline-size: .45em; block-size: .45em; margin-inline-end: .45em; vertical-align: .12em; border-radius: 50%; background: var(--warning); }
+.unsaved-dot-corner { position: absolute; inset-block-start: -.225em; inset-inline-start: -.225em; margin: 0; }
 .error { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 .clean { color: var(--success); }
 .notice { display: flex; align-items: start; justify-content: space-between; gap: .5rem; padding: .65rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--color-primary); margin-bottom: 1rem; }

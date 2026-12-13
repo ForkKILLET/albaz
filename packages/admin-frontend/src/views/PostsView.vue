@@ -10,7 +10,7 @@ import IconButton from '../components/IconButton.vue'
 import Pagination from '../components/Pagination.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const { snapshot, client, capabilities, refresh } = useAdmin()
+const { snapshot, client, capabilities, refresh, drafts } = useAdmin()
 const { t, d, n, locale, describeError, message } = useAdminI18n()
 const query = ref('')
 const tag = ref('')
@@ -124,7 +124,9 @@ onMounted(load)
       <span role="status" class="pending-publish-status">{{ pendingPublishLabel }}</span>
       <RouterLink v-if="pendingPostCount && pendingPostCount > 0" class="button" :aria-label="pendingPublishLabel"
         :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('pendingPublishShort', { count: n(pendingPostCount) }) }}</RouterLink>
-      <RouterLink class="button primary" to="/new"><AppIcon name="plus" />{{ t('newPost') }}</RouterLink>
+      <RouterLink class="button primary new-post" to="/new" :title="drafts.has() ? t('draftBadge') : undefined">
+        <span v-if="drafts.has()" class="unsaved-dot unsaved-dot-corner" aria-hidden="true"></span><AppIcon name="plus" />{{ t('newPost') }}
+      </RouterLink>
     </div>
   </div>
   <p v-if="error" class="error" role="alert">{{ error() }}</p>
@@ -158,7 +160,9 @@ onMounted(load)
       <tbody>
         <tr v-for="post in pagePosts" :key="post.id">
           <td class="article-cell">
-            <RouterLink :to="postLocation(post.route.path)" class="article-title">{{ post.title || t('untitled') }}</RouterLink>
+            <RouterLink :to="postLocation(post.route.path)" class="article-title" :title="drafts.has(post.id) ? t('draftBadge') : undefined">
+              <span v-if="drafts.has(post.id)" class="unsaved-dot" aria-hidden="true"></span>{{ post.title || t('untitled') }}
+            </RouterLink>
             <p class="muted summary" v-if="post.summary">{{ post.summary }}</p>
             <code class="muted route-path">/{{ post.route.path }}</code>
           </td>
@@ -183,5 +187,6 @@ onMounted(load)
 .deployment-heading > span { grid-area: 1 / 1; }
 .deployment-sizing { font-weight: 500; visibility: hidden; }
 .results-count { scroll-margin-block-start: 4.5rem; }
+.new-post { position: relative; }
 .pending-publish-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

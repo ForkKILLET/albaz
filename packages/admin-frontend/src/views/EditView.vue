@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter, type RouteLocationNormalized } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { AdminCreatePost, AdminUpdatePost } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
@@ -8,6 +8,7 @@ import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
 import { createCommand, draftChanges, emptyDraft, postDraft, updateCommand } from '../editor'
 import type { PostDraft } from '../editor'
+import { draftBase, draftConflicts, type ArticleDraft } from '../drafts'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
 import CommitDialog from '../components/CommitDialog.vue'
@@ -21,7 +22,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
 const { t, d, n, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, commitOnSave, customCommitMessage, publicationDrafts, refresh, notice } = useAdmin()
+const { client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -55,6 +56,10 @@ const confirmCommit = ref(false)
 const saveOptions = useTemplateRef('saveOptions')
 const saveState = ref<'saved' | 'savedPending' | 'committed'>()
 const contentPathEdited = ref(false)
+const confirmDiscard = ref(false)
+const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftTemporary'>()
+let base: ArticleDraft['base']
+let draftTimer: ReturnType<typeof setTimeout> | undefined
 const changed = computed(() => draftChanges(baseline.value, draft))
 const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
   content: ! savedButUnavailable.value && changed.value.content,
@@ -79,7 +84,7 @@ const syncDraft = (next: PostDraft) => {
   baseline.value = { ...next, tags: [...next.tags] }
 }
 
-const load = async () => {
+const load = async (discard = false) => {
   loading.value = true
   error.value = undefined
   validation.value = {}
@@ -92,6 +97,7 @@ const load = async () => {
       }
       const current = await client.post(postId)
       original.value = current
+      base = draftBase(current)
       syncDraft(postDraft(current))
     }
     else {
@@ -99,26 +105,48 @@ const load = async () => {
       snapshot.value = current
       creationRevision.value = current.revision
       syncDraft(emptyDraft())
-      contentPathEdited.value = false
     }
     savedButUnavailable.value = false
     saveState.value = undefined
     conflict.value = false
     latest.value = undefined
     tagInput.value = ''
-    if (id.value) {
-      const retained = publicationDrafts.get(id.value)
-      if (retained) {
-        publicationDrafts.delete(id.value)
-        original.value = retained.original
-        baseline.value = postDraft(retained.original)
-        Object.assign(draft, retained.draft)
-        tagInput.value = retained.tag
+    contentPathEdited.value = false
+    if (discard) clearDraft()
+    const retained = discard ? undefined : drafts.load(id.value)
+    if (retained) {
+      Object.assign(draft, retained.draft)
+      tagInput.value = retained.tag
+      contentPathEdited.value = retained.contentPathEdited
+      if (dirty.value && original.value && draftConflicts(retained.base, original.value)) {
+        base = retained.base
+        conflict.value = true
+        error.value = message('conflict')
       }
+      if (dirty.value) persistDraft()
+      else clearDraft()
     }
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
+}
+
+const clearDraft = () => {
+  clearTimeout(draftTimer)
+  draftTimer = undefined
+  drafts.write(id.value, null)
+  draftStatus.value = undefined
+}
+
+const persistDraft = () => {
+  clearTimeout(draftTimer)
+  draftTimer = undefined
+  if (! dirty.value) {
+    if (draftStatus.value) clearDraft()
+    return
+  }
+  const retained = { draft: { ...draft, tags: [...draft.tags] }, tag: tagInput.value, contentPathEdited: contentPathEdited.value, base }
+  draftStatus.value = drafts.write(id.value, retained) ? 'localDraftSaved' : 'localDraftTemporary'
 }
 
 watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]) => {
@@ -126,6 +154,14 @@ watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]
     const extension = mediaType === 'text/html' ? '.html' : '.md'
     draft.contentPath = routePath ? routePath.endsWith(extension) ? routePath : routePath + extension : ''
   }
+})
+
+watch([draft, tagInput, contentPathEdited], () => {
+  if (loading.value || (! original.value && ! creationRevision.value)) return
+  if (! dirty.value) return persistDraft()
+  draftStatus.value = 'localDraftSaving'
+  clearTimeout(draftTimer)
+  draftTimer = setTimeout(persistDraft, 250)
 })
 
 const addTag = (tag: string) => {
@@ -171,6 +207,7 @@ const syncScroll = (from?: Element | null, to?: Element | null) => {
 
 const afterSave = async (createdId?: string) => {
   syncDraft(draft)
+  clearDraft()
   // Do not retry a write that succeeded, even if the follow-up read fails.
   try {
     await refresh()
@@ -179,6 +216,7 @@ const afterSave = async (createdId?: string) => {
     if (! saved) throw new Error(t('postNotFound'))
     if (id.value) {
       original.value = await client.post(saved.id)
+      base = draftBase(original.value)
       syncDraft(postDraft(original.value))
     }
     const path = original.value?.post.route.path ?? saved.route.path
@@ -254,8 +292,17 @@ const compareLatest = async () => {
 }
 
 const reload = async () => {
-  if (busy.value || movingContent.value || (dirty.value && ! window.confirm(t('confirmReload')))) return
+  if (busy.value || movingContent.value) return
+  if (dirty.value) {
+    confirmDiscard.value = true
+    return
+  }
   await load()
+}
+
+const discardDraft = async () => {
+  confirmDiscard.value = false
+  await load(true)
 }
 
 const refreshCreationRevision = async () => {
@@ -290,18 +337,17 @@ const remove = async () => {
   finally { busy.value = false }
 }
 
-const leave = (to: RouteLocationNormalized) => {
+const leave = () => {
   if (busy.value || movingContent.value) return false
-  if (! dirty.value) return true
-  if (original.value && to.name === 'versions' && to.query.view === 'publish' && to.query.post === id.value) {
-    publicationDrafts.set(original.value.post.id, { original: original.value, draft: { ...draft, tags: [...draft.tags] }, tag: tagInput.value })
-    return true
-  }
-  return window.confirm(t('confirmDiscard'))
+  if (draftTimer) persistDraft()
+  return true
 }
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
-const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty.value || busy.value || movingContent.value) event.preventDefault() }
+const beforeUnload = (event: BeforeUnloadEvent) => {
+  if (draftTimer) persistDraft()
+  if (busy.value || movingContent.value || (dirty.value && draftStatus.value !== 'localDraftSaved')) event.preventDefault()
+}
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
@@ -313,7 +359,8 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeUnload)
   window.addEventListener('keydown', shortcuts)
 })
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  if (draftTimer) persistDraft()
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('keydown', shortcuts)
 })
@@ -331,8 +378,12 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <h1 :aria-describedby="dirty ? unsavedId : undefined">
         <span v-if="dirty" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ isNew ? t('newPost') : draft.title || t('editPost') }}
       </h1>
-      <span :id="unsavedId" class="editor-sr-only" role="status">{{ dirty ? t('unsaved') : '' }}</span>
-      <p class="muted" v-if="! isNew && original"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
+      <span :id="unsavedId" class="editor-sr-only">{{ dirty ? t('unsaved') : '' }}</span>
+      <p v-if="original || (dirty && draftStatus)" class="muted">
+        <time v-if="original" :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time>
+        <span v-if="original && dirty && draftStatus" aria-hidden="true"> · </span>
+        <span class="draft-status" role="status">{{ dirty && draftStatus ? t(draftStatus) : '' }}</span>
+      </p>
     </div>
     <div class="actions">
       <RouterLink v-if="id && capabilities?.publish && ! busy && ! movingContent" class="button"
@@ -341,7 +392,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         <RouterLink v-if="saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
         <template v-else>{{ t(saveState) }}</template>
       </span>
-      <button v-if="editing && ! isNew && ! savedButUnavailable" :disabled="busy || movingContent || loading" @click="reload">{{ t('reloadArticle') }}</button>
+      <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</button>
       <div v-if="editing" class="actions save-actions">
         <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ t(busy ? 'saving' : shouldCommit ? 'saveAndCommit' : isNew ? 'createPost' : 'save') }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
@@ -359,6 +410,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
     </div>
   </div>
   <CommitDialog v-if="confirmCommit" :title="t('saveAndCommit')" custom @confirm="save(true, $event)" @cancel="confirmCommit = false" />
+  <CommitDialog v-if="confirmDiscard" :title="t('discardDraft')" :custom="false" @confirm="discardDraft" @cancel="confirmDiscard = false">
+    <p>{{ t('confirmDraftDiscard') }}</p>
+  </CommitDialog>
   <p v-if="loading" role="status">{{ t('loadingArticle') }}</p>
   <template v-else>
     <div v-if="error && editing" class="editor-error">
@@ -381,7 +435,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
           :aria-describedby="dirtyTab[tab] ? unsavedId : undefined"
           :disabled="movingContent" @click="activeTab = tab" @keydown="navigateTabs($event, tab)">
-          <span v-if="dirtyTab[tab]" class="unsaved-dot" :title="t('unsaved')" aria-hidden="true"></span>{{ t(tab) }}
+          <span v-if="dirtyTab[tab]" class="unsaved-dot unsaved-dot-corner" :title="t('unsaved')" aria-hidden="true"></span>{{ t(tab) }}
         </button>
       </div>
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
@@ -447,10 +501,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 
 <style scoped>
 .back-link { display: inline-block; font-size: .85rem; margin-bottom: .4rem; }
-.unsaved-dot { display: inline-block; inline-size: .45em; block-size: .45em; margin-inline-end: .45em; vertical-align: .12em; border-radius: 50%; background: var(--warning); }
 .editor-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.draft-status { font-size: .85rem; }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.editor-tabs .unsaved-dot { position: absolute; inset-block-start: -.225em; inset-inline-start: -.225em; margin: 0; }
 .body-editor { min-width: 0; }
 .editor-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .65rem; flex-wrap: wrap; }
 .mode-switch { display: flex; gap: .25rem; flex-wrap: wrap; }

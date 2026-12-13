@@ -5,6 +5,7 @@ import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
 import type { AdminClient } from '../api'
 import { adminContext } from '../context'
+import { createDraftStore } from '../drafts'
 import LanguageSwitch from './LanguageSwitch.vue'
 import IconButton from './IconButton.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
@@ -62,7 +63,8 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, publicationDrafts: new Map(), refresh, notice })
+const drafts = createDraftStore(() => capabilities.value?.workspaceId)
+provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice })
 onMounted(load)
 </script>
 
