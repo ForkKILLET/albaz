@@ -4,7 +4,7 @@ import IconButton from './IconButton.vue'
 
 const props = defineProps<{
   tags: readonly string[], choices: readonly string[], allowNew?: boolean, locale?: string,
-  labels: { tags: string, placeholder: string, remove: (tag: string) => string, add?: string, clear?: string, suggestions: string, noMatches?: string },
+  labels: { tags: string, placeholder: string, remove: (tag: string) => string, create?: (tag: string) => string, clear?: string, suggestions: string, noMatches?: string },
 }>()
 const query = defineModel<string>('query', { required: true })
 const emit = defineEmits<{ add: [tag: string], remove: [index: number], clear: [] }>()
@@ -37,19 +37,28 @@ const revealChip = (event: FocusEvent) => {
   if (filter.value && event.target instanceof HTMLElement) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+const trimmedQuery = computed(() => query.value.trim())
+const term = computed(() => trimmedQuery.value.toLocaleLowerCase(props.locale))
+const exactMatch = computed(() => props.choices.find(tag => tag === trimmedQuery.value)
+  ?? props.choices.find(tag => tag.toLocaleLowerCase(props.locale) === term.value))
+const newTag = computed(() => ! filter.value && trimmedQuery.value && ! exactMatch.value
+  && ! props.tags.some(tag => tag.toLocaleLowerCase(props.locale) === term.value) ? trimmedQuery.value : undefined)
 const suggestions = computed(() => {
-  const term = query.value.trim().toLocaleLowerCase(props.locale)
   const selected = new Set(props.tags)
   const prefix: string[] = []
   const other: string[] = []
   for (const tag of props.choices) {
     if (selected.has(tag)) continue
     const name = tag.toLocaleLowerCase(props.locale)
-    if (name.startsWith(term)) prefix.push(tag)
-    else if (name.includes(term)) other.push(tag)
+    if (! filter.value && tag === exactMatch.value) prefix.unshift(tag)
+    else if (name.startsWith(term.value)) prefix.push(tag)
+    else if (name.includes(term.value)) other.push(tag)
   }
   const matches = [...prefix, ...other]
-  return filter.value ? matches : matches.slice(0, 8)
+  if (filter.value) return matches
+  const limited = matches.slice(0, 8)
+  if (newTag.value) limited.push(newTag.value)
+  return limited
 })
 const expanded = computed(() => open.value && suggestions.value.length > 0)
 const noMatches = computed(() => filter.value && open.value && ! suggestions.value.length && !! query.value.trim())
@@ -83,10 +92,14 @@ const onKeydown = (event: KeyboardEvent) => {
   }
   else if (event.key === 'Enter') {
     event.preventDefault()
-    const tag = expanded.value ? suggestions.value[active.value] : undefined
+    if (! expanded.value) return
+    const tag = suggestions.value[active.value]
     if (tag) choose(tag)
-    else if (! filter.value && query.value.trim()) choose(query.value)
-    else if (expanded.value && suggestions.value.length === 1) choose(suggestions.value[0]!)
+    else if (! filter.value) {
+      const candidate = newTag.value ?? exactMatch.value
+      if (candidate && ! props.tags.includes(candidate)) choose(candidate)
+    }
+    else if (suggestions.value.length === 1) choose(suggestions.value[0]!)
   }
   else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.value.length) {
     event.preventDefault()
@@ -121,7 +134,6 @@ const onKeydown = (event: KeyboardEvent) => {
             :aria-expanded="expanded" :aria-controls="expanded ? listId : undefined"
             :aria-activedescendant="expanded && active >= 0 ? optionId(active) : undefined"
             :placeholder="labels.placeholder" @focus="open = true" @click="open = true" @input="open = true" @blur="close" @keydown="onKeydown" />
-          <button v-if="! filter" type="button" class="filter-button" :disabled="! query.trim() || tags.includes(query.trim())" @click="choose(query)">{{ labels.add }}</button>
         </div>
         <IconButton v-if="filter && labels.clear && tags.length > 1" class="filter-button clear-tags" :label="labels.clear" @click="clear">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
@@ -129,7 +141,13 @@ const onKeydown = (event: KeyboardEvent) => {
       </div>
       <ul v-if="expanded" :id="listId" class="select-popup tag-suggestions" role="listbox" :aria-label="labels.suggestions">
         <li v-for="(tag, index) in suggestions" :id="optionId(index)" :key="tag" role="option" :aria-selected="active === index"
-          @mousedown.prevent @click="choose(tag)">{{ tag }}</li>
+          :class="{ 'new-tag-option': tag === newTag }" :aria-label="tag === newTag ? labels.create?.(tag) : undefined"
+          @mousedown.prevent @click="choose(tag)">
+          <span>{{ tag }}</span>
+          <svg v-if="tag === newTag" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+            <path d="M3 8h10M8 3v10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </li>
       </ul>
       <p v-else-if="noMatches" class="select-popup no-tag-matches" role="status">{{ labels.noMatches }}</p>
     </div>
@@ -138,6 +156,7 @@ const onKeydown = (event: KeyboardEvent) => {
 
 <style scoped>
 .tag-editor, .tag-field { display: grid; gap: .5rem; min-width: 0; }
+.tag-editor { gap: .3rem; }
 .editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
 .tag-label { min-width: 0; }
 .icon-button.tag-remove {
@@ -174,12 +193,14 @@ const onKeydown = (event: KeyboardEvent) => {
 .tag-remove:hover:not(:disabled) .tag-remove-circle { background: var(--accent-soft); }
 .tag-remove:focus-visible { outline: none; }
 .tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.tag-input { display: flex; align-items: center; gap: .5rem; max-width: 25rem; }
 .tag-control { position: relative; max-width: 25rem; }
 .tag-suggestions li { cursor: pointer; min-height: var(--control-height); display: flex; align-items: center; padding: .35rem .5rem; border-radius: .2rem; overflow-wrap: anywhere; }
 .tag-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--accent-soft); color: var(--link); }
+.tag-suggestions .new-tag-option { justify-content: space-between; gap: .5rem; color: var(--success); }
+.tag-suggestions .new-tag-option:is(:hover, [aria-selected="true"]) { background: color-mix(in srgb, var(--success) 13%, var(--input)); }
+.new-tag-option svg { flex: none; }
 .no-tag-matches { padding: .45rem .75rem; color: var(--muted); }
-.tag-filter { gap: .3rem; font-size: .875rem; }
+.tag-filter { font-size: .875rem; }
 .tag-filter .tag-control, .tag-filter .tag-input { min-width: 0; max-width: none; }
 .tag-filter .tag-field {
   display: flex; align-items: center; gap: .3rem; min-height: var(--control-height);

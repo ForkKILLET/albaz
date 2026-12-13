@@ -172,7 +172,10 @@ watch([draft, tagInput, contentPathEdited], () => {
 })
 
 const addTag = (tag: string) => {
-  const value = tag.trim()
+  const trimmed = tag.trim()
+  const existing = [...draft.tags, ...popularTags.value]
+  const value = ! trimmed || existing.includes(trimmed) ? trimmed
+    : existing.find(label => label.toLocaleLowerCase(locale.value) === trimmed.toLocaleLowerCase(locale.value)) ?? trimmed
   if (value && ! draft.tags.includes(value)) draft.tags.push(value)
   tagInput.value = ''
 }
@@ -449,7 +452,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || movingContent || savedButUnavailable">
           <label>{{ t('title') }} <input v-model="draft.title" :placeholder="t('articleTitle')" /></label>
           <TagEditor v-model:query="tagInput" :tags="draft.tags" :choices="popularTags" :locale="locale" allow-new
-            :labels="{ tags: t('tags'), placeholder: t('addTag'), remove: tag => t('removeTag', { tag }), add: t('add'), suggestions: t('tagSuggestions') }"
+            :labels="{ tags: t('tags'), placeholder: t('addTag'), remove: tag => t('removeTag', { tag }), create: tag => t('createTag', { tag }), suggestions: t('editTagSuggestions') }"
             @add="addTag" @remove="draft.tags.splice($event, 1)" />
           <label class="full-width">{{ t('summary') }} <textarea v-model="draft.summary" rows="2" :placeholder="t('summaryPlaceholder')"></textarea></label>
           <div class="file-fields full-width">
