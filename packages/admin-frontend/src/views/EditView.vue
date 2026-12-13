@@ -12,11 +12,11 @@ import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
 import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
-import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import MoveContent from '../components/MoveContent.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
 import MetadataDiff from '../components/MetadataDiff.vue'
+import TagEditor from '../components/TagEditor.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
@@ -49,7 +49,6 @@ const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as con
 const source = useTemplateRef('source')
 const preview = useTemplateRef('preview')
 const errorNotice = useTemplateRef('errorNotice')
-const tagField = useTemplateRef('tagField')
 const mediaOptions = [{ value: 'text/markdown', label: 'Markdown' }, { value: 'text/html', label: 'HTML' }] as const
 const tagInput = ref('')
 const confirmCommit = ref(false)
@@ -129,15 +128,10 @@ watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]
   }
 })
 
-const addTag = () => {
-  const value = tagInput.value.trim()
+const addTag = (tag: string) => {
+  const value = tag.trim()
   if (value && ! draft.tags.includes(value)) draft.tags.push(value)
   tagInput.value = ''
-}
-
-const removeTag = (index: number) => {
-  draft.tags.splice(index, 1)
-  tagField.value?.focus()
 }
 
 const navigateTabs = (event: KeyboardEvent, current: EditorTab) => {
@@ -202,7 +196,7 @@ const afterSave = async (createdId?: string) => {
 const save = async (commit = false, summary?: string) => {
   confirmCommit.value = false
   if (saveDisabled.value) return
-  addTag()
+  addTag(tagInput.value)
   validation.value = {}
   error.value = undefined
   const commitOptions = { commit, ...(summary === undefined ? {} : { message: summary }) }
@@ -393,18 +387,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
         <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || movingContent || savedButUnavailable">
           <label>{{ t('title') }} <input v-model="draft.title" :placeholder="t('articleTitle')" /></label>
-          <div class="tag-editor">
-            <label for="tag-input">{{ t('tags') }}</label>
-            <div v-if="draft.tags.length" class="tags">
-              <span v-for="(tag, index) in draft.tags" :key="index" class="tag editable-tag">
-                <span class="tag-label">{{ tag }}</span>
-                <IconButton class="tag-remove" icon="x" :label="t('removeTag', { tag })" @click="removeTag(index)">
-                  <span class="tag-remove-circle"><AppIcon name="x" /></span>
-                </IconButton>
-              </span>
-            </div>
-            <div class="actions tag-input"><input id="tag-input" ref="tagField" v-model="tagInput" :placeholder="t('addTag')" @keydown.enter.prevent="addTag" /><button type="button" :disabled="! tagInput.trim()" @click="addTag">{{ t('add') }}</button></div>
-          </div>
+          <TagEditor v-model:query="tagInput" :tags="draft.tags" @add="addTag" @remove="draft.tags.splice($event, 1)" />
           <label class="full-width">{{ t('summary') }} <textarea v-model="draft.summary" rows="2" :placeholder="t('summaryPlaceholder')"></textarea></label>
           <div class="file-fields full-width">
             <label>
@@ -490,45 +473,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .save-options-panel button { margin-top: .4rem; }
 .remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
 .full-width { grid-column: 1 / -1; }
-.tag-editor { display: grid; gap: .5rem; }
-.editable-tag { --remove-target: max(24px, 1.5rem); position: relative; padding-inline-end: calc(var(--remove-target) + .15rem); }
-.tag-label { min-width: 0; }
-.icon-button.tag-remove {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  display: flex;
-  justify-content: end;
-  inline-size: var(--remove-target);
-  min-height: 0;
-  border: 0;
-  padding: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-}
-.tag-remove::before {
-  /* Keep a 24px hit area without painting outside the chip. */
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  top: 50%;
-  height: max(24px, 100%);
-  transform: translateY(-50%);
-}
-.tag-remove-circle {
-  display: grid;
-  place-items: center;
-  block-size: 100%;
-  aspect-ratio: 1;
-  max-inline-size: 100%;
-  border-radius: inherit;
-}
-.tag-remove:hover:not(:disabled) .tag-remove-circle { background: var(--accent-soft); }
-.tag-remove:focus-visible { outline: none; }
-.tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.tag-input { flex-wrap: nowrap; max-width: 25rem; }
-.tag-input input { flex: 1; }
 .check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
