@@ -7,10 +7,10 @@ import {
   openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
-import { addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
+import { addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitPublishAdapter, planCommitReword, postUpdateCommitMessage, rewordCommit, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
+  AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
   AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
@@ -246,6 +246,11 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         if (! head || ! await git.isAncestor(hash, head)) throw new HttpError(404, 'not_found', 'Commit is not in branch history')
         const file = url.searchParams.get('file')
         return file === null ? git.commitChanges(hash) : { patch: await git.commitPatch(hash, file) }
+      }
+      case 'GET /api/v1/git/commit/reword': return planCommitReword(await openGit(), commitHash(url.searchParams.get('hash')))
+      case 'POST /api/v1/git/commit/reword': {
+        const hash = commitHash(url.searchParams.get('hash'))
+        return rewordCommit(await openGit(), hash, await readJson(request, AdminReword))
       }
       case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit(), url.searchParams.get('post') ?? undefined)).plan
       case 'POST /api/v1/git/commit': {

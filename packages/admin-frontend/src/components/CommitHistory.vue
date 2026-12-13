@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
-import type { PostSnapshot, PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
+import type { CommitRewordResult, PostSnapshot, PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
@@ -9,11 +9,12 @@ import CommitList from './CommitList.vue'
 import CommitChanges from './CommitChanges.vue'
 import Pagination from './Pagination.vue'
 import CommitDialog from './CommitDialog.vue'
+import RewordDialog from './RewordDialog.vue'
 
 const props = defineProps<{ postId?: string, initialCommit?: string, draftDirty?: boolean, restoreDisabled?: boolean }>()
 const emit = defineEmits<{ restore: [version: Pick<PostSnapshot, 'post' | 'content'>] }>()
-const { client } = useAdmin()
-const { t, describeError } = useAdminI18n()
+const { client, toast } = useAdmin()
+const { t, message, describeError } = useAdminI18n()
 const commits = shallowRef<Array<Omit<PostVersionCommit, 'changes'> & { changes?: string[] }>>([])
 const comparison = shallowRef<Awaited<ReturnType<typeof client.postDiff>>>()
 const selected = ref<string>()
@@ -25,6 +26,7 @@ const nextCursor = ref<string | null>(null)
 const heading = useTemplateRef('heading')
 const comparing = ref(false)
 const confirmingRestore = ref(false)
+const rewording = ref<string>()
 const error = shallowRef<UiMessage>()
 const remoteHead = shallowRef<RemoteVersionHead | null>(null)
 const checkingRemote = ref(false)
@@ -100,6 +102,15 @@ const restore = () => {
   if (! props.restoreDisabled && comparison.value?.remote && comparison.value.local) emit('restore', comparison.value.remote)
 }
 
+const reworded = async (result: CommitRewordResult) => {
+  rewording.value = undefined
+  if (result.state !== 'rewritten') return
+  await load()
+  await nextTick()
+  heading.value?.focus()
+  toast.value = message('rewordSuccess')
+}
+
 onMounted(load)
 </script>
 
@@ -130,6 +141,7 @@ onMounted(load)
       <template #actions="{ commit }">
         <IconButton icon="file-diff" :label="t('viewCommitChanges')" :aria-expanded="expanded === commit.hash" @click="expanded = expanded === commit.hash ? undefined : commit.hash" />
         <IconButton v-if="postId" icon="code" :label="t('compareWithSaved')" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)" />
+        <IconButton icon="pencil" :label="t('rewordCommit')" :disabled="commit.hash === remoteHead?.revision" @click="rewording = commit.hash" />
       </template>
       <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :post-id="postId" /></template>
     </CommitList>
@@ -151,6 +163,7 @@ onMounted(load)
         <p v-if="draftDirty">{{ t('restoreReplacesDraft') }}</p>
       </CommitDialog>
     </section>
+    <RewordDialog v-if="rewording" :hash="rewording" @cancel="rewording = undefined" @done="reworded" />
   </section>
 </template>
 

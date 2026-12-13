@@ -389,7 +389,7 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'show', 'HEAD:notes/new.md')).toBe('New article')
   })
 
-  it('names global article-only commits by route and uses a general summary for mixed changes', async () => {
+  it('names global article-only commits by route and lists the actions in mixed commits', { timeout: 15_000 }, async () => {
     initGit()
     const update = async (route: string, patch: unknown) => (await request(route, 'PATCH', {
       expected: { manifestRevision: (await snapshot()).revision }, patch, commit: false,
@@ -401,7 +401,84 @@ describe('local admin HTTP API', () => {
     expect((await request(postPath, 'DELETE', { expectedManifestRevision: (await snapshot()).revision })).status).toBe(200)
     expect((await request('/git/commit/plan')).body.message).toBe('albaz: remove new/hello')
     expect(await update('/posts/other-id', { title: 'Other change' })).toBe(200)
-    expect((await request('/git/commit/plan')).body.message).toBe('albaz: update blog data')
+    expect((await request('/posts', 'POST', {
+      expectedManifestRevision: (await snapshot()).revision, routePath: 'new', title: 'New', summary: '', tags: [],
+      content: { path: 'notes/new.md', mediaType: 'text/markdown', text: 'New article' }, commit: false,
+    })).status).toBe(200)
+    const mixedMessage = 'albaz: update blog data\n\n- update other\n- create new\n- remove new/hello'
+    const mixed = (await request('/git/commit/plan')).body
+    expect(mixed.message).toBe(mixedMessage)
+    expect(await request('/git/commit', 'POST', { expectedRevision: mixed.revision })).toMatchObject({ status: 200 })
+    expect(git(data, 'show', '-s', '--format=%B', 'HEAD')).toBe(mixedMessage)
+    const hash = git(data, 'rev-parse', 'HEAD')
+    expect(await request(`/git/commit/reword?hash=${hash}`)).toMatchObject({ status: 200, body: { message: mixedMessage, suggestion: mixedMessage } })
+  })
+
+  it('rewords an unpublished article commit without changing any commit trees', { timeout: 15_000 }, async () => {
+    initGit()
+    const base = git(data, 'rev-parse', 'HEAD')
+    const remote = path.join(root, 'remote.git')
+    git(root, 'init', '--bare', '-q', remote)
+    git(data, 'remote', 'add', 'origin', remote)
+    git(data, 'push', '-qu', 'origin', 'main')
+    const created = await request('/posts', 'POST', {
+      expectedManifestRevision: (await snapshot()).revision, routePath: 'notes/new', title: 'New', summary: '', tags: [],
+      content: { path: 'notes/new.md', mediaType: 'text/markdown', text: 'New article' }, commit: true, message: 'Old subject\n\nKeep this body',
+    })
+    expect(created.status).toBe(200)
+    const hash = git(data, 'rev-parse', 'HEAD')
+    git(data, 'commit', '--allow-empty', '-qm', 'Keep this commit')
+    const head = git(data, 'rev-parse', 'HEAD')
+    const commits = () => git(data, 'log', '-2', '--format=%T %an %aI %cn %cI')
+    const trees = commits()
+    const url = `/git/commit/reword?hash=${hash}`
+    expect(await request(url)).toMatchObject({ status: 200, body: { branch: 'main', head, hash, count: 2, suggestion: 'albaz: create notes/new\n\nKeep this body', message: 'Old subject\n\nKeep this body' } })
+    expect(await request(url, 'POST', { branch: 'main', head: base })).toMatchObject({ status: 409, body: { error: { code: 'git_reword_stale' } } })
+    const rewritten = await request(url, 'POST', { branch: 'main', head })
+    expect(rewritten).toMatchObject({ status: 200, body: { state: 'rewritten', backupRef: expect.stringMatching(/^refs\/albaz\/reword\//) } })
+    expect(git(data, 'rev-parse', rewritten.body.backupRef)).toBe(head)
+    expect(git(data, 'rev-parse', 'HEAD^^')).toBe(base)
+    expect(commits()).toBe(trees)
+    expect(git(data, 'status', '--porcelain')).toBe('')
+    expect(git(data, 'show', '-s', '--format=%B', 'HEAD^')).toBe('albaz: create notes/new\n\nKeep this body')
+    expect(git(data, 'show', '-s', '--format=%B', 'HEAD')).toBe('Keep this commit')
+    const tip = git(data, 'rev-parse', 'HEAD')
+    const manual = await request(`/git/commit/reword?hash=${tip}`, 'POST', { branch: 'main', head: tip, message: 'Manual subject\n\nManual body' })
+    expect(manual).toMatchObject({ status: 200, body: { state: 'rewritten' } })
+    expect(git(data, 'show', '-s', '--format=%B', 'HEAD')).toBe('Manual subject\n\nManual body')
+    expect(commits()).toBe(trees)
+    expect(git(remote, 'rev-parse', 'refs/heads/main')).toBe(base)
+  })
+
+  it('blocks rewording a commit advertised on a remote without a local tracking ref', async () => {
+    initGit()
+    const remote = path.join(root, 'remote.git')
+    git(root, 'init', '--bare', '-q', remote)
+    git(data, 'push', '-q', remote, 'HEAD:refs/heads/published')
+    git(data, 'remote', 'add', 'origin', remote)
+    expect(git(data, 'branch', '-r')).toBe('')
+    const hash = git(data, 'rev-parse', 'HEAD')
+    const url = `/git/commit/reword?hash=${hash}`
+    expect(await request(url, 'POST', { head: hash, branch: 'main', message: 'Do not rewrite' })).toMatchObject({ status: 409, body: { error: { code: 'git_reword_shared' } } })
+    expect(git(data, 'rev-parse', 'HEAD')).toBe(hash)
+    expect(git(data, 'for-each-ref', 'refs/albaz')).toBe('')
+  })
+
+  it('does not reword while files are modified or across a merge', async () => {
+    initGit()
+    const hash = git(data, 'rev-parse', 'HEAD')
+    const url = `/git/commit/reword?hash=${hash}`
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Draft')
+    expect(await request(url, 'POST', { branch: 'main', head: hash, message: 'Blocked' })).toMatchObject({ status: 409, body: { error: { code: 'git_reword_dirty' } } })
+    expect(await fs.readFile(path.join(data, 'notes/hello.md'), 'utf8')).toBe('# Draft')
+    git(data, 'switch', '-qc', 'side')
+    git(data, 'commit', '-qam', 'Side change')
+    git(data, 'switch', '-q', 'main')
+    git(data, 'merge', '--no-ff', '-qm', 'Merge side', 'side')
+    const head = git(data, 'rev-parse', 'HEAD')
+    expect(await request(url, 'POST', { branch: 'main', head, message: 'Blocked' })).toMatchObject({ status: 409, body: { error: { code: 'git_reword_non_linear' } } })
+    expect(git(data, 'rev-parse', 'HEAD')).toBe(head)
+    expect(git(data, 'for-each-ref', 'refs/albaz')).toBe('')
   })
 
   it('blocks staged blog files, then previews moved and removed content', async () => {

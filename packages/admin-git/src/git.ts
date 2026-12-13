@@ -14,16 +14,18 @@ import { suggestCommitMessage } from './mutation'
 
 const execute = promisify(execFile)
 
-export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal): Promise<Buffer> => {
+export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal, input?: string | Buffer): Promise<Buffer> => {
   // Resolve the repository from the data directory, not an inherited Git index.
   const env = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
   if (signal) Object.assign(env, { GIT_TERMINAL_PROMPT: '0' })
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) {
     delete (env as NodeJS.ProcessEnv)[key]
   }
-  const { stdout } = await execute('git', [...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), '-C', cwd, ...args], {
+  const execution = execute('git', [...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), '-C', cwd, ...args], {
     env, signal, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024,
   })
+  if (input !== undefined) execution.child.stdin?.end(input)
+  const { stdout } = await execution
   return stdout
 }
 

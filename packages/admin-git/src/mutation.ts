@@ -23,23 +23,28 @@ export type GitCommitMessage = string | ((before: ManifestV1, after: ManifestV1)
 
 export const blogDataCommitMessage = 'albaz: update blog data'
 
-const articleCommitMessage = (before?: ManifestPostV1, after?: ManifestPostV1): string => {
-  if (before && after) return `albaz: update ${before.route.path}${after.route.path !== before.route.path ? ` → ${after.route.path}` : ''}`
-  if (after) return `albaz: create ${after.route.path}`
-  return before ? `albaz: remove ${before.route.path}` : blogDataCommitMessage
+const articleCommitAction = (before?: ManifestPostV1, after?: ManifestPostV1): string => {
+  if (before && after) return `update ${before.route.path}${after.route.path !== before.route.path ? ` → ${after.route.path}` : ''}`
+  if (after) return `create ${after.route.path}`
+  return before ? `remove ${before.route.path}` : 'update blog data'
 }
 
 export const suggestCommitMessage = (changes: CommitChanges): string | null => {
   if (! changes.blog && ! changes.manifest && ! changes.posts.length) return null
-  if (changes.blog || changes.posts.length !== 1 || changes.otherFiles.length) return blogDataCommitMessage
+  if (changes.blog || changes.posts.length !== 1 || changes.otherFiles.length) {
+    const actions = changes.posts.map(post => `- ${articleCommitAction(post.before, post.after)}`)
+    if (changes.blog) actions.push('- update blog settings')
+    for (const file of changes.otherFiles) actions.push(`- ${file.kind === 'added' ? 'create' : file.kind === 'removed' ? 'remove' : 'update'} ${/[\r\n]/.test(file.path) ? JSON.stringify(file.path) : file.path}`)
+    return actions.length ? `${blogDataCommitMessage}\n\n${actions.join('\n')}` : blogDataCommitMessage
+  }
   const [post] = changes.posts
-  return articleCommitMessage(post.before, post.after)
+  return `albaz: ${articleCommitAction(post.before, post.after)}`
 }
 
 export const postUpdateCommitMessage = (selector: { id: string } | { routePath: string }) => (before: ManifestV1, after: ManifestV1): string => {
   const post = before.posts.find(post => 'id' in selector ? post.id === selector.id : post.route.path === selector.routePath)
   if (! post) throw new PostNotFoundError('id' in selector ? selector.id : selector.routePath)
-  return articleCommitMessage(post, after.posts.find(entry => entry.id === post.id))
+  return `albaz: ${articleCommitAction(post, after.posts.find(entry => entry.id === post.id))}`
 }
 
 /** Git wraps persistence rather than individual domain commands. */

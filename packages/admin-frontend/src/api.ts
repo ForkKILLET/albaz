@@ -1,9 +1,9 @@
 import type {
-  BlogSnapshot, CommitChanges, ContentMovePlan, ContentMoveResult, ContentSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, ImportableFile, MutationResult, PendingVersionCommit,
+  BlogSnapshot, CommitChanges, CommitRewordPlan, CommitRewordResult, ContentMovePlan, ContentMoveResult, ContentSnapshot, ContentStatusReport, ContentSyncResult, DeploymentReport, ImportableFile, MutationResult, PendingVersionCommit,
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -118,6 +118,19 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     gitLog,
     commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
+    planReword: (hash: string) => json<CommitRewordPlan>('/git/commit/reword?' + new URLSearchParams({ hash })),
+    reword: async (hash: string, body: AdminReword) => {
+      const result = await json<CommitRewordResult>('/git/commit/reword?' + new URLSearchParams({ hash }), 'POST', body)
+      if (result.state === 'rewritten') {
+        clearHistory('/git/log')
+        clearHistory('/git/commit/changes')
+        reads.delete(pendingPostCountPath)
+        reads.delete('/git/remote-head')
+        for (const key of reads.keys()) if (/^\/posts\/[^/]+\/(?:log(?:$|\?)|diff\?)/.test(key)) reads.delete(key)
+        invalidateDeployment()
+      }
+      return result
+    },
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
     pendingCommit: (post?: string) => json<PendingVersionCommit>('/git/commit/plan' + commitScope(post)),
     commitPending: async (body: AdminCommit, post?: string) => {

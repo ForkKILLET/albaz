@@ -75,6 +75,13 @@ export const AdminCommit = z.strictObject({
 })
 export type AdminCommit = z.infer<typeof AdminCommit>
 
+export const AdminReword = z.strictObject({
+  branch: z.string().min(1),
+  head: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+  message: z.string().trim().min(1).max(32_768).refine(message => ! message.includes('\0')).optional(),
+})
+export type AdminReword = z.infer<typeof AdminReword>
+
 const deploymentSite = z.url({ protocol: /^https?$/ }).optional()
 export const DeploymentSettings = z.union([
   z.strictObject({ site: deploymentSite }),

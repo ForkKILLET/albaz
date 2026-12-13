@@ -25,6 +25,22 @@ export interface CommitChanges {
   blog?: { before?: ManifestV1['blog'], after?: ManifestV1['blog'] }
 }
 
+export interface CommitRewordPlan {
+  branch: string
+  head: string
+  hash: string
+  count: number
+  message: string
+  suggestion: string | null
+}
+
+export interface CommitRewordResult {
+  state: 'rewritten' | 'unchanged'
+  hash: string
+  head: string
+  backupRef?: string
+}
+
 export interface BlogSnapshot {
   manifest: ManifestV1
   revision: Revision

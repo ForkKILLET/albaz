@@ -23,9 +23,13 @@ const confirm = () => {
       <h2 :id="name">{{ title }}</h2>
       <slot />
       <label v-if="custom">{{ t('commitMessage') }}
-        <input v-model="message" :placeholder="defaultMessage" required autofocus />
+        <textarea v-if="defaultMessage?.includes('\n')" v-model="message" :placeholder="defaultMessage" rows="5" required autofocus />
+        <input v-else v-model="message" :placeholder="defaultMessage" required autofocus />
       </label>
-      <p v-else-if="defaultMessage" class="muted">{{ t('commitMessage') }}: <code>{{ defaultMessage }}</code></p>
+      <div v-else-if="defaultMessage" class="muted">
+        <p>{{ t('commitMessage') }}:</p>
+        <pre class="message-preview"><code>{{ defaultMessage }}</code></pre>
+      </div>
       <div class="actions dialog-actions">
         <button type="button" :autofocus="! custom" @click="emit('cancel')">{{ t('cancel') }}</button>
         <button type="submit" class="primary" :disabled="custom && ! message.trim()">{{ title }}</button>
@@ -39,4 +43,5 @@ const confirm = () => {
 .commit-dialog { width: min(28rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.25rem; border: 1px solid var(--border); border-radius: .4rem; color: var(--color-fg); background: var(--surface); overflow-wrap: anywhere; }
 .commit-dialog::backdrop { background: rgb(0 0 0 / .65); }
 .dialog-actions { justify-content: end; }
+.message-preview { margin: 0; white-space: pre-wrap; }
 </style>
