@@ -18,6 +18,7 @@ import MoveContent from '../components/MoveContent.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
 import MetadataDiff from '../components/MetadataDiff.vue'
 import TagEditor from '@albaz/frontend-shared/TagEditor.vue'
+import ContentDependencies from '../components/ContentDependencies.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
@@ -117,7 +118,7 @@ watch(error, failure => {
   }
 })
 const syncDraft = (next: PostDraft) => {
-  Object.assign(draft, next, { tags: [...next.tags] })
+  Object.assign(draft, next, { tags: [...next.tags], dependencies: next.dependencies })
   baseline.value = { ...next, tags: [...next.tags] }
 }
 
@@ -290,7 +291,8 @@ const save = async (commit = false, summary?: string) => {
   const commitOptions = { commit, ...(summary === undefined ? {} : { message: summary }) }
   const command = props.importPath !== undefined
     ? AdminImportPost.safeParse({ expectedManifestRevision: creationRevision.value, expectedContentRevision: importRevision.value,
-      contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags, ...commitOptions })
+      contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags,
+      dependencies: draft.dependencies, ...commitOptions })
     : isNew.value
     ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions })
     : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions })
@@ -436,8 +438,8 @@ onBeforeUnmount(() => {
 })
 
 const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
-const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType }: PostDraft) => ({
-  title, summary, tags, route: { path: routePath }, content: { path: contentPath, mediaType },
+const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType, dependencies }: PostDraft) => ({
+  title, summary, tags, route: { path: routePath }, content: { path: contentPath, mediaType, dependencies },
 })
 </script>
 
@@ -538,6 +540,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             </dl>
             <AppSelect v-else v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
+          <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType"
+            :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" />
         </fieldset>
         <MoveContent v-if="id && activeTab === 'metadata'" v-model:moving="movingContent" :post-id="id" :source-path="draft.contentPath"
           :disabled="busy || dirty || conflict || savedButUnavailable" @moved="load" />

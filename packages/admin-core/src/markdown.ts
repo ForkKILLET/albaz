@@ -2,7 +2,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { parse, postprocess, preprocess } from 'micromark'
-import { resolveContentLink } from '@albaz/schema'
+import { ContentDependency, resolveContentLink } from '@albaz/schema'
 import path from 'node:path'
 
 export interface MarkdownLink {
@@ -69,6 +69,24 @@ export const extractMarkdownLinks = (source: string): MarkdownLink[] => {
   })
 
   return links
+}
+
+export const scanMarkdownDependencies = (source: string, contentPath: string): string[] => {
+  const tree = unified().use(remarkParse).parse(source)
+  const definitions = new Map<string, string>()
+  visit(tree, 'definition', (node: DefinitionNode) => {
+    if (! definitions.has(node.identifier)) definitions.set(node.identifier, node.url)
+  })
+  const paths = new Set<string>()
+  visit(tree, node => {
+    const href = node.type === 'image' ? (node as unknown as LinkNode).url
+      : node.type === 'imageReference' ? definitions.get((node as unknown as LinkReferenceNode).identifier) : undefined
+    if (href === undefined) return
+    const resolved = resolveContentLink(href, contentPath, new Map())
+    if (resolved.kind === 'relative' && resolved.contentPath !== contentPath
+      && ContentDependency.shape.path.safeParse(resolved.contentPath).success) paths.add(resolved.contentPath)
+  })
+  return [...paths].sort()
 }
 
 /** Patch destination tokens only, retaining labels, titles and formatting. */

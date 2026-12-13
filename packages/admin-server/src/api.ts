@@ -3,14 +3,14 @@ import { createHash } from 'node:crypto'
 
 import {
   compareBlogs, comparePost, compileTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
-  openFileSystemRepository, preparePublication, waitForPublication, PostNotFoundError,
+  openFileSystemRepository, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter, postUpdateCommitMessage, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
-  AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
+  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -160,6 +160,20 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const cancel = () => controller.abort()
         request.socket.once('close', cancel)
         try { return { html: await compileTypstDraft(options.dataDir, path, text, controller.signal) } }
+        catch (cause) {
+          if (cause instanceof TypstCompileError) throw new HttpError(422, cause.code, cause.message)
+          throw cause
+        }
+        finally { request.socket.off('close', cancel) }
+      }
+      case 'POST /api/v1/dependencies/scan': {
+        const { path, text, mediaType } = await readJson(request, AdminScanDependencies)
+        if (mediaType === 'text/markdown') return { paths: scanMarkdownDependencies(text, path) }
+        if (mediaType !== 'text/typst') throw new HttpError(422, 'unsupported_dependency_scan', 'This content format only supports manual dependencies')
+        const controller = new AbortController()
+        const cancel = () => controller.abort()
+        request.socket.once('close', cancel)
+        try { return { paths: await scanTypstDependencies(options.dataDir, path, text, controller.signal) } }
         catch (cause) {
           if (cause instanceof TypstCompileError) throw new HttpError(422, cause.code, cause.message)
           throw cause

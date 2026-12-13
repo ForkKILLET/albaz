@@ -30,6 +30,7 @@ const issueLabels = {
   content_outside_data_root: 'stateOutside', content_empty: 'contentEmpty',
   content_revision_missing: 'stateUninitialized', content_revision_mismatch: 'stateModified',
   content_link_invalid: 'contentLinkInvalid', content_post_link_missing: 'contentLinkMissing',
+  content_dependency_unavailable: 'dependencyUnavailable',
 } as const satisfies Record<ValidationIssueCode, string>
 
 const load = async () => {

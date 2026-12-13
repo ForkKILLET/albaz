@@ -1,5 +1,5 @@
 import z from 'zod'
-import { BlogFooter, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
+import { BlogFooter, ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
 import { TypstConfig } from './runtime'
 
 const id = z.string().min(1)
@@ -19,6 +19,7 @@ const newPost = {
   summary: z.string(),
   tags: z.array(z.string()),
   routePath: ManifestRelativePath,
+  dependencies: ContentDependencies.optional(),
   createdAt: z.iso.datetime({ offset: true }).optional(),
 }
 export const AdminCreatePost = z.strictObject({
@@ -35,6 +36,7 @@ export const AdminImportPost = z.strictObject({
 export type AdminImportPost = z.infer<typeof AdminImportPost>
 
 export const AdminTypstPreview = z.strictObject({ path: ManifestRelativePath, text: z.string() })
+export const AdminScanDependencies = AdminTypstPreview.extend({ mediaType: ManifestMediaType })
 
 export const AdminUpdatePost = z.strictObject({
   ...commit,
@@ -47,6 +49,7 @@ export const AdminUpdatePost = z.strictObject({
     summary: z.string().optional(),
     tags: z.array(z.string()).optional(),
     routePath: ManifestRelativePath.optional(),
+    dependencies: ContentDependencies.optional(),
     content: z.strictObject({ text: z.string(), mediaType: ManifestMediaType.optional() }).optional(),
   }),
 })

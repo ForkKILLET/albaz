@@ -120,6 +120,8 @@ pager: less -FRX # 也可以设为 false
 
 manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同时会保留这些未知字段，避免管理工具读写 manifest 时静默丢失扩展数据。
 
+`content.dependencies` 可选，记录正文以外的本地文件，例如 `[{ "path": "images/cover.png", "source": "manual" }]`。路径相对于数据目录；`source` 是 `auto` 或 `manual`。依赖清单不影响正文 revision，也不限制预览时可读取的文件。
+
 frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知版本都会报错。当前还没有从 frontmatter 自动生成索引或迁移旧 manifest 的命令。
 
 ### Markdown 链接
@@ -137,7 +139,7 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 
 ### Typst 文章
 
-在 Admin 新建文章时选择 Typst，或运行 `albaz post create --interactive --media-type text/typst`。正文使用 `.typ`；Admin 的草稿预览由本机 Typst 编译，不会先保存草稿，也不受公开站点渲染模式影响。
+在 Admin 新建文章时选择 Typst，或运行 `albaz post create --interactive --media-type text/typst`。正文使用 `.typ`；Admin 的草稿预览可独立选择本机 HTML 或浏览器 SVG，不会先保存草稿。
 
 - **`build`（默认）**：安装 Typst 0.15 或更新版本，并配置 `data.localDir`。`albaz dev` 按需编译；`albaz build` 和 `albaz export` 把 HTML 产物写入 `dist/@albaz/typst/`，随站点部署。正文或导入文件变更后要重新构建或导出；仅更新线上数据并不会重新编译。Typst 的 HTML 导出仍是实验特性。
 - **`browser`**：设置 `typst.render: browser`。读者打开 Typst 文章时才加载 WASM 生成分页 SVG。部署不需要本机 Typst，但源文件、相对导入和图片都必须能从 `data.endpoint` 访问。可通过 `typst.fonts: [fonts/MyFont.otf]` 提供中文等额外字体。系统字体和 `@local` 包不可用；使用这类本机依赖时，优先用构建模式。

@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises'
+import { constants } from 'node:fs'
 import path from 'node:path'
 
 import {
   MANIFEST_PATH,
+  ContentDependency,
   ManifestRelativePath,
   ManifestV1,
   resolveContentLink,
@@ -221,6 +223,20 @@ export class FileSystemBlogRepository implements BlogRepository {
     )
 
     for (const post of snapshot.manifest.posts) {
+      for (const dependency of post.content.dependencies ?? []) {
+        try {
+          const target = await resolveExistingDataPath(this.dataRoot, dependency.path)
+          const relative = path.relative(this.dataRoot, target).split(path.sep).join('/')
+          if (! ContentDependency.shape.path.safeParse(relative).success) throw new Error('Not a public file')
+          const stat = await fs.stat(target)
+          if (! stat.isFile()) throw new Error('Not a regular file')
+          await fs.access(target, constants.R_OK)
+        }
+        catch {
+          issues.push({ severity: 'warning', code: 'content_dependency_unavailable',
+            message: `Post dependency is unavailable: ${dependency.path}`, path: dependency.path, postId: post.id })
+        }
+      }
       try {
         const content = await this.readContent(post.content.path)
         if (! content.text.trim()) {

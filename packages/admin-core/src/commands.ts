@@ -1,4 +1,4 @@
-import type { BlogFooter, ManifestMediaType } from '@albaz/schema'
+import type { BlogFooter, ContentDependency, ManifestMediaType } from '@albaz/schema'
 
 import type { Revision } from './models'
 
@@ -14,6 +14,7 @@ export interface CreatePostCommand {
   summary: string
   tags: string[]
   routePath: string
+  dependencies?: ContentDependency[]
   content: {
     path: string
     mediaType: ManifestMediaType
@@ -38,6 +39,7 @@ export interface UpdatePostCommand {
     summary?: string
     tags?: string[]
     routePath?: string
+    dependencies?: ContentDependency[]
     content?: {
       text: string
       mediaType?: ManifestMediaType

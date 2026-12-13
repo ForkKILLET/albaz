@@ -189,6 +189,35 @@ describe('local admin HTTP API', () => {
     }
   })
 
+  it('scans Markdown images and reports missing declared dependencies without changing the body revision', async () => {
+    const result = await request('/dependencies/scan', 'POST', {
+      path: 'notes/hello.md', mediaType: 'text/markdown',
+      text: '![cover](../images/cover%20one.png)\n![diagram][ref]\n[article](other.md)\n![remote](https://example.test/a.png)\n\n[ref]: ./diagram.svg',
+    })
+    expect(result).toMatchObject({ status: 200, body: { paths: ['images/cover one.png', 'notes/diagram.svg'] } })
+    const dependencies = [{ path: 'images/cover one.png', source: 'auto' }, { path: 'manual.bib', source: 'manual' }]
+    const update = await request(postPath, 'PATCH', { expected: { manifestRevision: (await snapshot()).revision }, patch: { dependencies } })
+    expect(update.status).toBe(200)
+    expect((await request(postPath)).body.post.content).toMatchObject({ dependencies, revision: revisionOf(original) })
+    expect(await request('/validate')).toMatchObject({ status: 200, body: { issues: expect.arrayContaining([
+      expect.objectContaining({ code: 'content_dependency_unavailable', path: 'manual.bib', postId: id }),
+    ]) } })
+    expect(await fs.readFile(path.join(data, 'notes/hello.md'), 'utf8')).toBe(original)
+  })
+
+  it.skipIf(spawnSync('typst', ['--version']).status !== 0)('scans actual Typst reads from an unsaved draft, including transitive imports', async () => {
+    await fs.writeFile(path.join(data, 'notes/format.typ'), '#import "style.typ": color\n#let accent = color')
+    await fs.writeFile(path.join(data, 'notes/style.typ'), '#let color = blue')
+    await fs.writeFile(path.join(data, 'notes/picture.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
+    const file = 'notes/new/draft.typ'
+    const result = await request('/dependencies/scan', 'POST', { path: file, mediaType: 'text/typst',
+      text: '#import "../format.typ": accent\n#text(accent)[Demo]\n#image("../picture.svg")' })
+    expect(result).toMatchObject({ status: 200, body: { paths: ['notes/format.typ', 'notes/picture.svg', 'notes/style.typ'] } })
+    expect((await request('/dependencies/scan', 'POST', { path: file, mediaType: 'text/typst', text: '#include "missing.typ"' })).status).toBe(422)
+    await expect(fs.access(path.join(data, file))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await snapshot()).manifest).toEqual(manifest)
+  })
+
   it('includes an imported untracked file in an optional Git commit', async () => {
     initGit()
     const file = 'notes/existing.html'

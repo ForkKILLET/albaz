@@ -1545,6 +1545,35 @@ test('renders unsaved Typst in the browser with color and transitive local impor
   await expect(fs.access(path.join(root, 'notes/draft.typ'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
+test('scans and manually edits dependencies without losing manual entries', async ({ page }) => {
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz', exact: true }).click()
+  const body = page.getByLabel('Article content')
+  await body.fill('![cover](../cover.png)')
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  const field = page.getByLabel('Content dependencies')
+  await field.fill('assets/manual.bib')
+  await field.press('Enter')
+  const scan = page.getByRole('button', { name: 'Scan dependencies' })
+  await scan.click()
+  await expect(page.getByText('Dependency scan complete.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove dependency cover.png' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove dependency assets/manual.bib' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Content' }).click()
+  await body.fill('![different](replacement.png)')
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  await scan.click()
+  await expect(page.getByRole('button', { name: 'Remove dependency posts/replacement.png' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove dependency cover.png' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remove dependency assets/manual.bib' })).toBeVisible()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  const index = JSON.parse(await fs.readFile(path.join(root, '@albaz/index.json'), 'utf8'))
+  expect(index.posts[0].content.dependencies).toEqual([
+    { path: 'assets/manual.bib', source: 'manual' }, { path: 'posts/replacement.png', source: 'auto' },
+  ])
+})
+
 test('suggests reusable tags and supports mouse, keyboard and new tag entry', async ({ page }) => {
   const manifestPath = path.join(root, '@albaz/index.json')
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))

@@ -333,7 +333,7 @@ export class AdminService {
       createdAt: command.createdAt ?? now,
       updatedAt: now,
       tags: [...command.tags],
-      content,
+      content: { ...content, ...(command.dependencies?.length ? { dependencies: command.dependencies } : {}) },
     }
     const manifest = validateManifest({
       ...snapshot.manifest,
@@ -403,6 +403,10 @@ export class AdminService {
             mediaType: command.patch.content.mediaType,
             revision: revisionOf(command.patch.content.text),
           },
+    }
+    if (command.patch.dependencies) {
+      nextPost.content = { ...nextPost.content, dependencies: command.patch.dependencies }
+      if (! command.patch.dependencies.length) delete nextPost.content.dependencies
     }
     const postChanged = JSON.stringify(nextPost) !== JSON.stringify(current)
     if (! postChanged && ! contentChanged) {

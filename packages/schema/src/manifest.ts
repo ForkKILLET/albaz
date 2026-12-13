@@ -36,11 +36,23 @@ export const ContentRevision = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 export const TypstArtifact = z.object({ html: z.string(), revision: ContentRevision })
 export type ContentRevision = z.infer<typeof ContentRevision>
 
+export const ContentDependency = z.strictObject({
+  path: ManifestRelativePath.refine(file => ! file.split('/').some(segment => segment.startsWith('.') || segment === '@albaz'), 'must reference a public data file'),
+  source: z.enum(['auto', 'manual']),
+})
+export type ContentDependency = z.infer<typeof ContentDependency>
+export const ContentDependencies = z.array(ContentDependency).refine(
+  entries => new Set(entries.map(entry => entry.path)).size === entries.length, 'dependency paths must be unique',
+)
+
 export const PostContentReference = z.object({
   path: ManifestRelativePath,
   mediaType: ManifestMediaType,
   revision: ContentRevision.optional(),
-}).passthrough()
+  dependencies: ContentDependencies.optional(),
+}).passthrough().refine(content => ! content.dependencies?.some(dependency => dependency.path === content.path), {
+  path: ['dependencies'], message: 'dependencies must not include the main content file',
+})
 export type PostContentReference = z.infer<typeof PostContentReference>
 
 export const PostRoute = z.object({

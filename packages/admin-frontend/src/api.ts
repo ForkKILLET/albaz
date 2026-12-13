@@ -3,7 +3,7 @@ import type {
   PostSnapshot, PostVersionCommit, PostVersionComparison, RemoteVersionHead, RemovePostResult,
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
-import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost } from '@albaz/schema'
+import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -91,6 +91,8 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string }>('/preview/typst', 'POST', { path, text }, signal),
+    scanDependencies: (path: string, mediaType: ManifestMediaType, text: string, signal: AbortSignal) =>
+      json<{ paths: string[] }>('/dependencies/scan', 'POST', { path, mediaType, text }, signal),
     previewTypstSvg: async (path: string, text: string, fonts?: string[]) => {
       const { renderTypstInBrowser } = await import('@albaz/frontend-shared/typst')
       return renderTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() })

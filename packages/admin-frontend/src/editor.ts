@@ -1,4 +1,4 @@
-import type { AdminCreatePost, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
+import type { AdminCreatePost, AdminUpdatePost, ContentDependency, ManifestMediaType } from '@albaz/schema'
 import type { PostSnapshot } from '@albaz/admin-core/models'
 
 export interface PostDraft {
@@ -9,6 +9,7 @@ export interface PostDraft {
   contentPath: string
   mediaType: ManifestMediaType
   text: string
+  dependencies?: ContentDependency[]
 }
 
 export const emptyDraft = (): PostDraft => ({
@@ -23,17 +24,20 @@ export const postDraft = (snapshot: PostSnapshot): PostDraft => ({
   contentPath: snapshot.post.content.path,
   mediaType: snapshot.post.content.mediaType,
   text: snapshot.content.text,
+  ...(snapshot.post.content.dependencies?.length ? { dependencies: snapshot.post.content.dependencies } : {}),
 })
 
 export const draftChanges = ({ text: beforeText, ...before }: PostDraft, { text: afterText, ...after }: PostDraft) => ({
   content: beforeText !== afterText,
-  metadata: JSON.stringify(before) !== JSON.stringify(after),
+  metadata: JSON.stringify({ ...before, dependencies: before.dependencies ?? [] })
+    !== JSON.stringify({ ...after, dependencies: after.dependencies ?? [] }),
 })
 
 export const createCommand = (revision: string, draft: PostDraft): AdminCreatePost => ({
   expectedManifestRevision: revision, title: draft.title, summary: draft.summary,
   tags: draft.tags, routePath: draft.routePath,
   content: { path: draft.contentPath, mediaType: draft.mediaType, text: draft.text },
+  ...(draft.dependencies?.length ? { dependencies: draft.dependencies } : {}),
 })
 
 export const updateCommand = (snapshot: PostSnapshot, draft: PostDraft): AdminUpdatePost => {
@@ -43,6 +47,7 @@ export const updateCommand = (snapshot: PostSnapshot, draft: PostDraft): AdminUp
   if (before.summary !== draft.summary) patch.summary = draft.summary
   if (JSON.stringify(before.tags) !== JSON.stringify(draft.tags)) patch.tags = draft.tags
   if (before.routePath !== draft.routePath) patch.routePath = draft.routePath
+  if (JSON.stringify(before.dependencies ?? []) !== JSON.stringify(draft.dependencies ?? [])) patch.dependencies = draft.dependencies ?? []
   if (before.text !== draft.text || before.mediaType !== draft.mediaType) {
     patch.content = { text: draft.text, ...(before.mediaType !== draft.mediaType ? { mediaType: draft.mediaType } : {}) }
   }

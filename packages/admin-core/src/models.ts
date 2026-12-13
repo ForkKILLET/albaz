@@ -206,6 +206,7 @@ export type ValidationIssueCode =
   | 'content_revision_mismatch'
   | 'content_link_invalid'
   | 'content_post_link_missing'
+  | 'content_dependency_unavailable'
 
 export interface ValidationIssue {
   severity: ValidationSeverity
