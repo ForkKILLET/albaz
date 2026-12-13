@@ -31,6 +31,10 @@ export interface AdminApiOptions {
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
   const workspaceId = createHash('sha256').update(options.dataDir).digest('hex')
   const openGit = () => GitAdapter.open(options.dataDir)
+  const commitHash = (value: string | null) => {
+    if (! value || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
+    return value
+  }
   const autoCommit = (settings?: AdminProjectSettings) => options.autoCommit ?? settings?.config.git?.autoCommit ?? false
   const mutation = async (request: { commit?: boolean, message?: string }, message: GitCommitMessage, sync = false) => {
     if (! (request.commit ?? (request.message !== undefined || autoCommit(await options.projectEditor?.read())))) return admin
@@ -142,6 +146,14 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
       }
       case 'GET /api/v1/git/log': return { commits: await (await openGit()).log(readLimit(url)) }
+      case 'GET /api/v1/git/commit/changes': {
+        const hash = commitHash(url.searchParams.get('hash'))
+        const git = await openGit()
+        const head = (await git.status()).head
+        if (! head || ! await git.isAncestor(hash, head)) throw new HttpError(404, 'not_found', 'Commit is not in branch history')
+        const file = url.searchParams.get('file')
+        return file === null ? git.commitChanges(hash) : { patch: await git.commitPatch(hash, file) }
+      }
       case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit())).plan
       case 'POST /api/v1/git/commit': {
         const { expectedRevision, message } = await readJson(request, AdminCommit)
@@ -174,14 +186,15 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       case 'GET /api/v1/publish/deployment': {
         const current = await deployment()
         if (! current.publish) throw new HttpError(409, 'publish_not_configured', 'Configure deployment.using: git before publishing')
-        const revision = url.searchParams.get('revision')
-        if (! revision || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
+        const revision = commitHash(url.searchParams.get('revision'))
         const reader = await (await openGit()).reader(revision)
         return createPublicationCheck(reader, current.resolve ?? (() => undefined))(AbortSignal.timeout(15_000))
       }
       case 'POST /api/v1/publish/plan': {
-        const { preview, warnings, check } = await publication(await deployment())
-        return { plan: preview, warnings, deployment: await check(AbortSignal.timeout(15_000)) }
+        const { adapter, preview, warnings, check } = await publication(await deployment())
+        const post = url.searchParams.get('post')
+        const focusedCommits = post === null ? undefined : await adapter.repository.postCommits(post, preview.commits.map(commit => commit.hash))
+        return { plan: preview, warnings, focusedCommits, deployment: await check(AbortSignal.timeout(15_000)) }
       }
       case 'POST /api/v1/publish': {
         const command = await readJson(request, AdminPublish)

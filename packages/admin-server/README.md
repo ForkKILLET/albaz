@@ -44,6 +44,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |
 | GET, PATCH | `/settings` | Read the selected project config when the CLI provides an editor, or update its `data`, `git` and `deployment` sections. PATCH replaces supplied sections and requires the last read revision. |
+| GET | `/git/commit/changes?hash=<hash>` | List article and other file changes against the first parent (empty tree for root commits). Add `file=<repo-relative path>` for an individual Git patch. |
 | GET | `/publish/deployment?revision=<commit>` | Recheck live data against the exact Git commit, without pushing |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |

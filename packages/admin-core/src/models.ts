@@ -4,6 +4,25 @@ export type { PendingVersionCommit, PostVersionCommit, RemoteVersionHead, Versio
 
 export type Revision = string
 
+export interface CommitFile {
+  path: string
+  kind: 'added' | 'modified' | 'removed'
+}
+
+export interface CommitPostChanges {
+  id: string
+  title: string
+  before?: ManifestPostV1
+  after?: ManifestPostV1
+  metadataChanged: boolean
+  files: CommitFile[]
+}
+
+export interface CommitChanges {
+  posts: CommitPostChanges[]
+  otherFiles: CommitFile[]
+}
+
 export interface BlogSnapshot {
   manifest: ManifestV1
   revision: Revision
@@ -68,6 +87,7 @@ export interface PublicationPreview {
     settingsRevision?: string
     commits: readonly VersionCommit[]
   }
+  focusedCommits?: string[]
   warnings: ValidationIssue[]
   deployment: PublicationConfirmation
 }

@@ -2,11 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import { MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
 import { revisionOf, metadataDifferences } from '@albaz/admin-core'
 import type { BlogReader, PendingVersionCommit, PendingVersionFile, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
 import type { ManifestPostV1 } from '@albaz/schema'
+import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
 import { GitAdapterError } from './errors'
 
 const execute = promisify(execFile)
@@ -294,6 +296,64 @@ export class GitAdapter implements VersionControlAdapter {
     }
     if (newer && commits.length < limit) record(newer)
     return commits
+  }
+
+  private async committedFiles(hash: string) {
+    const [commit, parent] = (await this.text(['rev-list', '--parents', '-n', '1', '--end-of-options', hash, '--'])).split(' ')
+    const range = parent ? [parent, commit] : ['--root', commit]
+    const header = ['diff-tree', '--no-commit-id', '--no-renames', '-r', ...range]
+    const entries = (await this.run([...header, '--name-status', '-z', '--'])).toString('utf8').split('\0')
+    const files: CommitFile[] = []
+    for (let i = 0; i + 1 < entries.length && entries[i]; i += 2) {
+      files.push({ path: entries[i + 1], kind: entries[i] === 'A' ? 'added' : entries[i] === 'D' ? 'removed' : 'modified' })
+    }
+    return { parent, header, files }
+  }
+
+  async commitChanges(hash: string): Promise<CommitChanges> {
+    const { parent, files } = await this.committedFiles(hash)
+    const manifests = await Promise.all([parent, hash].map(async commit => {
+      const bytes = commit && await this.readBlob(commit, MANIFEST_PATH)
+      if (! bytes) return []
+      let input: unknown
+      try { input = JSON.parse(bytes.toString('utf8')) }
+      catch (cause) { if (cause instanceof SyntaxError) return undefined; throw cause }
+      return ManifestV1.safeParse(input).data?.posts
+    }))
+    const [before, after] = manifests
+    if (! before || ! after) return { posts: [], otherFiles: files }
+    const older = new Map(before.map(post => [post.id, post]))
+    const newer = new Map(after.map(post => [post.id, post]))
+    const filesByPath = new Map(files.map(file => [file.path, file]))
+    const assigned = new Set<string>()
+    const posts: CommitChanges['posts'] = []
+    for (const id of new Set([...newer.keys(), ...older.keys()])) {
+      const before = older.get(id)
+      const after = newer.get(id)
+      const post = (after ?? before)!
+      const metadataChanged = ! isDeepStrictEqual(before, after)
+      const paths = new Set([before, after].flatMap(entry => entry ? [this.repoPath(entry.content.path)] : []))
+      const changes = [...paths].flatMap(path => {
+        const file = filesByPath.get(path)
+        if (! file) return []
+        assigned.add(path)
+        return [file]
+      })
+      if (metadataChanged || changes.length) posts.push({ id, title: post.title, before, after, metadataChanged, files: changes })
+    }
+    return { posts, otherFiles: files.filter(file => ! assigned.has(file.path)) }
+  }
+
+  async commitPatch(hash: string, file: string): Promise<string> {
+    const { header, files } = await this.committedFiles(hash)
+    if (! files.some(entry => entry.path === file)) throw new GitAdapterError('git_file_missing', 'File did not change in this commit')
+    return (await this.run([...header, '--no-ext-diff', '--no-textconv', '--no-color', '-p', '--', file])).toString('utf8')
+  }
+
+  async postCommits(id: string, hashes: readonly string[]): Promise<string[]> {
+    const matches: string[] = []
+    for (const hash of hashes) if ((await this.commitChanges(hash)).posts.some(post => post.id === id)) matches.push(hash)
+    return matches
   }
 
   async resolveRef(ref: string): Promise<string> {
