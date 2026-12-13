@@ -112,7 +112,7 @@ onMounted(load)
       <p v-if="! candidates.length" class="muted">{{ t('nothingToSync') }}</p>
       <ul v-else class="overview-list">
         <li v-for="post in candidates" :key="post.id">
-          <label class="sync-post">
+          <label class="checkbox-label sync-post">
             <input v-model="selected" type="checkbox" :value="post.id" :disabled="syncing || checking" />
             <span>{{ byId.get(post.id)?.title || '/' + post.routePath }} <code class="muted">{{ post.contentPath }}</code></span>
             <span class="muted">{{ t(post.state === 'modified' ? 'stateModified' : 'stateUninitialized') }}</span>
@@ -152,7 +152,7 @@ onMounted(load)
 .overview-heading { justify-content: space-between; }
 .overview-list { list-style: none; padding: 0; }
 .overview-list > li { border-top: 1px solid var(--border); padding: .65rem 0; overflow-wrap: anywhere; }
-.sync-post { flex-flow: row wrap; align-items: baseline; gap: .4rem .75rem; cursor: pointer; }
+.sync-post { min-height: auto; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; }
 .sync-post input { align-self: center; }
 .issue p { font-size: .875rem; margin-top: .3rem; }
 </style>

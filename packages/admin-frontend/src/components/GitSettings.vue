@@ -23,7 +23,7 @@ const save = async () => {
     <p v-if="error" role="alert" class="error">{{ error() }}</p>
     <div v-if="error && ! settings" class="actions"><button type="button" @click="load">{{ t('reload') }}</button></div>
     <form v-if="settings" class="fields" @submit.prevent="save">
-      <label class="actions auto-commit"><input v-model="autoCommit" type="checkbox" :disabled="busy || ! settings.writable" />{{ t('projectAutoCommit') }}</label>
+      <label class="checkbox-label"><input v-model="autoCommit" type="checkbox" :disabled="busy || ! settings.writable" /><span>{{ t('projectAutoCommit') }}</span></label>
       <div v-if="settings.writable" class="actions">
         <button type="submit" class="primary" :disabled="busy || stale || ! dirty">{{ t(busy ? 'saving' : 'save') }}</button>
         <button v-if="stale" type="button" :disabled="busy" @click="load">{{ t('discardAndReload') }}</button>
@@ -32,7 +32,3 @@ const save = async () => {
     </form>
   </section>
 </template>
-
-<style scoped>
-.auto-commit { flex-direction: row; }
-</style>

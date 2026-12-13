@@ -171,7 +171,7 @@ const recheck = async (waitForLive = false) => {
           <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :focused-post="focusedPost" /></template>
         </CommitList>
         <div class="actions">
-          <label v-if="capabilities?.deployment" class="wait-check"><input v-model="wait" type="checkbox" :disabled="busy" />{{ t('waitForDeployment') }}</label>
+          <label v-if="capabilities?.deployment" class="checkbox-label"><input v-model="wait" type="checkbox" :disabled="busy" /><span>{{ t('waitForDeployment') }}</span></label>
           <button type="button" class="primary" :disabled="busy" @click="confirming = true">{{ t('pushCommits') }}</button>
         </div>
       </template>
@@ -196,7 +196,6 @@ const recheck = async (waitForLive = false) => {
 }
 .publish-list { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
 .publish-list li + li { margin-top: .35rem; }
-.wait-check { flex-direction: row; align-items: center; }
 .focused-badge { color: var(--link); }
 :deep(button[aria-expanded="true"]) { border-color: var(--color-primary); }
 .fields { overflow-wrap: anywhere; }

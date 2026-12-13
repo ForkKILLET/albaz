@@ -73,6 +73,7 @@ const popularTags = computed(() => {
 })
 const confirmCommit = ref<'save' | 'pending'>()
 const saveOptionsOpen = ref(false)
+const saveActions = useTemplateRef('saveActions')
 const saveOptionsTrigger = useTemplateRef('saveOptionsTrigger')
 const saveOptionsPanelId = `${editorId}-save-options`
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
@@ -104,6 +105,11 @@ const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value :
 const closeSaveOptions = (focus = false) => {
   saveOptionsOpen.value = false
   if (focus) saveOptionsTrigger.value?.$el.focus()
+}
+// A label click can blur the trigger before the browser focuses and toggles its checkbox.
+const closeSaveOptionsFromOutside = (event: Event) => {
+  const actions = saveActions.value
+  if (saveOptionsOpen.value && actions && ! event.composedPath().includes(actions)) closeSaveOptions()
 }
 watch(editing, current => { if (! current) closeSaveOptions() })
 const requestSave = () => {
@@ -507,12 +513,16 @@ onMounted(() => {
   void load()
   window.addEventListener('beforeunload', beforeUnload)
   window.addEventListener('keydown', shortcuts)
+  document.addEventListener('pointerdown', closeSaveOptionsFromOutside)
+  document.addEventListener('focusin', closeSaveOptionsFromOutside)
 })
 onBeforeUnmount(() => {
   if (immersive.value) toastTarget.value = undefined
   if (draftTimer) persistDraft()
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('keydown', shortcuts)
+  document.removeEventListener('pointerdown', closeSaveOptionsFromOutside)
+  document.removeEventListener('focusin', closeSaveOptionsFromOutside)
 })
 
 const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
@@ -539,9 +549,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <IconButton v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :icon="dirty ? 'x' : 'sync'"
         :label="t(dirty ? 'discardDraft' : 'reloadArticle')" :class="{ 'discard-action': dirty }"
         :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload" />
-      <div v-if="editing" class="save-actions" :class="{ 'with-options': capabilities?.git }"
-        @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }"
-        @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
+      <div v-if="editing" ref="saveActions" class="save-actions" :class="{ 'with-options': capabilities?.git }"
+        @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }">
         <button type="button" class="primary stable-action" :disabled="primaryDisabled" @click="closeSaveOptions(); requestSave()">
           <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
           <span>{{ saveLabel }}</span>
@@ -551,8 +560,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             :aria-expanded="saveOptionsOpen" :aria-controls="saveOptionsPanelId" @click="saveOptionsOpen = ! saveOptionsOpen" />
           <div v-show="saveOptionsOpen" :id="saveOptionsPanelId" class="save-options-panel">
             <p class="muted">{{ t('savePreferencesScope') }}</p>
-            <label class="check-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /> {{ t('commitOnSave') }}</label>
-            <label class="check-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /> {{ t('customCommitMessage') }}</label>
+            <label class="checkbox-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /><span>{{ t('commitOnSave') }}</span></label>
+            <label class="checkbox-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /><span>{{ t('customCommitMessage') }}</span></label>
             <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
           </div>
         </template>
@@ -731,7 +740,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .save-options-panel button { margin-top: .4rem; }
 .remove-post { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--border); }
 .full-width { grid-column: 1 / -1; }
-.check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
 @media (max-width: 750px) {

@@ -119,7 +119,7 @@ void connect(true)
       <label>{{ t('sessionToken') }}
         <input v-model="token" type="password" required autocomplete="off" :disabled="connecting" />
       </label>
-      <label v-if="scope" class="actions remember-check"><input v-model="remember" type="checkbox" :disabled="connecting" /> {{ t('rememberBrowser') }}</label>
+      <label v-if="scope" class="checkbox-label"><input v-model="remember" type="checkbox" :disabled="connecting" /><span>{{ t('rememberBrowser') }}</span></label>
       <p v-if="error" class="error" role="alert">{{ error() }}</p>
       <p v-if="feedback" role="status">{{ feedback() }}</p>
       <p v-if="connecting" role="status">{{ t('connecting') }}</p>
@@ -131,5 +131,4 @@ void connect(true)
 
 <style scoped>
 .session-heading { justify-content: space-between; }
-.remember-check { flex-direction: row; }
 </style>
