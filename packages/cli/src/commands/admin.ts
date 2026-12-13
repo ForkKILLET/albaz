@@ -54,6 +54,7 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
   const stateHome = process.env.XDG_STATE_HOME
   return startAdminServer({
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
+    draftDirectory: config.drafts?.directory,
     port: options.port,
     sessionToken,
     rememberSessions: {

@@ -26,7 +26,7 @@ export const describeError = (cause: unknown): { status: number, body: AdminApiE
 const domainError = (cause: unknown): HttpError => {
   if (cause instanceof AdminCoreError) {
     const status = cause.code === 'post_not_found' ? 404
-      : ['revision_conflict', 'write_locked', 'content_already_exists'].includes(cause.code) ? 409
+      : ['revision_conflict', 'draft_conflict', 'write_locked', 'content_already_exists'].includes(cause.code) ? 409
         : ['mutation_failed', 'transaction_recovery_failed'].includes(cause.code) ? 500 : 422
     const details = cause instanceof RevisionConflictError ? {
       resource: cause.resource, path: cause.path,

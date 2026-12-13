@@ -1,3 +1,4 @@
 dist/
+/.albaz/
 
 node_modules/

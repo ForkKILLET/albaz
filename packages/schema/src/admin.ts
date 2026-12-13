@@ -96,6 +96,7 @@ export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
 export const ProjectGitConfig = z.strictObject({ autoCommit: z.boolean().optional() })
 export const ProjectConfig = z.strictObject({
   data: ProjectDataConfig.prefault({}), deployment: DeploymentSettings.optional(), git: ProjectGitConfig.optional(), typst: TypstConfig.optional(),
+  drafts: z.strictObject({ directory: z.string().trim().min(1) }).optional(),
 }).prefault({})
 export type ProjectConfig = z.infer<typeof ProjectConfig>
 

@@ -8,6 +8,7 @@ export type AdminCoreErrorCode =
   | 'content_unreadable'
   | 'path_outside_data_root'
   | 'revision_conflict'
+  | 'draft_conflict'
   | 'content_already_exists'
   | 'invalid_command'
   | 'mutation_failed'

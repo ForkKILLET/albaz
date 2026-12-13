@@ -4,14 +4,14 @@ import { isDeepStrictEqual } from 'node:util'
 
 import {
   compareBlogs, compareDependencies, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
-  openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
+  draftWorkspaceId, openDraftStore, openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import { addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitPublishAdapter, planCommitReword, postUpdateCommitMessage, rewordCommit, withGitCommit } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
-  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
+  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -20,6 +20,7 @@ import { decodeId, readJson, readLimit } from './request'
 
 export interface AdminApiOptions {
   dataDir: string
+  draftDirectory?: string
   autoCommit?: boolean
   commitMessage?: string
   resolveDeployment?: ResolveDeploymentEndpoint
@@ -30,7 +31,13 @@ export interface AdminApiOptions {
 }
 
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
-  const workspaceId = createHash('sha256').update(options.dataDir).digest('hex')
+  const workspaceId = draftWorkspaceId(options.dataDir)
+  const drafts = () => openDraftStore(options.dataDir, options.draftDirectory)
+  const keyFrom = (url: URL) => {
+    const result = DraftKey.safeParse(Object.fromEntries(url.searchParams))
+    if (! result.success) throw new HttpError(400, 'invalid_request', 'Invalid draft key')
+    return result.data
+  }
   const openGit = () => GitAdapter.open(options.dataDir)
   const commitHash = (value: string | null) => {
     if (! value || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
@@ -168,6 +175,9 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     const route = url.pathname
     switch (`${method} ${route}`) {
       case 'GET /api/v1/capabilities': return capabilities()
+      case 'GET /api/v1/drafts': return (await drafts()).keys()
+      case 'GET /api/v1/draft': return (await drafts()).read(keyFrom(url))
+      case 'PUT /api/v1/draft': return (await drafts()).write(keyFrom(url), await readJson(request, DraftWrite))
       case 'GET /api/v1/snapshot': return admin.getSnapshot()
       case 'GET /api/v1/validate': return admin.validate()
       case 'GET /api/v1/status': return admin.getContentStatus()

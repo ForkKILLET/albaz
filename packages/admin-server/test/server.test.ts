@@ -30,7 +30,7 @@ describe('local admin HTTP API', () => {
   const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trimEnd()
   const start = async (options: Partial<StartAdminServerOptions> = {}) => {
     if (service) await service.close()
-    service = await startAdminServer({ dataDir: data, port: 0, ...options })
+    service = await startAdminServer({ dataDir: data, draftDirectory: path.join(root, 'drafts'), port: 0, ...options })
   }
   const request = async (route: string, method = 'GET', body?: unknown, headers?: Record<string, string>) => {
     const response = await fetch(service.url + '/api/v1' + route, {
@@ -91,6 +91,36 @@ describe('local admin HTTP API', () => {
     expect(await request('/snapshot', 'GET', undefined, { Origin: service.url })).toMatchObject({ status: 200, body: { manifest } })
     expect((await request('/capabilities')).body).toEqual({ workspaceId: expect.any(String), git: false, autoCommit: false, deployment: false, publish: false })
     expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')
+  })
+
+  it('persists private drafts across restarts and rejects stale edits and deletion', async () => {
+    const route = '/draft?' + new URLSearchParams({ kind: 'post', id })
+    const draft = {
+      draft: { title: '', summary: '', tags: [], routePath: 'unfinished/', contentPath: 'notes/hello.md', mediaType: 'text/markdown', text: '# Draft' },
+      tag: '', contentPathEdited: false,
+    }
+    expect((await request(route, 'PUT', { expected: null, value: draft }, { Authorization: '' })).status).toBe(401)
+    const saved = await request(route, 'PUT', { expected: null, value: draft })
+    expect(saved).toMatchObject({ status: 200, body: { value: draft, revision: expect.any(String), id: expect.any(String) } })
+    await start()
+    expect((await request('/drafts')).body).toEqual([{ kind: 'post', id }])
+    expect((await request(route)).body).toEqual(saved.body)
+    expect((await request(route, 'PUT', { expected: null, value: draft })).status).toBe(409)
+    const updated = await request(route, 'PUT', { expected: saved.body.revision, value: { ...draft, tag: 'another' } })
+    expect(updated.body).toMatchObject({ id: saved.body.id, value: { tag: 'another' } })
+    expect(updated.body.revision).not.toBe(saved.body.revision)
+    expect((await request(route, 'PUT', { expected: saved.body.revision, value: null })).status).toBe(409)
+    expect((await request(route, 'PUT', { expected: updated.body.revision, value: null })).body).toBeNull()
+    expect((await request('/drafts')).body).toEqual([])
+    expect(await fs.readFile(path.join(data, 'notes/hello.md'), 'utf8')).toBe(original)
+    expect((await snapshot()).manifest).toEqual(manifest)
+  })
+
+  it('rejects draft storage inside the served data even through a symlink', async () => {
+    const alias = path.join(root, 'alias')
+    await fs.symlink(data, alias, 'dir')
+    await start({ draftDirectory: path.join(alias, 'drafts') })
+    expect((await request('/drafts')).body.error.message).toContain('outside the blog data directory')
   })
 
   it('serves the frontend on the same origin while keeping API authentication', async () => {

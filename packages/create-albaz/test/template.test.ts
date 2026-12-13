@@ -62,6 +62,11 @@ describe('create-albaz templates', () => {
     expect(config).not.toContain('dataDir')
   })
 
+  it('ignores optional project-local drafts', async () => {
+    const ignore = await fs.readFile(new URL('../templates/prebuilt/_gitignore', import.meta.url), 'utf8')
+    expect(ignore.split('\n')).toContain('/.albaz/')
+  })
+
   it('keeps the example content revision synchronized with its bytes', async () => {
     const [manifest, content] = await Promise.all([
       fs.readFile(manifestTemplateUrl, 'utf8').then(JSON.parse),

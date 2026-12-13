@@ -70,8 +70,9 @@ const removeStaleLock = async (lockPath: string): Promise<boolean> => {
 export const withWriteLock = async <T>(
   dataRoot: string,
   operation: () => Promise<T>,
-): Promise<T> => {
-  const lockPath = await resolveDataPathForWrite(dataRoot, LOCK_PATH)
+): Promise<T> => withFileLock(await resolveDataPathForWrite(dataRoot, LOCK_PATH), operation, LOCK_PATH)
+
+export const withFileLock = async <T>(lockPath: string, operation: () => Promise<T>, label = lockPath): Promise<T> => {
   const owner: LockOwner = {
     version: 1,
     id: randomUUID(),
@@ -88,12 +89,12 @@ export const withWriteLock = async <T>(
     catch (cause) {
       if (! isNodeError(cause) || cause.code !== 'EEXIST') throw cause
       if (attempt > 0 || ! await removeStaleLock(lockPath)) {
-        throw new WriteLockedError(LOCK_PATH, { cause })
+        throw new WriteLockedError(label, { cause })
       }
     }
   }
 
-  if (! handle) throw new WriteLockedError(LOCK_PATH)
+  if (! handle) throw new WriteLockedError(label)
   try {
     await handle.writeFile(`${JSON.stringify(owner)}\n`)
     await handle.sync()
