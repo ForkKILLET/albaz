@@ -35,6 +35,8 @@ const resolveFrontend = (dev: boolean): NonNullable<StartAdminServerOptions['cre
     const { createServer } = await import('vite')
     const vite = await createServer({
       root,
+      // The dev launcher watches source imports; avoid tracking a generated config file that Vite immediately deletes.
+      configLoader: 'runner',
       clearScreen: false,
       server: { middlewareMode: { server }, hmr: { server }, host: 'localhost' },
     })

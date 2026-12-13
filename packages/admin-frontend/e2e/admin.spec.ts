@@ -1110,8 +1110,17 @@ test('reconnects the same browser tab after a development restart', async ({ pag
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 
+  const reloaded = page.waitForEvent('load')
+  const source = new URL('../../admin-server/src/api.ts', import.meta.url)
+  const stat = await fs.stat(source)
+  await fs.utimes(source, stat.atime, new Date())
+  await reloaded
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+
+  const configReloaded = page.waitForEvent('load')
   const url = 'https://example.test/dev-data'
   await fs.writeFile(watchConfig(root), JSON.stringify({ data: { endpoint: url } }))
+  await configReloaded
   await expect(page.getByText(url, { exact: true })).toBeVisible({ timeout: 15_000 })
   expect(page.url()).toBe(new URL('/#/overview', launchUrl).href)
   expect((await request.get(new URL('/api/v1/capabilities', launchUrl).href)).status()).toBe(401)
