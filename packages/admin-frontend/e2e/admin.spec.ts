@@ -1515,6 +1515,36 @@ test('previews a new Typst draft and writes the source only on creation', async 
   expect(await fs.readFile(file, 'utf8')).toBe(source)
 })
 
+test('renders unsaved Typst in the browser with color and transitive local imports', async ({ page }) => {
+  await fs.writeFile(path.join(root, 'format.typ'), '#import "color.typ": accent\n#let exercise(it) = text(accent, it)')
+  await fs.writeFile(path.join(root, 'color.typ'), '#let accent = blue')
+  const requests: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/preview/')) requests.push(request.url())
+  })
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'New post', exact: true }).click()
+  await page.getByLabel('Route path').fill('notes/draft')
+  await page.getByRole('combobox', { name: 'Media type' }).click()
+  await page.getByRole('option', { name: 'Typst', exact: true }).click()
+  await page.getByRole('tab', { name: 'Content' }).click()
+  const source = page.getByLabel('Article content')
+  await source.fill('#import "../format.typ": exercise\n#exercise[Untouched draft]')
+  // Select SVG as soon as the preview opens. The native request, if any, is
+  // cancelled by the same preview switch used during normal editing.
+  await page.getByRole('button', { name: 'Split', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Typst preview renderer' }).click()
+  await page.getByRole('option', { name: 'Browser SVG', exact: true }).click()
+  const svg = page.frameLocator('iframe').locator('svg.typst-doc')
+  const color = svg.locator('[fill="#0074d9"]').first()
+  await expect(color).toBeAttached({ timeout: 20_000 })
+  expect(requests.map(url => new URL(url).searchParams.get('path'))).toEqual(expect.arrayContaining(['format.typ', 'color.typ']))
+  expect(requests.map(url => new URL(url).searchParams.get('path'))).not.toContain('notes/draft.typ')
+  await source.fill('#import "../format.typ": exercise\n#text(red)[Edited draft]')
+  await expect(svg.locator('[fill="#ff4136"]').first()).toBeAttached()
+  await expect(fs.access(path.join(root, 'notes/draft.typ'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
 test('suggests reusable tags and supports mouse, keyboard and new tag entry', async ({ page }) => {
   const manifestPath = path.join(root, '@albaz/index.json')
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))

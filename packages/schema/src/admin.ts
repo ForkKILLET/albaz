@@ -123,6 +123,7 @@ export interface AdminCapabilities {
   deployment: boolean
   deploymentUrl?: string
   projectSettings?: boolean
+  typstFonts?: string[]
   publish: boolean
 }
 

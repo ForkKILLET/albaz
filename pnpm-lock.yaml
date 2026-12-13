@@ -320,21 +320,9 @@ importers:
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema
-      '@myriaddreamin/typst-ts-renderer':
-        specifier: 0.7.0
-        version: 0.7.0
-      '@myriaddreamin/typst-ts-web-compiler':
-        specifier: 0.7.0
-        version: 0.7.0
-      '@myriaddreamin/typst.ts':
-        specifier: 0.7.0
-        version: 0.7.0(@myriaddreamin/typst-ts-renderer@0.7.0)(@myriaddreamin/typst-ts-web-compiler@0.7.0)
       '@types/node':
         specifier: ^20.19.0
         version: 20.19.43
-      '@typst-wasm/fonts':
-        specifier: 1.0.0
-        version: 1.0.0
       '@vitejs/plugin-vue':
         specifier: ^6.0.1
         version: 6.0.1(vite@7.2.2(@types/node@20.19.43)(jiti@2.6.1)(lightningcss@1.30.2)(tsx@4.23.15)(yaml@2.8.1))(vue@3.5.24(typescript@6.0.3))
@@ -365,6 +353,21 @@ importers:
 
   packages/frontend-shared:
     dependencies:
+      '@albaz/schema':
+        specifier: workspace:^
+        version: link:../schema
+      '@myriaddreamin/typst-ts-renderer':
+        specifier: 0.7.0
+        version: 0.7.0
+      '@myriaddreamin/typst-ts-web-compiler':
+        specifier: 0.7.0
+        version: 0.7.0
+      '@myriaddreamin/typst.ts':
+        specifier: 0.7.0
+        version: 0.7.0(@myriaddreamin/typst-ts-renderer@0.7.0)(@myriaddreamin/typst-ts-web-compiler@0.7.0)
+      '@typst-wasm/fonts':
+        specifier: 1.0.0
+        version: 1.0.0
       rehype-slug:
         specifier: ^6.0.0
         version: 6.0.0

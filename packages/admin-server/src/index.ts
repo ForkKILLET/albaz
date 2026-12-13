@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { openAdminApi } from './api'
 import type { AdminApiOptions } from './api'
 import { describeError, HttpError } from './errors'
-import { readPreviewImage } from './preview'
+import { readPreviewImage, readTypstResource } from './preview'
 import { newSessionToken, rememberedSessions, sessionTokenPattern } from './session'
 
 export type { AdminApiOptions } from './api'
@@ -101,6 +101,13 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
       }
       if (target.pathname === '/api/v1/preview/image' && request.method === 'GET') {
         const { type, bytes } = await readPreviewImage(dataRoot, target.searchParams.get('path'))
+        response.setHeader('Content-Type', type)
+        response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
+        response.end(bytes)
+        return
+      }
+      if (target.pathname === '/api/v1/preview/typst-resource' && request.method === 'GET') {
+        const { type, bytes } = await readTypstResource(dataRoot, target.searchParams.get('path'))
         response.setHeader('Content-Type', type)
         response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
         response.end(bytes)

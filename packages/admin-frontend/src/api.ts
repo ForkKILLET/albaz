@@ -19,10 +19,11 @@ export class ApiError extends Error {
 }
 
 export const createAdminClient = (token: string | (() => string), request: typeof fetch = fetch) => {
+  const authorization = () => `Bearer ${typeof token === 'function' ? token() : token}`
   const apiRequest = (path: string, method = 'GET', body?: unknown, signal?: AbortSignal) => request('/api/v1' + path, {
     method,
     headers: {
-      Authorization: `Bearer ${typeof token === 'function' ? token() : token}`,
+      Authorization: authorization(),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -90,6 +91,10 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
     previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string }>('/preview/typst', 'POST', { path, text }, signal),
+    previewTypstSvg: async (path: string, text: string, fonts?: string[]) => {
+      const { renderTypstInBrowser } = await import('@albaz/frontend-shared/typst')
+      return renderTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() })
+    },
     previewImage: async (path: string, signal: AbortSignal) => {
       const response = await apiRequest('/preview/image?' + new URLSearchParams({ path }), 'GET', undefined, signal)
       return response.ok ? response.blob() : undefined

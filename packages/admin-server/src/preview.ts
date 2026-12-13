@@ -13,18 +13,18 @@ const imageType = (file: string) => imageTypes.get(path.extname(file).toLowerCas
 const isPrivate = (segments: string[]) => segments.some(segment => segment.startsWith('.') || segment === '@albaz')
 const maxBytes = 20 * 1024 * 1024
 
-export const readPreviewImage = async (dataRoot: string, requestedPath: string | null) => {
-  const notFound = () => new HttpError(404, 'preview_image_not_found', 'Local preview image is unavailable')
+const readPreviewFile = async (dataRoot: string, requestedPath: string | null, kind: 'image' | 'file') => {
+  const notFound = () => new HttpError(404, `preview_${kind}_not_found`, `Local preview ${kind} is unavailable`)
   const parsed = ManifestRelativePath.safeParse(requestedPath)
   if (! parsed.success || isPrivate(parsed.data.split('/'))) throw notFound()
-  const type = imageType(parsed.data)
+  const type = kind === 'image' ? imageType(parsed.data) : 'application/octet-stream'
   if (! type) throw notFound()
   try {
     const resolved = await resolveExistingDataPath(dataRoot, parsed.data)
-    if (imageType(resolved) !== type || isPrivate(path.relative(dataRoot, resolved).split(path.sep))) throw notFound()
+    if ((kind === 'image' && imageType(resolved) !== type) || isPrivate(path.relative(dataRoot, resolved).split(path.sep))) throw notFound()
     const stat = await fs.stat(resolved)
     if (! stat.isFile()) throw notFound()
-    if (stat.size > maxBytes) throw new HttpError(413, 'preview_image_too_large', 'Local preview image exceeds 20 MiB')
+    if (stat.size > maxBytes) throw new HttpError(413, `preview_${kind}_too_large`, `Local preview ${kind} exceeds 20 MiB`)
     return { type, bytes: await fs.readFile(resolved) }
   }
   catch (cause) {
@@ -33,3 +33,6 @@ export const readPreviewImage = async (dataRoot: string, requestedPath: string |
     throw cause
   }
 }
+
+export const readPreviewImage = (root: string, file: string | null) => readPreviewFile(root, file, 'image')
+export const readTypstResource = (root: string, file: string | null) => readPreviewFile(root, file, 'file')

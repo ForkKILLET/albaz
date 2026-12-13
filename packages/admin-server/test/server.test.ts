@@ -172,6 +172,23 @@ describe('local admin HTTP API', () => {
     expect((await request('/imports')).body).toHaveLength(2)
   })
 
+  it('serves Typst resources as authenticated bytes without exposing hidden or outside paths', async () => {
+    const saved = Buffer.from([0, 128, 255])
+    await fs.writeFile(path.join(data, 'notes/font.bin'), saved)
+    await fs.writeFile(path.join(data, 'notes/.private.typ'), 'Private')
+    await fs.writeFile(path.join(root, 'outside.typ'), 'Outside')
+    await fs.symlink(path.join(root, 'outside.typ'), path.join(data, 'notes/link.typ'))
+    const resource = (file: string) => '/preview/typst-resource?' + new URLSearchParams({ path: file })
+    const url = service.url + '/api/v1' + resource('notes/font.bin')
+    expect((await fetch(url)).status).toBe(401)
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${service.token}` } })
+    expect(response.headers.get('content-type')).toBe('application/octet-stream')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(saved)
+    for (const file of ['../outside.typ', 'notes/link.typ', 'notes/.private.typ', '@albaz/index.json']) {
+      expect((await request(resource(file))).status).toBe(404)
+    }
+  })
+
   it('includes an imported untracked file in an optional Git commit', async () => {
     initGit()
     const file = 'notes/existing.html'

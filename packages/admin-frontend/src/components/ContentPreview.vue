@@ -5,8 +5,8 @@ import type { ManifestMediaType } from '@albaz/schema'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
-const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string, contentPath?: string }>()
-const { client } = useAdmin()
+const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string, contentPath?: string, typstRenderer?: 'html' | 'svg' }>()
+const { client, capabilities } = useAdmin()
 const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [] }>()
 const frame = useTemplateRef('frame')
@@ -43,10 +43,10 @@ const previewDocument = (body: string) => `<!doctype html><html><head>
 <style>
 :root{color-scheme:light dark;font-family:system-ui,Avenir,Helvetica,Arial,sans-serif;line-height:1.5;overflow-wrap:anywhere;color:#ffffffde;background:#242424}
 @media(prefers-color-scheme:light){:root{color:#213547;background:#fff}}
-body{padding:1rem;margin:0}a{color:#646cff}img{max-width:100%}pre{white-space:pre-wrap}code{font-family:monospace}table{max-width:100%}
+body{padding:1rem;margin:0}a{color:#646cff}img,svg.typst-doc{max-width:100%}svg.typst-doc{height:auto}pre{white-space:pre-wrap}code{font-family:monospace}table{max-width:100%}
 </style></head><body>${body}</body></html>`
 
-watch(() => [props.text, props.mediaType, props.contentPath] as const, async ([text, mediaType, contentPath], _, onCleanup) => {
+watch(() => [props.text, props.mediaType, props.contentPath, props.typstRenderer] as const, async ([text, mediaType, contentPath, renderer], _, onCleanup) => {
   const controller = new AbortController()
   const { signal } = controller
   let timeout: ReturnType<typeof setTimeout> | undefined
@@ -57,6 +57,11 @@ watch(() => [props.text, props.mediaType, props.contentPath] as const, async ([t
       const draftPath = ManifestRelativePath.parse(contentPath || 'draft.typ')
       await new Promise<void>(resolve => { timeout = setTimeout(resolve, 300); signal.addEventListener('abort', () => resolve(), { once: true }) })
       if (signal.aborted) return
+      if (renderer === 'svg') {
+        const svg = await client.previewTypstSvg(draftPath, text, capabilities.value?.typstFonts)
+        if (! signal.aborted) html.value = previewDocument(svg)
+        return
+      }
       const { html: rendered } = await client.previewTypst(draftPath, text, signal)
       if (signal.aborted) return
       const document = new DOMParser().parseFromString(rendered, 'text/html')

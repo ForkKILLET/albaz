@@ -48,6 +48,7 @@ const unsavedId = `${editorId}-unsaved`
 const tabId = (tab: EditorTab) => `${editorId}-tab-${tab}`
 const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = ref<'source' | 'preview' | 'split'>(importing.value ? 'preview' : 'source')
+const typstRenderer = ref<'html' | 'svg'>('html')
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
 const immersive = ref(false)
 const bodyDialog = useTemplateRef('bodyDialog')
@@ -555,6 +556,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             <IconButton v-for="(icon, value) in modeIcons" :key="value" :icon="icon" :label="t(value)" :aria-pressed="mode === value" @click="mode = value" />
           </div>
           <div class="actions body-actions">
+            <AppSelect v-if="draft.mediaType === 'text/typst' && mode !== 'source'" v-model="typstRenderer" :label="t('typstPreviewRenderer')" hide-label
+              :options="[{ value: 'html', label: t('typstPreviewHtml') }, { value: 'svg', label: t('typstPreviewSvg') }]" />
             <span class="muted media-label">{{ draft.mediaType }}</span>
             <span v-if="immersive && saveState && ! dirty" role="status" class="muted media-label">{{ t(saveState) }}</span>
             <button v-if="immersive" type="button" class="primary" :disabled="saveDisabled" @click="requestSave">{{ saveLabel }}</button>
@@ -564,7 +567,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
           <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
-          <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
+          <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
           <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>

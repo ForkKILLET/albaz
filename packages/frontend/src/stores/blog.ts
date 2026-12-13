@@ -49,7 +49,7 @@ export class PostStore {
   async fetchPostContent(post: PostMeta): Promise<PostContent> {
     if (post.content.mediaType === 'text/typst') {
       const text = this.typst?.render === 'browser'
-        ? await (await import('./typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts)
+        ? await (await import('@albaz/frontend-shared/typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts)
         : await this.fetchTypstArtifact(post)
       return { text, mediaType: 'text/typst', post }
     }
