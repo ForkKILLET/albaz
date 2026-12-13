@@ -6,7 +6,6 @@ import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { dependencyIssueLabels } from '../dependency-status'
 import { useAdminI18n, type UiMessage } from '../i18n'
-import { postLocation } from '../post-route'
 import CommitDialog from './CommitDialog.vue'
 import CommitList from './CommitList.vue'
 import CommitChanges from './CommitChanges.vue'
@@ -29,7 +28,6 @@ const waiting = ref(false)
 const statusBar = useTemplateRef('statusBar')
 const expanded = ref<string>()
 const dirty = ref(false)
-const article = computed(() => snapshot.value?.manifest.posts.find(post => post.id === props.focusedPost))
 const busy = computed(() => checking.value || publishing.value || rechecking.value)
 const reviewed = computed(() => result.value ?? preview.value)
 const canRecheck = computed(() => ! busy.value && (result.value || preview.value && ! preview.value.plan.commits.length))
@@ -114,10 +112,7 @@ const recheck = async (waitForLive = false) => {
   <div class="fields">
     <div class="actions publish-heading">
       <p class="muted">{{ t('publicationHelp') }}</p>
-      <div class="actions">
-        <RouterLink v-if="article" :to="postLocation(article.route.path)">{{ t('openPost') }}</RouterLink>
-        <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
-      </div>
+      <button type="button" :disabled="busy" @click="prepare">{{ t('reviewPublication') }}</button>
     </div>
     <section ref="statusBar" class="notice publication-status" tabindex="-1" :aria-label="t('publicationStatus')">
       <dl class="publication-stages">
@@ -177,7 +172,7 @@ const recheck = async (waitForLive = false) => {
       </ul>
       <template v-if="preview.plan.commits.length">
         <h3>{{ t('publicationCommits') }}</h3>
-        <p v-if="article" class="muted">{{ t(preview.focusedCommits?.length ? 'publicationHighlighting' : 'publicationNoArticleCommits', { title: article.title }) }}</p>
+        <p v-if="focusedPost && ! preview.focusedCommits?.length" class="muted">{{ t('publicationNoArticleCommits') }}</p>
         <CommitList :commits="preview.plan.commits" no-top-border>
           <template #badge="{ commit }"><span v-if="preview.focusedCommits?.includes(commit.hash)" class="focused-badge">{{ t('publicationFocusedPost') }}</span></template>
           <template #actions="{ commit }">
