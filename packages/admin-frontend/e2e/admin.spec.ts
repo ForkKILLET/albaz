@@ -588,6 +588,72 @@ test('edits the data endpoint, data directory, and default auto-commit in projec
   await expect(site).toHaveAccessibleDescription('')
 })
 
+test('paginates filtered and sorted articles', async ({ page }) => {
+  const file = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(file, 'utf8'))
+  const [first] = manifest.posts
+  manifest.posts = Array.from({ length: 23 }, (_, i) => {
+    const name = `entry-${String(i + 1).padStart(2, '0')}`
+    return { ...first, id: name, title: name, route: { path: name }, content: { ...first.content, path: `posts/${name}.md` } }
+  })
+  await Promise.all(manifest.posts.map(({ content }: { content: { path: string } }) => fs.copyFile(path.join(root, first.content.path), path.join(root, content.path))))
+  await fs.writeFile(file, JSON.stringify(manifest))
+  await page.goto(launchUrl)
+  const pagination = page.getByRole('navigation', { name: 'Pagination' })
+  const rows = page.getByRole('table').locator('tbody tr')
+  await expect(rows).toHaveCount(20)
+  await expect(pagination).toContainText('Page 1 of 2')
+  await expect(page.getByRole('link', { name: 'entry-23' })).toHaveCount(0)
+  await pagination.getByRole('button', { name: 'Next page' }).click()
+  await expect(rows).toHaveCount(3)
+  await expect(pagination).toContainText('Page 2 of 2')
+  await expect(pagination.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await page.getByRole('searchbox').fill('entry-01')
+  await expect(rows).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'entry-01' })).toBeVisible()
+  await expect(pagination).toHaveCount(0)
+  await page.getByRole('searchbox').clear()
+  await expect(pagination).toContainText('Page 1 of 2')
+})
+
+test('paginates blog and article histories and stays on one remote-head check until refresh', async ({ page }) => {
+  seedGit()
+  const file = path.join(root, 'posts/welcome.md')
+  for (let i = 1; i <= 30; i++) {
+    await fs.writeFile(file, `# Revision ${i}\n`)
+    git('commit', '-qam', `Revision ${i}`)
+  }
+  let headChecks = 0
+  page.on('request', request => { if (request.url().endsWith('/git/remote-head')) headChecks++ })
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Versions', exact: true }).click()
+  await page.getByRole('link', { name: 'Commit history', exact: true }).click()
+  const history = page.getByRole('region', { name: 'Commit history', exact: true })
+  const pagination = history.getByRole('navigation', { name: 'Pagination' })
+  const next = pagination.getByRole('button', { name: 'Next page' })
+  const previous = pagination.getByRole('button', { name: 'Previous page' })
+  await expect(history.getByRole('listitem')).toHaveCount(30)
+  await next.click()
+  await expect(history.getByRole('listitem')).toHaveCount(1)
+  await expect(history.getByText('Initial', { exact: true })).toBeVisible()
+  await expect(next).toBeDisabled()
+  await previous.click()
+  await expect(history.getByRole('listitem')).toHaveCount(30)
+  expect(headChecks).toBe(1)
+  await page.getByRole('link', { name: 'Posts' }).click()
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  await page.getByRole('tab', { name: 'History' }).click()
+  await expect(history.getByRole('listitem')).toHaveCount(30)
+  await next.click()
+  await expect(history.getByText('Initial', { exact: true })).toBeVisible()
+  await expect(next).toBeDisabled()
+  expect(headChecks).toBe(1)
+  await history.getByRole('button', { name: 'Refresh commit history' }).click()
+  await expect(history.getByRole('listitem')).toHaveCount(30)
+  await expect(pagination).toContainText('Page 1')
+  expect(headChecks).toBe(2)
+})
+
 for (const width of [1360, 375]) {
   test(`only scrolls overflowing pages and pins navigation at ${width}px`, async ({ page }) => {
     seedGit()

@@ -35,6 +35,20 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     if (! value || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
     return value
   }
+  const historyPage = async (url: URL, postId?: string) => {
+    const limit = readLimit(url)
+    const git = await openGit()
+    const cursor = url.searchParams.get('cursor')
+    const start = cursor === null ? undefined : commitHash(cursor)
+    if (start) {
+      const { head } = await git.status()
+      if (! head || ! await git.isAncestor(start, head)) {
+        throw new HttpError(409, 'git_history_changed', 'The Git history changed. Refresh it before continuing.')
+      }
+    }
+    const commits = postId === undefined ? await git.log(limit + 1, start) : await git.postLog(postId, limit + 1, start)
+    return { commits: commits.slice(0, limit), nextCursor: commits[limit]?.hash ?? null }
+  }
   const autoCommit = (settings?: AdminProjectSettings) => options.autoCommit ?? settings?.config.git?.autoCommit ?? false
   const mutation = async (request: { commit?: boolean, message?: string }, message: GitCommitMessage, sync = false) => {
     if (! (request.commit ?? (request.message !== undefined || autoCommit(await options.projectEditor?.read())))) return admin
@@ -152,7 +166,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           throw cause
         }
       }
-      case 'GET /api/v1/git/log': return { commits: await (await openGit()).log(readLimit(url)) }
+      case 'GET /api/v1/git/log': return historyPage(url)
       case 'GET /api/v1/git/commit/changes': {
         const hash = commitHash(url.searchParams.get('hash'))
         const git = await openGit()
@@ -242,7 +256,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           const { commit, message, ...expected } = await readJson(request, AdminMoveContent)
           return (await mutation({ commit, message }, `albaz: move ${id} to ${expected.destinationPath}`)).movePostContent({ id, ...expected })
         }
-        case 'GET log': return { id, commits: await (await openGit()).postLog(id, readLimit(url)) }
+        case 'GET log': return { id, ...await historyPage(url, id) }
         case 'GET diff': {
           const ref = url.searchParams.get('ref')
           const git = ref !== null ? await openGit() : undefined

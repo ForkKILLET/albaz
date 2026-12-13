@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import type { PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
@@ -7,6 +7,7 @@ import IconButton from './IconButton.vue'
 import PostComparison from './PostComparison.vue'
 import CommitList from './CommitList.vue'
 import CommitChanges from './CommitChanges.vue'
+import Pagination from './Pagination.vue'
 
 const props = defineProps<{ postId?: string, initialCommit?: string }>()
 const { client } = useAdmin()
@@ -16,6 +17,10 @@ const comparison = shallowRef<Awaited<ReturnType<typeof client.postDiff>>>()
 const selected = ref<string>()
 const expanded = ref(props.initialCommit)
 const loading = ref(true)
+const page = ref(1)
+let cursors: (string | undefined)[] = [undefined]
+const nextCursor = ref<string | null>(null)
+const heading = useTemplateRef('heading')
 const comparing = ref(false)
 const error = shallowRef<UiMessage>()
 const remoteHead = shallowRef<RemoteVersionHead | null>(null)
@@ -32,15 +37,39 @@ const fields = (changes: string[]) => changes.map(field => {
   return key ? t(key) : field
 }).join(' · ')
 
-const load = async (reload = false) => {
-  void loadRemote(reload)
+const loadPage = async (target: number, reload = false) => {
   loading.value = true
   error.value = undefined
   selected.value = undefined
   comparison.value = undefined
-  try { commits.value = (await (props.postId ? client.postLog(props.postId, reload) : client.gitLog(reload))).commits }
+  try {
+    const cursor = cursors[target - 1]
+    const response = await (props.postId ? client.postLog(props.postId, reload, cursor) : client.gitLog(reload, cursor))
+    commits.value = response.commits
+    nextCursor.value = response.nextCursor
+    page.value = target
+    if (response.nextCursor) cursors[target] = response.nextCursor
+  }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
+}
+
+const load = (reload = false) => {
+  void loadRemote(reload)
+  cursors = [undefined]
+  commits.value = []
+  nextCursor.value = null
+  page.value = 1
+  expanded.value = props.initialCommit
+  return loadPage(1, reload)
+}
+
+const goToPage = async (target: number) => {
+  expanded.value = undefined
+  await loadPage(target)
+  await nextTick()
+  heading.value?.scrollIntoView({ block: 'start' })
+  heading.value?.focus({ preventScroll: true })
 }
 
 const loadRemote = async (reload: boolean) => {
@@ -69,7 +98,7 @@ onMounted(load)
 <template>
   <section class="fields" :aria-label="t('commitHistory')">
     <div class="actions history-heading">
-      <h2>{{ t('commitHistory') }}</h2>
+      <h2 ref="heading" tabindex="-1">{{ t('commitHistory') }}</h2>
       <IconButton icon="sync" :label="t('refreshHistory')" :disabled="loading || comparing || checkingRemote" @click="load(true)" />
     </div>
     <p v-if="checkingRemote" class="muted small" role="status">{{ t('checkingRemoteHead') }}</p>
@@ -96,6 +125,7 @@ onMounted(load)
       </template>
       <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :post-id="postId" /></template>
     </CommitList>
+    <Pagination :page="page" :has-next="!! nextCursor" :busy="loading || comparing" @change="goToPage" />
     <section v-if="! loading && expanded && ! commits.some(commit => commit.hash === expanded)" class="fields" :aria-label="t('openWholeCommit')">
       <p>{{ t('openWholeCommit') }} <code>{{ expanded.slice(0, 8) }}</code></p>
       <CommitChanges :hash="expanded" />
@@ -110,6 +140,7 @@ onMounted(load)
 
 <style scoped>
 .history-heading { justify-content: space-between; }
+.history-heading h2 { scroll-margin-block-start: 4.5rem; }
 :deep(button[aria-pressed="true"]), :deep(button[aria-expanded="true"]) { border-color: var(--color-primary); }
 .small { font-size: .85rem; }
 .remote-badge { border-radius: 999px; padding: .1rem .5rem; background: var(--accent-soft); color: var(--link); }

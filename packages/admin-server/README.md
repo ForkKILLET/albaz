@@ -37,11 +37,11 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | POST | `/posts/:id/move/plan` | `AdminPlanMove` → content move plan |
 | POST | `/posts/:id/move` | `AdminMoveContent` → content move result |
 | GET | `/git/status` | Local Git status |
-| GET | `/git/log?limit=30` | `{ commits }` |
+| GET | `/git/log?limit=30` | `{ commits, nextCursor }`; pass `cursor=<nextCursor>` to get the next page, or omit it to start at HEAD |
 | GET | `/git/remote-head` | `RemoteVersionHead` from the configured Git publication target or current branch's upstream; `null` when no upstream is configured. Queries the remote without fetching or pushing. |
 | GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, parsed manifest comparison when available, and review revision |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
-| GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
+| GET | `/posts/:id/log?limit=30` | `{ id, commits, nextCursor }`; pass `cursor=<nextCursor>` to get older changes to this article |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |
 | GET, PATCH | `/settings` | Read the selected project config when the CLI provides an editor, or update its `data`, `git` and `deployment` sections. PATCH replaces supplied sections and requires the last read revision. |
 | GET | `/git/commit/changes?hash=<hash>` | List article, blog, and other file changes against the first parent (empty tree for root commits). The manifest is listed separately. Add `file=<repo-relative path>` for an individual Git patch. |

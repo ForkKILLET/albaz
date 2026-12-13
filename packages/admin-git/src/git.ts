@@ -252,10 +252,10 @@ export class GitAdapter implements VersionControlAdapter {
     return { branch: status.branch, revision, message, files, excluded }
   }
 
-  async log(limit?: number): Promise<GitCommit[]> {
-    const { head } = await this.status()
+  async log(limit?: number, start?: string): Promise<GitCommit[]> {
+    const head = start ?? (await this.status()).head
     if (! head) return []
-    const output = await this.run(['log', '--first-parent', '-z', '--format=%H%x00%aI%x00%s', ...(limit === undefined ? [] : [`--max-count=${limit}`]), head, '--', this.scope])
+    const output = await this.run(['log', '--first-parent', '-z', '--format=%H%x00%aI%x00%s', ...(limit === undefined ? [] : [`--max-count=${limit}`]), '--end-of-options', head, '--', this.scope])
     const parts = output.toString('utf8').split('\0')
     const commits: GitCommit[] = []
     for (let index = 0; index + 2 < parts.length; index += 3) {
@@ -264,8 +264,8 @@ export class GitAdapter implements VersionControlAdapter {
     return commits
   }
 
-  async postLog(id: string, limit: number): Promise<PostVersionCommit[]> {
-    const history = await this.log()
+  async postLog(id: string, limit: number, start?: string): Promise<PostVersionCommit[]> {
+    const history = await this.log(undefined, start)
     const commits: PostVersionCommit[] = []
     let newer: { commit: GitCommit, post?: ManifestPostV1, blob: string | null } | undefined
     let manifestBlob: string | null | undefined

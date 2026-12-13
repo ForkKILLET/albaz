@@ -48,15 +48,27 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
-  const gitLog = (refresh?: boolean) => cachedGet<{ commits: VersionCommit[] }>('/git/log', refresh)
-  const postLog = (id: string, refresh?: boolean) => {
-    if (refresh) for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
-    return cachedGet<{ commits: PostVersionCommit[] }>(postPath(id) + '/log', refresh)
+  const history = <T extends VersionCommit>(path: string, cursor?: string) =>
+    cachedGet<{ commits: T[], nextCursor: string | null }>(cursor ? `${path}?${new URLSearchParams({ cursor })}` : path)
+  const clearHistory = (path: string) => {
+    for (const key of reads.keys()) if (key === path || key.startsWith(path + '?')) reads.delete(key)
+  }
+  const gitLog = (refresh?: boolean, cursor?: string) => {
+    if (refresh) clearHistory('/git/log')
+    return history<VersionCommit>('/git/log', cursor)
+  }
+  const postLog = (id: string, refresh?: boolean, cursor?: string) => {
+    const path = postPath(id) + '/log'
+    if (refresh) {
+      clearHistory(path)
+      for (const key of reads.keys()) if (key.startsWith(diffPath(id))) reads.delete(key)
+    }
+    return history<PostVersionCommit>(path, cursor)
   }
   const refreshCommittedHistory = (result?: VersionCommitResult, postId?: string) => {
     if (result?.state !== 'committed') return
     for (const key of reads.keys()) {
-      if (/^\/posts\/[^/]+\/(?:log$|diff\?)/.test(key)) reads.delete(key)
+      if (/^\/posts\/[^/]+\/(?:log(?:$|\?)|diff\?)/.test(key)) reads.delete(key)
     }
     // Refresh local history now. A failed query stays in the cache for the history view to report.
     void gitLog(true).catch(() => {})

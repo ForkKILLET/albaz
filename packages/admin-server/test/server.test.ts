@@ -197,6 +197,29 @@ describe('local admin HTTP API', () => {
     expect((await request(postPath + '/diff?ref=HEAD~1')).body).toMatchObject({ local: { post: { title: 'Git title' } }, remote: { post: { title: 'Hello' } }, differences: expect.arrayContaining(['title']) })
   })
 
+  it('continues blog and article history from an older commit without repeating entries', async () => {
+    initGit()
+    const initial = git(data, 'rev-parse', 'HEAD')
+    await fs.writeFile(path.join(data, 'notes/other.md'), '# Unrelated\n')
+    git(data, 'commit', '-qam', 'Other article')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Updated\n')
+    git(data, 'commit', '-qam', 'Update hello')
+
+    const firstBlog = await request('/git/log?limit=1')
+    const firstPost = await request(postPath + '/log?limit=1')
+    expect(firstBlog.body).toMatchObject({ commits: [{ subject: 'Update hello' }], nextCursor: expect.any(String) })
+    expect(firstPost.body).toMatchObject({ commits: [{ subject: 'Update hello' }], nextCursor: initial })
+    await fs.writeFile(path.join(data, 'notes/hello.md'), '# Another update\n')
+    git(data, 'commit', '-qam', 'Newer entry')
+
+    const secondBlog = await request(`/git/log?limit=1&cursor=${firstBlog.body.nextCursor}`)
+    expect(secondBlog.body).toMatchObject({ commits: [{ subject: 'Other article' }], nextCursor: initial })
+    expect(await request(`${postPath}/log?limit=1&cursor=${firstPost.body.nextCursor}`)).toMatchObject({ status: 200, body: {
+      commits: [{ subject: 'Initial blog' }], nextCursor: null,
+    } })
+    expect((await request('/git/log?cursor=HEAD')).status).toBe(400)
+  })
+
   it('uses the article route in automatic update and rename messages', async () => {
     initGit()
     await start({ autoCommit: true })

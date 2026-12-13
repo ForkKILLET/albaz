@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { ContentStatusReport, DeploymentReport, DeploymentState, PostContentState } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
@@ -7,6 +7,7 @@ import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
+import Pagination from '../components/Pagination.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const { snapshot, client, capabilities, refresh } = useAdmin()
@@ -15,6 +16,9 @@ const query = ref('')
 const tag = ref('')
 const order = ref('updated')
 const statusFilter = ref('')
+const page = ref(1)
+const pageSize = 20
+const results = useTemplateRef('results')
 const status = ref<ContentStatusReport>()
 const error = ref<UiMessage>()
 const loading = ref(false)
@@ -55,6 +59,16 @@ const posts = computed(() => {
     && (! statusFilter.value || (statusFilter.value === 'clean' ? statuses.value.get(post.id) === 'clean' : statuses.value.has(post.id) && statuses.value.get(post.id) !== 'clean')),
   ).sort((a, b) => order.value === 'title' ? a.title.localeCompare(b.title, locale.value) : Date.parse(b[order.value === 'created' ? 'createdAt' : 'updatedAt']) - Date.parse(a[order.value === 'created' ? 'createdAt' : 'updatedAt']))
 })
+const totalPages = computed(() => Math.max(1, Math.ceil(posts.value.length / pageSize)))
+const pagePosts = computed(() => posts.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch([query, tag, statusFilter, order, locale], () => { page.value = 1 })
+watch(totalPages, pages => { page.value = Math.min(page.value, pages) })
+const goToPage = async (next: number) => {
+  page.value = next
+  await nextTick()
+  results.value?.scrollIntoView({ block: 'start' })
+  results.value?.focus({ preventScroll: true })
+}
 
 const load = async (reload = false) => {
   loading.value = true
@@ -103,7 +117,7 @@ onMounted(load)
     <AppSelect v-model="statusFilter" :label="t('localContent')" :options="statusOptions" :disabled="! status" />
     <AppSelect v-model="order" :label="t('sortBy')" :options="orderOptions" />
   </div>
-  <p class="muted results-count" role="status">
+  <p ref="results" class="muted results-count" role="status" tabindex="-1">
     {{ loading ? t('refreshing') : countText('resultCount', posts.length) }}
     <template v-if="deployment && ! deploymentError"> · {{ t('deploymentCheckedAt', { date: d(new Date(deployment.checkedAt), 'datetime') }) }}</template>
   </p>
@@ -124,7 +138,7 @@ onMounted(load)
         </tr>
       </thead>
       <tbody>
-        <tr v-for="post in posts" :key="post.id">
+        <tr v-for="post in pagePosts" :key="post.id">
           <td class="article-cell">
             <RouterLink :to="postLocation(post.route.path)" class="article-title">{{ post.title || t('untitled') }}</RouterLink>
             <p class="muted summary" v-if="post.summary">{{ post.summary }}</p>
@@ -142,6 +156,7 @@ onMounted(load)
     </table>
   </div>
   <p v-else-if="! loading" class="empty">{{ t(allPosts.length ? 'noMatches' : 'noPosts') }}</p>
+  <Pagination :page="page" :total="totalPages" :has-next="page < totalPages" @change="goToPage" />
 </template>
 
 <style scoped>
@@ -149,4 +164,5 @@ onMounted(load)
 .deployment-heading { display: inline-grid; }
 .deployment-heading > span { grid-area: 1 / 1; }
 .deployment-sizing { font-weight: 500; visibility: hidden; }
+.results-count { scroll-margin-block-start: 4.5rem; }
 </style>
