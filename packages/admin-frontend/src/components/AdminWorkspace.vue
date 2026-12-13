@@ -87,7 +87,7 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-const drafts = createDraftStore(() => capabilities.value?.workspaceId)
+const drafts = createDraftStore(() => capabilities.value?.workspaceId, props.client)
 provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget })
 onMounted(() => {
   void load()

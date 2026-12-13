@@ -1,4 +1,5 @@
 import type { AdminCreatePost, AdminUpdatePost, ContentDependency, ManifestMediaType } from '@albaz/schema'
+import { metadataForDraft } from '@albaz/schema'
 import type { PostSnapshot } from '@albaz/admin-core/models'
 
 export interface PostDraft {
@@ -17,14 +18,8 @@ export const emptyDraft = (): PostDraft => ({
 })
 
 export const postDraft = (snapshot: Pick<PostSnapshot, 'post' | 'content'>): PostDraft => ({
-  title: snapshot.post.title,
-  summary: snapshot.post.summary,
-  tags: [...snapshot.post.tags],
-  routePath: snapshot.post.route.path,
-  contentPath: snapshot.post.content.path,
-  mediaType: snapshot.post.content.mediaType,
+  ...metadataForDraft(snapshot.post),
   text: snapshot.content.text,
-  ...(snapshot.post.content.dependencies?.length ? { dependencies: snapshot.post.content.dependencies } : {}),
 })
 
 export const restorePostDraft = (current: PostDraft, historical: Pick<PostSnapshot, 'post' | 'content'>): PostDraft => ({

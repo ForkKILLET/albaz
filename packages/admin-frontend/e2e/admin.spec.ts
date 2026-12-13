@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 let root: string
+let stateRoot: string
 let server: ChildProcess
 let launchUrl: string
 let liveSite: http.Server | undefined
@@ -26,6 +27,7 @@ const seedGit = () => {
 
 test.beforeEach(async ({}, testInfo) => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-ui-'))
+  stateRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-ui-state-'))
   await fs.cp(new URL('../../frontend/fixtures/blog-data/', import.meta.url), root, { recursive: true })
   const bin = new URL('../../cli/dist/index.js', import.meta.url)
   const dev = testInfo.title.includes('development middleware')
@@ -70,7 +72,7 @@ test.beforeEach(async ({}, testInfo) => {
 })
 
 const startAdmin = (args: string[]) => {
-  server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, XDG_STATE_HOME: path.join(root, '.state') } })
+  server = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, XDG_STATE_HOME: stateRoot } })
   return new Promise<string>((resolve, reject) => {
     let output = ''
     let errorOutput = ''
@@ -107,6 +109,7 @@ test.afterEach(async () => {
     liveSite = undefined
   }
   await fs.rm(root, { recursive: true, force: true })
+  await fs.rm(stateRoot, { recursive: true, force: true })
 })
 
 test('collapses the navigation without losing the current page', async ({ page }) => {
@@ -1489,6 +1492,48 @@ test('keeps new and existing article drafts when navigating or reloading', async
   await expect(newPost).toBeVisible()
   await expect(newPostDot).toHaveCount(0)
   expect(dialogs).toEqual([])
+})
+
+test('migrates a browser draft and shares it with CLI without overwriting a newer copy', async ({ page }) => {
+  const manifest = JSON.parse(await fs.readFile(path.join(root, '@albaz/index.json'), 'utf8'))
+  const original = manifest.posts[0]
+  const base = {
+    metadata: { title: original.title, summary: original.summary, tags: original.tags, routePath: original.route.path,
+      contentPath: original.content.path, mediaType: original.content.mediaType },
+    contentRevision: original.content.revision,
+  }
+  await page.goto(launchUrl)
+  const article = page.getByRole('link', { name: original.title, exact: true })
+  await expect(article).toBeVisible()
+  const legacyKey = await page.evaluate(async ({ id, base }) => {
+    const token = sessionStorage.getItem('albaz.admin.token')
+    const { workspaceId } = await (await fetch('/api/v1/capabilities', { headers: { Authorization: `Bearer ${token}` } })).json()
+    const key = `albaz.admin.${workspaceId}.draft.post.${id}`
+    localStorage.setItem(key, JSON.stringify({ draft: { ...base.metadata, text: '# Browser draft', title: 'Draft title' },
+      base, tag: '', contentPathEdited: false }))
+    return key
+  }, { id: original.id, base })
+  await article.click()
+  const editor = page.getByLabel('Article content')
+  await expect(editor).toHaveValue('# Browser draft')
+  expect(await page.evaluate(key => localStorage.getItem(key), legacyKey)).toBeNull()
+  const cli = (...args: string[]) => spawnSync(process.execPath, [
+    new URL('../../cli/dist/index.js', import.meta.url).pathname,
+    '--data-dir', root, '--config', path.join(root, 'project.yaml'), '--json', 'post', 'edit', original.route.path, ...args,
+  ], { encoding: 'utf8', env: { ...process.env, XDG_STATE_HOME: stateRoot } })
+  const declined = cli('--editor', 'true')
+  expect(declined.status).toBe(1)
+  expect(declined.stderr).toContain('"code": "draft_exists"')
+  const continued = cli('--resume-draft', '--draft-only', '--editor', 'sh -c \'printf "# CLI draft" > "$1"\' edit')
+  expect(continued.status, continued.stderr).toBe(0)
+  await editor.fill('# Another browser edit')
+  await expect(page.getByRole('status').filter({ hasText: 'The shared draft changed elsewhere.' })).toBeVisible()
+  await expect(editor).toHaveValue('# Another browser edit')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  const committed = cli('--resume-draft', '--editor', 'true')
+  expect(committed.status, committed.stderr).toBe(0)
+  expect(await fs.readFile(path.join(root, original.content.path), 'utf8')).toBe('# CLI draft')
+  expect(JSON.parse(await fs.readFile(path.join(root, '@albaz/index.json'), 'utf8')).posts[0].title).toBe('Draft title')
 })
 
 test('preserves a conflicting draft across navigation and discards it only on request', async ({ page }) => {

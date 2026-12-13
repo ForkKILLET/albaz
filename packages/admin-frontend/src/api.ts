@@ -4,6 +4,7 @@ import type {
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
+import type { DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -92,6 +93,9 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     revokeSession: () => json<{ revoked: boolean }>('/session', 'DELETE'),
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
+    draftKeys: () => json<DraftKey[]>('/drafts'),
+    readDraft: (key: DraftKey) => json<DraftRecord | null>('/draft?' + new URLSearchParams(key)),
+    writeDraft: (key: DraftKey, body: DraftWrite) => json<DraftRecord | null>('/draft?' + new URLSearchParams(key), 'PUT', body),
     previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string, dependencies: string[] }>('/preview/typst', 'POST', { path, text }, signal),
     scanDependencies: (path: string, mediaType: ManifestMediaType, text: string, signal: AbortSignal) =>
       json<{ paths: string[] }>('/dependencies/scan', 'POST', { path, mediaType, text }, signal),

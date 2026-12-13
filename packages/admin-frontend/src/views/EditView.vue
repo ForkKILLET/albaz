@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
-import { AdminCreatePost, AdminImportPost, AdminUpdatePost, contentExtension } from '@albaz/schema'
+import { AdminCreatePost, AdminImportPost, AdminUpdatePost, contentExtension, draftKey } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
@@ -85,8 +85,13 @@ const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>
 const committing = ref(false)
 const contentPathEdited = ref(false)
 const confirmDiscard = ref(false)
-const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftTemporary'>()
+const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftBackup' | 'localDraftTemporary' | 'sharedDraftConflict'>()
+const sharedDraftConflict = ref(false)
+const storageKey = computed(() => draftKey(id.value, props.importPath))
 let base: ArticleDraft['base']
+let draftCreatedAt: ArticleDraft['createdAt']
+let draftRevision: string | null = null
+let draftWrite = Promise.resolve(true)
 let draftTimer: ReturnType<typeof setTimeout> | undefined
 const changed = computed(() => draftChanges(baseline.value, draft))
 const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
@@ -104,7 +109,7 @@ const saveLabel = computed(() => t(committing.value ? 'committing' : busy.value 
   : shouldCommit.value ? 'saveAndCommit' : localSaveVerb.value))
 const saveSizing = computed(() => [t(localSaveVerb.value), t('saving'), ...(capabilities.value?.git
   ? [t('saveAndCommit'), ...(! isNew.value ? [t('commit'), t('committing')] : [])] : [])])
-const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value)
+const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || sharedDraftConflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
 const removeDisabled = computed(() => actionDisabled.value || dirty.value)
@@ -198,8 +203,15 @@ const load = async (discard = false) => {
   loading.value = true
   error.value = undefined
   validation.value = {}
-  creationRevision.value = ''
   try {
+    if (discard) {
+      try { await clearDraft() }
+      catch (cause) {
+        if (cause instanceof ApiError && cause.code === 'draft_conflict') sharedDraftConflict.value = true
+        throw cause
+      }
+    }
+    creationRevision.value = ''
     if (! isNew.value) {
       const postId = id.value ?? snapshot.value?.manifest.posts.find(post => post.route.path === props.routePath)?.id
       if (! postId) {
@@ -230,10 +242,14 @@ const load = async (discard = false) => {
     latest.value = undefined
     tagInput.value = ''
     contentPathEdited.value = false
-    if (discard) clearDraft()
-    const retained = discard ? undefined : drafts.load(id.value, props.importPath)
+    const stored = await drafts.load(storageKey.value)
+    const retained = stored.value
+    draftRevision = stored.revision
+    draftCreatedAt = retained?.createdAt
+    sharedDraftConflict.value = !! stored.conflict
+    draftStatus.value = stored.conflict ? 'sharedDraftConflict' : undefined
     if (retained) {
-      Object.assign(draft, retained.draft)
+      Object.assign(draft, retained.draft, { dependencies: retained.draft.dependencies })
       if (importing.value) draft.text = baseline.value.text
       tagInput.value = retained.tag
       contentPathEdited.value = retained.contentPathEdited
@@ -242,8 +258,8 @@ const load = async (discard = false) => {
         conflict.value = true
         error.value = message('conflict')
       }
-      if (dirty.value) persistDraft()
-      else clearDraft()
+      if (dirty.value) draftStatus.value = stored.conflict ? 'sharedDraftConflict' : stored.offline ? 'localDraftBackup' : 'localDraftSaved'
+      else if (! stored.conflict && ! stored.offline) await clearDraft()
     }
     await refreshPendingCommit()
   }
@@ -251,22 +267,50 @@ const load = async (discard = false) => {
   finally { loading.value = false }
 }
 
-const clearDraft = () => {
+const stopDraftTimer = () => {
   clearTimeout(draftTimer)
   draftTimer = undefined
-  drafts.write(id.value, null, props.importPath)
+}
+
+const clearDraft = async () => {
+  stopDraftTimer()
+  await draftWrite
+  const key = storageKey.value
+  if (! sharedDraftConflict.value && draftRevision !== null) {
+    draftRevision = await drafts.write(key, { expected: draftRevision, value: null })
+  }
+  drafts.clearLocal(key)
   draftStatus.value = undefined
 }
 
+const draftValue = (): ArticleDraft => ({
+  draft: { ...draft, tags: [...draft.tags], text: importing.value ? '' : draft.text },
+  tag: tagInput.value, contentPathEdited: contentPathEdited.value, base, createdAt: draftCreatedAt,
+})
+
 const persistDraft = () => {
-  clearTimeout(draftTimer)
-  draftTimer = undefined
-  if (! dirty.value) {
-    if (draftStatus.value) clearDraft()
-    return
-  }
-  const retained = { draft: { ...draft, tags: [...draft.tags], text: importing.value ? '' : draft.text }, tag: tagInput.value, contentPathEdited: contentPathEdited.value, base }
-  draftStatus.value = drafts.write(id.value, retained, props.importPath) ? 'localDraftSaved' : 'localDraftTemporary'
+  stopDraftTimer()
+  const key = storageKey.value
+  const value = dirty.value ? draftValue() : null
+  if (! value && ! draftStatus.value) return draftWrite
+  draftWrite = draftWrite.then(async () => {
+    const input = { expected: draftRevision, value }
+    if (! sharedDraftConflict.value) {
+      try {
+        if (value || draftRevision !== null) draftRevision = await drafts.write(key, input)
+        else drafts.clearLocal(key)
+        if (! draftTimer) draftStatus.value = value ? 'localDraftSaved' : undefined
+        return true
+      }
+      catch (cause) {
+        if (cause instanceof ApiError && cause.code === 'draft_conflict') sharedDraftConflict.value = true
+      }
+    }
+    const backedUp = drafts.stash(key, input)
+    draftStatus.value = sharedDraftConflict.value ? 'sharedDraftConflict' : backedUp ? 'localDraftBackup' : 'localDraftTemporary'
+    return false
+  })
+  return draftWrite
 }
 
 const restoreDraft = async (historical: Pick<PostSnapshot, 'post' | 'content'>) => {
@@ -277,7 +321,7 @@ const restoreDraft = async (historical: Pick<PostSnapshot, 'post' | 'content'>) 
   validation.value = {}
   activeTab.value = changed.value.content || ! changed.value.metadata ? 'content' : 'metadata'
   await nextTick()
-  persistDraft()
+  await persistDraft()
   document.getElementById(tabId(activeTab.value))?.focus()
   toast.value = message(dirty.value ? 'historicalDraftReady' : 'historicalDraftUnchanged')
 }
@@ -290,11 +334,12 @@ watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]
 })
 
 watch([draft, tagInput, contentPathEdited], () => {
-  if (loading.value || (! original.value && ! creationRevision.value)) return
-  if (! dirty.value) return persistDraft()
+  // Explicit saves flush the draft themselves and own cleanup when applying the saved baseline.
+  if (loading.value || busy.value || (! original.value && ! creationRevision.value)) return
+  if (! dirty.value) { void persistDraft(); return }
   draftStatus.value = 'localDraftSaving'
   clearTimeout(draftTimer)
-  draftTimer = setTimeout(persistDraft, 250)
+  draftTimer = setTimeout(() => { void persistDraft() }, 250)
 })
 
 const addTag = (tag: string) => {
@@ -347,8 +392,11 @@ const syncScroll = (from?: Element | null, to?: Element | null) => {
 }
 
 const afterSave = async (createdId?: string, commitFailure?: UiMessage) => {
+  stopDraftTimer()
+  await draftWrite
   syncDraft(draft)
-  clearDraft()
+  try { await clearDraft() }
+  catch { toast.value = message('savedDraftRetained') }
   // Do not retry a write that succeeded, even if the follow-up read fails.
   try {
     await refresh()
@@ -391,7 +439,7 @@ const save = async (commit = false, summary?: string) => {
       contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags,
       dependencies: draft.dependencies, ...commitOptions })
     : isNew.value
-    ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), ...commitOptions })
+    ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), createdAt: draftCreatedAt, ...commitOptions })
     : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions })
   if (! command.success) {
     validation.value = Object.fromEntries(command.error.issues.map(issue => {
@@ -404,6 +452,7 @@ const save = async (commit = false, summary?: string) => {
   busy.value = true
   toast.value = undefined
   try {
+    if (! await persistDraft()) return
     let result: MutationResult
     let createdId: string | undefined
     if (isNew.value) {
@@ -450,7 +499,7 @@ const compareLatest = async () => {
 
 const reload = async () => {
   if (busy.value || movingContent.value) return
-  if (dirty.value) {
+  if (dirty.value || sharedDraftConflict.value) {
     confirmDiscard.value = true
     return
   }
@@ -504,16 +553,18 @@ const remove = async () => {
   finally { busy.value = false }
 }
 
-const leave = () => {
+const leave = async () => {
   if (busy.value || movingContent.value) return false
-  if (draftTimer) persistDraft()
+  if (draftTimer) await persistDraft()
+  else await draftWrite
   return true
 }
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
 const beforeUnload = (event: BeforeUnloadEvent) => {
-  if (draftTimer) persistDraft()
-  if (busy.value || movingContent.value || (dirty.value && draftStatus.value !== 'localDraftSaved')) event.preventDefault()
+  const backedUp = ! dirty.value || draftStatus.value === 'localDraftSaved'
+    || drafts.stash(storageKey.value, { expected: draftRevision, value: draftValue() })
+  if (busy.value || movingContent.value || ! backedUp) event.preventDefault()
 }
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -530,7 +581,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (immersive.value) toastTarget.value = undefined
-  if (draftTimer) persistDraft()
+  if (draftTimer) void persistDraft()
   window.removeEventListener('beforeunload', beforeUnload)
   window.removeEventListener('keydown', shortcuts)
   document.removeEventListener('pointerdown', closePopoversFromOutside)
@@ -552,11 +603,11 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </h1>
       <span :id="unsavedId" class="editor-sr-only">{{ dirty ? t('unsaved') : '' }}</span>
       <p v-if="original" class="muted"><time :datetime="original.post.updatedAt">{{ t('updatedAt', { date: d(new Date(original.post.updatedAt), 'datetime') }) }}</time></p>
-      <p role="status" :class="dirty && draftStatus === 'localDraftTemporary' ? 'draft-status' : 'editor-sr-only'">{{ draftFeedback }}</p>
+      <p role="status" :class="sharedDraftConflict || (dirty && ['localDraftTemporary', 'localDraftBackup'].includes(draftStatus ?? '')) ? 'draft-status' : 'editor-sr-only'">{{ sharedDraftConflict ? t('sharedDraftConflict') : draftFeedback }}</p>
     </div>
     <div class="actions">
-      <IconButton v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :icon="dirty ? 'x' : 'sync'"
-        :label="t(dirty ? 'discardDraft' : 'reloadArticle')" :class="{ 'discard-action': dirty }"
+      <IconButton v-if="editing && ! savedButUnavailable && (dirty || sharedDraftConflict || ! isNew)" :icon="dirty || sharedDraftConflict ? 'x' : 'sync'"
+        :label="t(dirty || sharedDraftConflict ? 'discardDraft' : 'reloadArticle')" :class="{ 'discard-action': dirty || sharedDraftConflict }"
         :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload" />
       <RouterLink v-if="id && capabilities?.publish" class="button" :aria-disabled="busy || movingContent || undefined"
         :to="{ name: 'versions', query: { view: 'publish', post: id } }"

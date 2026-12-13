@@ -80,6 +80,7 @@ const load = async (reload = false) => {
   error.value = undefined
   try {
     await refresh()
+    void drafts.refresh().catch(() => {})
     if (capabilities.value?.deployment) void loadDeployment(reload)
     void loadPendingPostCount(reload)
     status.value = await client.status()
