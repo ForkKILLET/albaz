@@ -57,14 +57,15 @@ describe('Git adapter', () => {
     const edited = git('rev-parse', 'HEAD')
     const adapter = await GitAdapter.open(data)
     expect((await adapter.commitChanges(created)).posts.map(post => post.id)).toEqual(['first', 'second'])
-    const { posts, otherFiles } = await adapter.commitChanges(edited)
+    const { posts, otherFiles, manifest: manifestChange } = await adapter.commitChanges(edited)
     expect(posts).toMatchObject([
       { id: 'first', before: { route: { path: 'first' } }, after: { route: { path: 'renamed' } }, metadataChanged: true, files: [
         { path: 'blog/one.md', kind: 'removed' }, { path: 'blog/moved.md', kind: 'added' },
       ] },
       { id: 'second', metadataChanged: false, files: [{ path: 'blog/two.md', kind: 'modified' }] },
     ])
-    expect(otherFiles).toContainEqual({ path: 'side.txt', kind: 'added' })
+    expect(otherFiles).toEqual([{ path: 'side.txt', kind: 'added' }])
+    expect(manifestChange).toEqual({ path: `blog/${MANIFEST_PATH}`, kind: 'modified' })
     await fs.writeFile(path.join(data, 'two.md'), 'not part of the commit\n')
     expect(await adapter.commitPatch(edited, 'blog/two.md')).toContain('-original two\n+edited two')
     expect(await adapter.commitPatch(edited, 'side.txt')).toContain('+included in the push')

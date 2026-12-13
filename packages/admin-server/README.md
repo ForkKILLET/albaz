@@ -39,12 +39,12 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/git/status` | Local Git status |
 | GET | `/git/log?limit=30` | `{ commits }` |
 | GET | `/git/remote-head` | `RemoteVersionHead` from the configured Git publication target or current branch's upstream; `null` when no upstream is configured. Queries the remote without fetching or pushing. |
-| GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, and review revision |
+| GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, parsed manifest comparison when available, and review revision |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits }` |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |
 | GET, PATCH | `/settings` | Read the selected project config when the CLI provides an editor, or update its `data`, `git` and `deployment` sections. PATCH replaces supplied sections and requires the last read revision. |
-| GET | `/git/commit/changes?hash=<hash>` | List article and other file changes against the first parent (empty tree for root commits). Add `file=<repo-relative path>` for an individual Git patch. |
+| GET | `/git/commit/changes?hash=<hash>` | List article, blog, and other file changes against the first parent (empty tree for root commits). The manifest is listed separately. Add `file=<repo-relative path>` for an individual Git patch. |
 | GET | `/publish/deployment?revision=<commit>` | Recheck live data against the exact Git commit, without pushing |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |

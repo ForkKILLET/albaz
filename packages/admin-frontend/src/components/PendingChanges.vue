@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { PendingVersionCommit } from '@albaz/admin-core/models'
+import { MANIFEST_PATH } from '@albaz/schema'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
@@ -9,10 +10,12 @@ import CommitDialog from './CommitDialog.vue'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
 import UnifiedDiff from './UnifiedDiff.vue'
+import MetadataDiff from './MetadataDiff.vue'
 
 const { client, notice, customCommitMessage } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
 const plan = shallowRef<PendingVersionCommit>()
+const rawManifest = ref(false)
 const error = shallowRef<UiMessage>()
 const loading = ref(true)
 const submitting = ref(false)
@@ -20,6 +23,18 @@ const confirming = ref(false)
 const blocked = computed(() => ! plan.value?.branch || plan.value.files.some(file => file.blocked))
 const fileKind = (worktree: string) => worktree === 'D' ? 'removed' : worktree === '?' || worktree === 'A' ? 'added' : 'modified'
 const fileLabels = { removed: 'fileDeleted', added: 'fileAdded', modified: 'fileModified' } as const
+const manifestPosts = computed(() => {
+  const diff = plan.value?.manifestDiff
+  if (! diff) return []
+  const before = new Map(diff.before?.posts.map(post => [post.id, post]))
+  const after = new Map(diff.after.posts.map(post => [post.id, post]))
+  return [...new Set([...after.keys(), ...before.keys()])].flatMap(id => {
+    const previous = before.get(id)
+    const next = after.get(id)
+    if (JSON.stringify(previous) === JSON.stringify(next)) return []
+    return [{ id, before: previous, after: next, title: (next ?? previous)!.title }]
+  })
+})
 onBeforeRouteLeave(() => ! submitting.value)
 onBeforeRouteUpdate(() => ! submitting.value)
 
@@ -27,6 +42,7 @@ const load = async () => {
   loading.value = true
   error.value = undefined
   plan.value = undefined
+  rawManifest.value = false
   try { plan.value = await client.pendingCommit() }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
@@ -75,7 +91,15 @@ onMounted(load)
       <p v-if="! plan.files.length" class="muted">{{ t('noPendingChanges') }}</p>
       <ul v-else class="pending-list">
         <li v-for="file in plan.files" :key="file.path">
-          <details>
+          <div v-if="file.path === MANIFEST_PATH && plan.manifestDiff" class="fields pending-manifest">
+            <MetadataDiff :before="plan.manifestDiff.before?.blog" :after="plan.manifestDiff.after.blog" :label="t('settingsBlog')" />
+            <MetadataDiff v-for="post in manifestPosts" :key="post.id" :before="post.before" :after="post.after" :label="post.title" />
+            <details @toggle="rawManifest = ($event.currentTarget as HTMLDetailsElement).open">
+              <summary>{{ t('indexDiff') }} · <code>{{ file.path }}</code></summary>
+              <UnifiedDiff v-if="rawManifest" :patch="file.patch" :label="file.path" class="pending-diff" />
+            </details>
+          </div>
+          <details v-else>
             <summary>
               <AppIcon v-if="! file.blocked" :name="`diff-${fileKind(file.worktree)}`" :label="t(fileLabels[fileKind(file.worktree)])"
                 class="file-kind" :class="fileKind(file.worktree)" />
@@ -104,6 +128,8 @@ onMounted(load)
 .pending-list { list-style: none; padding: 0; }
 .pending-list li { border-block-start: 1px solid var(--border); }
 .pending-list details { padding-block: .75rem; }
+.pending-manifest { padding-block-start: .75rem; }
+.pending-manifest > details { padding-block-start: 0; }
 summary { cursor: pointer; overflow-wrap: anywhere; }
 .pending-list summary .small { margin-inline-start: .65rem; font-size: .85rem; }
 .file-kind { margin-inline: .25rem; vertical-align: -.15em; }

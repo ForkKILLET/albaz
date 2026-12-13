@@ -16,6 +16,7 @@ import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import MoveContent from '../components/MoveContent.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
+import MetadataDiff from '../components/MetadataDiff.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
@@ -324,6 +325,9 @@ onUnmounted(() => {
 })
 
 const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
+const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType }: PostDraft) => ({
+  title, summary, tags, route: { path: routePath }, content: { path: contentPath, mediaType },
+})
 </script>
 
 <template>
@@ -374,11 +378,7 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
       <div v-if="latest" class="fields">
         <h2>{{ t('latestOnDisk') }} <span aria-hidden="true">→</span> {{ t('yourDraft') }}</h2>
         <UnifiedDiff :label="t('content')" :before="latest.content.text" :after="draft.text" />
-        <details class="draft-metadata-diff">
-          <summary>{{ t('metadata') }}</summary>
-          <UnifiedDiff :label="t('metadata')" :before="JSON.stringify({ ...postDraft(latest), text: undefined }, null, 2) + '\n'"
-            :after="JSON.stringify({ ...draft, text: undefined }, null, 2) + '\n'" />
-        </details>
+        <MetadataDiff :before="draftMetadata(postDraft(latest))" :after="draftMetadata(draft)" />
       </div>
     </div>
     <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="requestSave">
@@ -532,8 +532,6 @@ const fieldError = (...keys: string[]) => keys.map(key => validation.value[key])
 .check-label { min-height: var(--control-height); flex-direction: row; align-items: center; gap: .5rem; cursor: pointer; }
 .danger-button { color: var(--danger); }
 .editor-error { border: 1px solid var(--border); padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
-.draft-metadata-diff summary { cursor: pointer; }
-.draft-metadata-diff[open] summary { margin-block-end: .5rem; }
 @media (max-width: 750px) { .mode-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
   .metadata-fields, .file-fields { grid-template-columns: minmax(0, 1fr); }

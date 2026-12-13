@@ -21,6 +21,8 @@ export interface CommitPostChanges {
 export interface CommitChanges {
   posts: CommitPostChanges[]
   otherFiles: CommitFile[]
+  manifest?: CommitFile
+  blog?: { before?: ManifestV1['blog'], after?: ManifestV1['blog'] }
 }
 
 export interface BlogSnapshot {

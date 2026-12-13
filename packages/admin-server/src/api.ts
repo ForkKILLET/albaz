@@ -102,14 +102,21 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     const paths = new Set([MANIFEST_PATH, ...manifest.posts.map(post => post.content.path)])
     // Include old paths when a post was removed or its content moved.
     const previous = status.head && await adapter.readBlob(status.head, MANIFEST_PATH)
+    let before: ManifestV1 | undefined
     if (previous) {
       let input: unknown
       try { input = JSON.parse(previous.toString('utf8')) }
       catch (cause) { if (! (cause instanceof SyntaxError)) throw cause }
       const parsed = ManifestV1.safeParse(input)
-      if (parsed.success) for (const post of parsed.data.posts) paths.add(post.content.path)
+      if (parsed.success) {
+        before = parsed.data
+        for (const post of before.posts) paths.add(post.content.path)
+      }
     }
     const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? 'albaz: update blog data')
+    if ((! previous || before) && plan.files.some(file => file.path === MANIFEST_PATH && ! file.blocked)) {
+      plan.manifestDiff = { before, after: manifest }
+    }
     return { status, plan }
   }
 

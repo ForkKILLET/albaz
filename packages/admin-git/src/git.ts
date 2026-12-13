@@ -312,19 +312,23 @@ export class GitAdapter implements VersionControlAdapter {
 
   async commitChanges(hash: string): Promise<CommitChanges> {
     const { parent, files } = await this.committedFiles(hash)
+    const manifestPath = this.repoPath(MANIFEST_PATH)
+    const manifest = files.find(file => file.path === manifestPath)
+    const otherFiles = files.filter(file => file !== manifest)
     const manifests = await Promise.all([parent, hash].map(async commit => {
       const bytes = commit && await this.readBlob(commit, MANIFEST_PATH)
-      if (! bytes) return []
+      if (! bytes) return null
       let input: unknown
       try { input = JSON.parse(bytes.toString('utf8')) }
       catch (cause) { if (cause instanceof SyntaxError) return undefined; throw cause }
-      return ManifestV1.safeParse(input).data?.posts
+      return ManifestV1.safeParse(input).data
     }))
     const [before, after] = manifests
-    if (! before || ! after) return { posts: [], otherFiles: files }
-    const older = new Map(before.map(post => [post.id, post]))
-    const newer = new Map(after.map(post => [post.id, post]))
-    const filesByPath = new Map(files.map(file => [file.path, file]))
+    if (before === undefined || after === undefined) return { posts: [], otherFiles, manifest }
+    const blog = isDeepStrictEqual(before?.blog, after?.blog) ? undefined : { before: before?.blog, after: after?.blog }
+    const older = new Map(before?.posts.map(post => [post.id, post]))
+    const newer = new Map(after?.posts.map(post => [post.id, post]))
+    const filesByPath = new Map(otherFiles.map(file => [file.path, file]))
     const assigned = new Set<string>()
     const posts: CommitChanges['posts'] = []
     for (const id of new Set([...newer.keys(), ...older.keys()])) {
@@ -341,7 +345,7 @@ export class GitAdapter implements VersionControlAdapter {
       })
       if (metadataChanged || changes.length) posts.push({ id, title: post.title, before, after, metadataChanged, files: changes })
     }
-    return { posts, otherFiles: files.filter(file => ! assigned.has(file.path)) }
+    return { posts, otherFiles: otherFiles.filter(file => ! assigned.has(file.path)), manifest, blog }
   }
 
   async commitPatch(hash: string, file: string): Promise<string> {

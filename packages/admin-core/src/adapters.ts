@@ -1,4 +1,5 @@
 import type { BlogReader } from './repository'
+import type { ManifestV1 } from '@albaz/schema'
 
 /** Worktree status scoped to the blog data directory; ref counts are repository-wide. */
 export interface VersionedFileStatus {
@@ -18,6 +19,7 @@ export interface PendingVersionCommit {
   message: string
   files: PendingVersionFile[]
   excluded: VersionedFileStatus[]
+  manifestDiff?: { before?: ManifestV1, after: ManifestV1 }
 }
 
 export interface VersionControlStatus {
