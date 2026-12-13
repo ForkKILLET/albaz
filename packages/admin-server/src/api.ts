@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 
 import {
   compareBlogs, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
@@ -111,10 +112,10 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     const check = createPublicationCheck(reader, current.resolve ?? (() => undefined))
     return { adapter, plan, preview: { ...preview, settingsRevision: current.revision }, warnings, check }
   }
-  const pendingCommit = async (adapter: GitAdapter) => {
+  const pendingCommit = async (adapter: GitAdapter, postId?: string) => {
     const status = await adapter.status()
-    const { manifest } = await admin.getSnapshot()
-    const paths = new Set([MANIFEST_PATH, ...manifest.posts.map(post => post.content.path)])
+    const { manifest, revision } = await admin.getSnapshot()
+    const paths = new Set<string>()
     // Include old paths when a post was removed or its content moved.
     const previous = status.head && await adapter.readBlob(status.head, MANIFEST_PATH)
     let before: ManifestV1 | undefined
@@ -123,13 +124,37 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       try { input = JSON.parse(previous.toString('utf8')) }
       catch (cause) { if (! (cause instanceof SyntaxError)) throw cause }
       const parsed = ManifestV1.safeParse(input)
-      if (parsed.success) {
-        before = parsed.data
-        for (const post of before.posts) paths.add(post.content.path)
-      }
+      if (parsed.success) before = parsed.data
     }
-    const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? 'albaz: update blog data')
-    if ((! previous || before) && plan.files.some(file => file.path === MANIFEST_PATH && ! file.blocked)) {
+    let sharedIndex = false
+    let defaultMessage = 'albaz: update blog data'
+    if (postId !== undefined) {
+      const post = manifest.posts.find(item => item.id === postId)
+      if (! post) throw new PostNotFoundError(postId)
+      const previousPost = before?.posts.find(item => item.id === postId)
+      const withoutPost = (value: ManifestV1) => ({ ...value, posts: value.posts.filter(item => item.id !== postId) })
+      paths.add(post.content.path)
+      if (previousPost && ! manifest.posts.some(item => item.id !== postId && item.content.path === previousPost.content.path)) {
+        paths.add(previousPost.content.path)
+      }
+      if (! isDeepStrictEqual(previousPost, post)) {
+        // The index is committed as a whole file, so it must only describe this post's changes.
+        paths.add(MANIFEST_PATH)
+        sharedIndex = before ? ! isDeepStrictEqual(withoutPost(before), withoutPost(manifest)) : !! previous || manifest.posts.length > 1
+      }
+      defaultMessage = before && previousPost ? postUpdateCommitMessage({ id: postId })(before, manifest) : `albaz: create ${post.route.path}`
+    }
+    else {
+      paths.add(MANIFEST_PATH)
+      for (const post of [...manifest.posts, ...(before?.posts ?? [])]) paths.add(post.content.path)
+    }
+    const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? defaultMessage, postId === undefined)
+    const index = plan.files.find(file => file.path === MANIFEST_PATH)
+    if (postId !== undefined && index) {
+      if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
+      if (sharedIndex) index.blocked ??= 'shared-index'
+    }
+    if (postId === undefined && (! previous || before) && index && ! index.blocked) {
       plan.manifestDiff = { before, after: manifest }
     }
     return { status, plan }
@@ -219,12 +244,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const file = url.searchParams.get('file')
         return file === null ? git.commitChanges(hash) : { patch: await git.commitPatch(hash, file) }
       }
-      case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit())).plan
+      case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit(), url.searchParams.get('post') ?? undefined)).plan
       case 'POST /api/v1/git/commit': {
         const { expectedRevision, message } = await readJson(request, AdminCommit)
         const adapter = await openGit()
+        const postId = url.searchParams.get('post') ?? undefined
         const reviewed = async () => {
-          const current = await pendingCommit(adapter)
+          const current = await pendingCommit(adapter, postId)
           if (current.plan.revision !== expectedRevision) throw new HttpError(409, 'git_commit_plan_stale', 'Changes differ from the reviewed version')
           return current
         }

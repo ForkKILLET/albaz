@@ -10,7 +10,7 @@ export interface VersionedFileStatus {
 
 export interface PendingVersionFile extends VersionedFileStatus {
   patch?: string
-  blocked?: 'staged' | 'unsupported'
+  blocked?: 'staged' | 'unsupported' | 'shared-index'
 }
 
 export interface PendingVersionCommit {

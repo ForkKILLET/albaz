@@ -228,7 +228,7 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
-  async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string): Promise<PendingVersionCommit> {
+  async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string, includePatches = true): Promise<PendingVersionCommit> {
     const files: PendingVersionFile[] = []
     const revisions: Array<string | null> = []
     const excluded: GitFileStatus[] = []
@@ -238,8 +238,8 @@ export class GitAdapter implements VersionControlAdapter {
       try {
         await this.assertFilePath(file.path)
         const revision = await this.worktreeRevision(file.path)
-        const patch = await this.worktreePatch(status, file)
-        if (revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
+        const patch = includePatches ? await this.worktreePatch(status, file) : undefined
+        if (includePatches && revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
         files.push({ ...file, patch })
         revisions.push(revision)
       }

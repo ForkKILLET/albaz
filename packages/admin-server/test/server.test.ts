@@ -406,6 +406,41 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'status', '--porcelain')).toBe('')
   })
 
+  it('commits a saved article without including another article’s files', async () => {
+    initGit()
+    const saved = await request(postPath, 'PATCH', {
+      expected: { manifestRevision: (await snapshot()).revision, contentRevision: revisionOf(original) },
+      patch: { content: { text: '# Saved article' } }, commit: false,
+    })
+    expect(saved.status).toBe(200)
+    await fs.writeFile(path.join(data, 'notes/other.md'), '# Unrelated change')
+    const query = '?' + new URLSearchParams({ post: id })
+    const plan = (await request('/git/commit/plan' + query)).body
+    expect(plan.files.map((file: { path: string }) => file.path)).toEqual(['@albaz/index.json', 'notes/hello.md'])
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 200, body: { state: 'committed' } })
+    expect(git(data, 'log', '-1', '--format=%s')).toBe('albaz: update hello')
+    expect(git(data, 'show', 'HEAD:notes/hello.md')).toBe('# Saved article')
+    expect(git(data, 'diff', '--name-only')).toBe('notes/other.md')
+    expect((await request('/git/commit/plan' + query)).body.files).toEqual([])
+  })
+
+  it('refuses an article-only commit when its index also contains other posts’ changes', async () => {
+    initGit()
+    const initial = git(data, 'rev-parse', 'HEAD')
+    const query = '?' + new URLSearchParams({ post: id })
+    const updateTitle = async (route: string, title: string) => request(route, 'PATCH', {
+      expected: { manifestRevision: (await snapshot()).revision }, patch: { title }, commit: false,
+    })
+    expect((await updateTitle(postPath, 'Saved title')).status).toBe(200)
+    const initialPlan = (await request('/git/commit/plan' + query)).body
+    expect((await updateTitle('/posts/other-id', 'Other title')).status).toBe(200)
+    const shared = (await request('/git/commit/plan' + query)).body
+    expect(shared.files).toMatchObject([{ path: '@albaz/index.json', blocked: 'shared-index' }])
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: initialPlan.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: shared.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_pending_blocked' } } })
+    expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
+  })
+
   it('compares deployed data and pushes only an explicitly confirmed Git plan', async () => {
     initGit()
     const remote = path.join(root, 'remote.git')

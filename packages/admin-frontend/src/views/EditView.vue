@@ -66,9 +66,11 @@ const popularTags = computed(() => {
   }
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, locale.value))
 })
-const confirmCommit = ref(false)
+const confirmCommit = ref<'save' | 'pending'>()
 const saveOptions = useTemplateRef('saveOptions')
-const saveState = ref<'saved' | 'savedPending' | 'committed'>()
+const saveState = ref<'saved' | 'committed'>()
+const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
+const committing = ref(false)
 const contentPathEdited = ref(false)
 const confirmDiscard = ref(false)
 const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftTemporary'>()
@@ -83,16 +85,25 @@ const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
 const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
 const editing = computed(() => activeTab.value !== 'history')
 const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
-const saveLabel = computed(() => t(busy.value ? 'saving' : shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save'))
-const saveDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value
-  || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
+const commitOnly = computed(() => !! capabilities.value?.git && ! dirty.value && !! pendingCommit.value?.files.length)
+const saveLabel = computed(() => t(committing.value ? 'committing' : busy.value ? 'saving' : commitOnly.value ? 'commit'
+  : shouldCommit.value ? 'saveAndCommit' : importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save'))
+const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value)
+const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
+const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
 const closeSaveOptions = (focus = false) => {
   if (saveOptions.value) saveOptions.value.open = false
   if (focus) saveOptions.value?.querySelector('summary')?.focus()
 }
 const requestSave = () => {
-  if (! editing.value || saveDisabled.value) return
-  if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = true
+  if (! editing.value || primaryDisabled.value) return
+  if (commitOnly.value) {
+    if (! pendingCommit.value?.branch) error.value = message('checkoutBranch')
+    else if (pendingCommit.value.files.some(file => file.blocked)) error.value = message('articleCommitBlocked')
+    else if (customCommitMessage.value) confirmCommit.value = 'pending'
+    else void commitSaved()
+  }
+  else if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = 'save'
   else void save(shouldCommit.value)
 }
 const exitImmersive = (restoreFocus = true) => {
@@ -120,6 +131,37 @@ watch(error, failure => {
 const syncDraft = (next: PostDraft) => {
   Object.assign(draft, next, { tags: [...next.tags], dependencies: next.dependencies })
   baseline.value = { ...next, tags: [...next.tags] }
+}
+
+const refreshPendingCommit = async () => {
+  pendingCommit.value = undefined
+  if (! id.value || ! capabilities.value?.git) return
+  try { pendingCommit.value = await client.pendingCommit(id.value) }
+  catch (cause) { error.value = describeError(cause) }
+}
+
+const commitSaved = async (summary?: string) => {
+  confirmCommit.value = undefined
+  const plan = pendingCommit.value
+  if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! plan.branch || plan.files.some(file => file.blocked)) return
+  busy.value = committing.value = true
+  error.value = undefined
+  try {
+    const result = await client.commitPending({ expectedRevision: plan.revision, ...(summary === undefined ? {} : { message: summary }) }, id.value)
+    if (result.state === 'committed') {
+      saveState.value = 'committed'
+      notice.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
+    }
+    await refreshPendingCommit()
+  }
+  catch (cause) {
+    if (cause instanceof ApiError && ['git_commit_plan_stale', 'git_head_changed', 'git_index_changed'].includes(cause.code)) {
+      await refreshPendingCommit()
+      if (! error.value) error.value = message('articleCommitChanged')
+    }
+    else error.value = describeError(cause)
+  }
+  finally { busy.value = committing.value = false }
 }
 
 const load = async (discard = false) => {
@@ -174,6 +216,7 @@ const load = async (discard = false) => {
       if (dirty.value) persistDraft()
       else clearDraft()
     }
+    await refreshPendingCommit()
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
@@ -280,6 +323,7 @@ const afterSave = async (createdId?: string) => {
       busy.value = false
       await router.replace(postLocation(path))
     }
+    else await refreshPendingCommit()
   }
   catch (cause) {
     savedButUnavailable.value = true
@@ -288,7 +332,7 @@ const afterSave = async (createdId?: string) => {
 }
 
 const save = async (commit = false, summary?: string) => {
-  confirmCommit.value = false
+  confirmCommit.value = undefined
   if (saveDisabled.value) return
   addTag(tagInput.value)
   validation.value = {}
@@ -321,8 +365,8 @@ const save = async (commit = false, summary?: string) => {
       result = created
     }
     else result = await client.updatePost(original.value!.post.id, AdminUpdatePost.parse(command.data))
-    saveState.value = result.gitCommit?.state === 'committed' ? 'committed' : capabilities.value?.git && result.changes.length ? 'savedPending' : 'saved'
-    notice.value = message(saveState.value === 'committed' ? 'savedAndCommitted' : saveState.value)
+    saveState.value = result.gitCommit?.state === 'committed' ? 'committed' : 'saved'
+    notice.value = message(saveState.value === 'committed' ? 'savedAndCommitted' : 'saved')
     await afterSave(createdId)
   }
   catch (cause) {
@@ -331,7 +375,7 @@ const save = async (commit = false, summary?: string) => {
       error.value = message(importing.value ? 'importConflict' : 'conflict')
     }
     else if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
-      saveState.value = 'savedPending'
+      saveState.value = 'saved'
       await afterSave()
       error.value = message('commitFailed', {}, cause.message)
       notice.value = error.value
@@ -465,13 +509,10 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
     <div class="actions">
       <RouterLink v-if="id && capabilities?.publish && ! busy && ! movingContent" class="button"
         :to="{ name: 'versions', query: { view: 'publish', post: id } }">{{ t('reviewPublication') }}</RouterLink>
-      <span v-if="editing && ! dirty && saveState" class="muted" role="status">
-        <RouterLink v-if="saveState === 'savedPending'" to="/versions">{{ t('savedPending') }}</RouterLink>
-        <template v-else>{{ t(saveState) }}</template>
-      </span>
+      <span v-if="editing && ! dirty && ! commitOnly && saveState" class="muted" role="status">{{ t(saveState) }}</span>
       <button v-if="editing && ! savedButUnavailable && (dirty || ! isNew)" :disabled="busy || movingContent || loading || (! isNew && ! original)" @click="reload">{{ t(dirty ? 'discardDraft' : 'reloadArticle') }}</button>
       <div v-if="editing" class="actions save-actions">
-        <button class="primary" :disabled="saveDisabled" @click="requestSave">{{ saveLabel }}</button>
+        <button class="primary" :disabled="primaryDisabled" @click="requestSave">{{ saveLabel }}</button>
         <details v-if="capabilities?.git" ref="saveOptions" class="save-options"
           @keydown.esc.stop.prevent="closeSaveOptions(true)"
           @focusout="event => { if (! (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) closeSaveOptions() }">
@@ -486,7 +527,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </div>
     </div>
   </div>
-  <CommitDialog v-if="confirmCommit" :title="t('saveAndCommit')" custom @confirm="save(true, $event)" @cancel="confirmCommit = false" />
+  <CommitDialog v-if="confirmCommit" :title="t(confirmCommit === 'pending' ? 'commit' : 'saveAndCommit')" custom
+    @confirm="confirmCommit === 'pending' ? commitSaved($event) : save(true, $event)" @cancel="confirmCommit = undefined" />
   <CommitDialog v-if="confirmDiscard" :title="t('discardDraft')" :custom="false" @confirm="discardDraft" @cancel="confirmDiscard = false">
     <p>{{ t('confirmDraftDiscard') }}</p>
   </CommitDialog>
@@ -506,7 +548,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         <MetadataDiff :before="draftMetadata(postDraft(latest))" :after="draftMetadata(draft)" />
       </div>
     </div>
-    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="requestSave">
+    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="! commitOnly && requestSave()">
       <div class="section-tabs editor-tabs" role="tablist" :aria-label="t('editor')">
         <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab" class="section-tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
@@ -568,8 +610,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             <AppSelect v-if="draft.mediaType === 'text/typst' && mode !== 'source'" v-model="typstRenderer" :label="t('typstPreviewRenderer')" hide-label
               :options="[{ value: 'html', label: t('typstPreviewHtml') }, { value: 'svg', label: t('typstPreviewSvg') }]" />
             <span class="muted media-label">{{ draft.mediaType }}</span>
-            <span v-if="immersive && saveState && ! dirty" role="status" class="muted media-label">{{ t(saveState) }}</span>
-            <button v-if="immersive" type="button" class="primary" :disabled="saveDisabled" @click="requestSave">{{ saveLabel }}</button>
+            <span v-if="immersive && saveState && ! dirty && ! commitOnly" role="status" class="muted media-label">{{ t(saveState) }}</span>
+            <button v-if="immersive" type="button" class="primary" :disabled="primaryDisabled" @click="requestSave">{{ saveLabel }}</button>
             <IconButton ref="immersiveToggle" :icon="immersive ? 'collapse' : 'expand'"
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>

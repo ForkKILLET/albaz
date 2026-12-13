@@ -52,6 +52,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
+  const commitScope = (post?: string) => post === undefined ? '' : '?' + new URLSearchParams({ post })
   const history = <T extends VersionCommit>(path: string, cursor?: string) =>
     cachedGet<{ commits: T[], nextCursor: string | null }>(cursor ? `${path}?${new URLSearchParams({ cursor })}` : path)
   const clearHistory = (path: string) => {
@@ -118,10 +119,10 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
-    pendingCommit: () => json<PendingVersionCommit>('/git/commit/plan'),
-    commitPending: async (body: AdminCommit) => {
-      const result = await json<VersionCommitResult>('/git/commit', 'POST', body)
-      refreshCommittedHistory(result)
+    pendingCommit: (post?: string) => json<PendingVersionCommit>('/git/commit/plan' + commitScope(post)),
+    commitPending: async (body: AdminCommit, post?: string) => {
+      const result = await json<VersionCommitResult>('/git/commit' + commitScope(post), 'POST', body)
+      refreshCommittedHistory(result, post)
       return result
     },
     planPublish: (post?: string) => json<PublicationPreview>(post === undefined ? '/publish/plan' : '/publish/plan?' + new URLSearchParams({ post }), 'POST'),

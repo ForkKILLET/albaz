@@ -21,7 +21,7 @@ export class GitCommitError extends GitAdapterError {
 
 export type GitCommitMessage = string | ((before: ManifestV1, after: ManifestV1) => string)
 
-export const postUpdateCommitMessage = (selector: { id: string } | { routePath: string }): GitCommitMessage => (before, after) => {
+export const postUpdateCommitMessage = (selector: { id: string } | { routePath: string }) => (before: ManifestV1, after: ManifestV1): string => {
   const post = before.posts.find(post => 'id' in selector ? post.id === selector.id : post.route.path === selector.routePath)
   if (! post) throw new PostNotFoundError('id' in selector ? selector.id : selector.routePath)
   const next = after.posts.find(entry => entry.id === post.id)?.route.path
