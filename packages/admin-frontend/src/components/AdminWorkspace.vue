@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, ref, shallowRef, onMounted, watch } from 'vue'
+import { computed, provide, ref, shallowRef, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import type { AdminCapabilities } from '@albaz/schema'
@@ -27,6 +27,13 @@ const capabilities = shallowRef<AdminCapabilities | null>(null)
 const notice = shallowRef<UiMessage>()
 const error = shallowRef<UiMessage>()
 const loading = shallowRef(true)
+const header = useTemplateRef('header')
+const pastHeader = ref(false)
+let headerObserver: IntersectionObserver | undefined
+const backToTop = () => {
+  header.value?.focus({ preventScroll: true })
+  window.scrollTo({ top: 0, behavior: 'instant' })
+}
 
 const preference = (name: string, fallback: () => boolean) => {
   const key = computed(() => capabilities.value && `albaz.admin.${capabilities.value.workspaceId}.${name}`)
@@ -45,6 +52,7 @@ const preference = (name: string, fallback: () => boolean) => {
 }
 const commitOnSave = preference('commitOnSave', () => capabilities.value?.autoCommit ?? false)
 const customCommitMessage = preference('customCommitMessage', () => false)
+const sidebarCollapsed = preference('sidebarCollapsed', () => false)
 const editorPreference = <T extends string>(name: string, options: readonly T[], fallback: T | undefined) => {
   const key = `albaz.admin.editor.${name}`
   const initial = localStorage.getItem(key)
@@ -75,12 +83,17 @@ const load = async () => {
 
 const drafts = createDraftStore(() => capabilities.value?.workspaceId)
 provide(adminContext, { client: props.client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice })
-onMounted(load)
+onMounted(() => {
+  void load()
+  headerObserver = new IntersectionObserver(([entry]) => { pastHeader.value = entry!.boundingClientRect.bottom <= 0 })
+  headerObserver.observe(header.value!)
+})
+onUnmounted(() => headerObserver?.disconnect())
 </script>
 
 <template>
   <div class="workspace">
-    <header class="workspace-header">
+    <header ref="header" class="workspace-header" tabindex="-1">
       <nav class="crumb" :aria-label="t('breadcrumb')">
         <RouterLink to="/">~</RouterLink><span>/</span>
         <RouterLink to="/">{{ t('admin') }}</RouterLink>
@@ -99,9 +112,14 @@ onMounted(load)
         <LanguageSwitch />
       </div>
     </header>
-    <main class="workspace-main">
+    <main class="workspace-main" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
       <aside class="sidebar">
-        <nav :aria-label="t('adminNavigation')">
+        <div class="sidebar-edge">
+          <IconButton class="sidebar-toggle" :icon="sidebarCollapsed ? 'chevron-right' : 'chevron-left'"
+            :label="t(sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar')"
+            :aria-expanded="! sidebarCollapsed" aria-controls="admin-sidebar" @click="sidebarCollapsed = ! sidebarCollapsed" />
+        </div>
+        <nav id="admin-sidebar" :aria-label="t('adminNavigation')">
           <RouterLink to="/overview" class="nav-link" active-class="active">{{ t('overview') }}</RouterLink>
           <RouterLink to="/" class="nav-link" :class="{ active: section === 'posts' }">{{ t('posts') }} <span v-if="snapshot" class="count">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
           <RouterLink v-if="capabilities?.git || capabilities?.projectSettings" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
@@ -122,5 +140,6 @@ onMounted(load)
         <RouterView v-else :key="route.fullPath" />
       </section>
     </main>
+    <IconButton v-if="pastHeader" class="back-to-top" icon="arrow-up" :label="t('backToTop')" @click="backToTop" />
   </div>
 </template>

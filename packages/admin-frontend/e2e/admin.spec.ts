@@ -101,6 +101,53 @@ test.afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
+test('collapses the navigation without losing the current page', async ({ page }) => {
+  await page.goto(launchUrl)
+  const nav = page.getByRole('navigation', { name: 'Admin navigation' })
+  const collapse = page.getByRole('button', { name: 'Collapse navigation' })
+  const expand = page.getByRole('button', { name: 'Expand navigation' })
+  await expect(nav).toBeVisible()
+  await nav.getByRole('link', { name: 'Overview' }).click()
+  const heading = page.getByRole('heading', { name: 'Overview', exact: true })
+  await expect(heading).toBeVisible()
+  const sidebar = page.getByRole('complementary')
+  const header = page.getByRole('banner')
+  const pageContent = page.locator('.page')
+  const toggle = (await collapse.boundingBox())!
+  const expandedPage = (await pageContent.boundingBox())!
+  expect(toggle.width).toBe(16)
+  expect(toggle.x + toggle.width).toBeCloseTo(expandedPage.x, 0)
+  expect(toggle.y + toggle.height / 2).toBeCloseTo(page.viewportSize()!.height / 2, 0)
+  const surface = await page.locator('.workspace').evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(collapse).toHaveCSS('background-color', surface)
+  await expect(collapse).toHaveCSS('border-right-width', '0px')
+  await expect(collapse).toHaveCSS('border-top-left-radius', '8px')
+  await expect(collapse).toHaveCSS('border-top-right-radius', '0px')
+  const collapseIcon = await collapse.locator('svg path').getAttribute('d')
+  await collapse.press('Enter')
+  await expect(nav).toBeHidden()
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expect(expand).toBeFocused()
+  expect(await expand.locator('svg path').getAttribute('d')).not.toBe(collapseIcon)
+  expect((await sidebar.boundingBox())!.width).toBe(0)
+  expect((await pageContent.boundingBox())!.x).toBeCloseTo((await header.boundingBox())!.x, 0)
+  await page.reload()
+  await expect(heading).toBeVisible()
+  await expect(nav).toBeHidden()
+  for (const width of [751, 1360, 1800]) {
+    await page.setViewportSize({ width, height: 900 })
+    const outside = (await expand.boundingBox())!
+    const content = (await pageContent.boundingBox())!
+    expect(outside.x).toBeGreaterThan(0)
+    expect(outside.x + outside.width).toBeCloseTo(content.x, 0)
+    expect(width - content.x - content.width).toBeCloseTo(content.x, 0)
+  }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect(nav).toBeVisible()
+  await expect(expand).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+})
+
 test('shows live deployment separately from local synchronization', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   let checks = 0
@@ -801,7 +848,7 @@ test('paginates blog and article histories and stays on one remote-head check un
 })
 
 for (const width of [1360, 375]) {
-  test(`only scrolls overflowing pages and pins navigation at ${width}px`, async ({ page }) => {
+  test(`only scrolls overflowing pages and keeps navigation reachable at ${width}px`, async ({ page }) => {
     seedGit()
     // On narrow screens the four filter fields are stacked, so the compact
     // fixture needs a taller viewport to exercise the no-overflow case.
@@ -809,12 +856,14 @@ for (const width of [1360, 375]) {
     await page.goto(launchUrl)
     const nav = page.getByRole('navigation', { name: 'Admin navigation' })
     const header = page.getByRole('banner')
+    const top = page.getByRole('button', { name: 'Back to top' })
     const scrollRange = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
     await expect(page.getByText('All content matches the local index', { exact: false })).toBeVisible()
     expect(await scrollRange()).toBe(0)
     await nav.getByRole('link', { name: 'Versions' }).click()
     await expect(page.getByText('No pending blog changes.')).toBeVisible()
     expect(await scrollRange()).toBe(0)
+    await expect(top).toBeHidden()
 
     const manifestPath = path.join(root, '@albaz/index.json')
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
@@ -837,11 +886,24 @@ for (const width of [1360, 375]) {
     expect((await nav.boundingBox())!.y).toBeCloseTo(navTop - 24, 0)
     await page.evaluate(y => window.scrollTo(0, y), headerHeight + 100)
     expect((await header.boundingBox())!.y).toBeLessThanOrEqual(-headerHeight)
-    const sticky = width === 375 ? sidebar : nav
-    const stickyBox = (await sticky.boundingBox())!
-    expect(stickyBox.y).toBeCloseTo(0, 0)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    expect((await sticky.boundingBox())!.y).toBeCloseTo(stickyBox.y, 0)
+    const toggle = page.getByRole('button', { name: 'Collapse navigation' })
+    if (width === 375) {
+      expect((await nav.boundingBox())!.y).toBeCloseTo(-100, 0)
+      await expect(toggle).toBeHidden()
+      await expect(top).toBeVisible()
+      await top.press('Enter')
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+      await expect(header).toBeFocused()
+      await expect(top).toBeHidden()
+    }
+    else {
+      expect((await nav.boundingBox())!.y).toBeCloseTo(0, 0)
+      const box = (await toggle.boundingBox())!
+      expect(box.y + box.height / 2).toBeCloseTo(page.viewportSize()!.height / 2, 0)
+      await expect(top).toBeHidden()
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      expect((await nav.boundingBox())!.y).toBeCloseTo(0, 0)
+    }
     await nav.getByRole('link', { name: 'Versions' }).click()
     await expect(page.getByRole('heading', { name: 'Versions' })).toBeVisible()
   })
