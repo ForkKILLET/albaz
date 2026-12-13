@@ -25,6 +25,10 @@ const loading = ref(false)
 const deployment = ref<DeploymentReport>()
 const deploymentError = ref<UiMessage>()
 const checkingDeployment = ref(false)
+const pendingPostCount = ref<number | null>(null)
+const pendingPublishLabel = computed(() => pendingPostCount.value && pendingPostCount.value > 0
+  ? t('pendingPublishPosts', { count: n(pendingPostCount.value) }, pendingPostCount.value) : '')
+let pendingPostRequest: ReturnType<typeof client.pendingPostCount> | undefined
 const allPosts = computed(() => snapshot.value?.manifest.posts ?? [])
 const tagOptions = computed(() => [
   { value: '', label: t('allTags') },
@@ -76,10 +80,22 @@ const load = async (reload = false) => {
   try {
     await refresh()
     if (capabilities.value?.deployment) void loadDeployment(reload)
+    void loadPendingPostCount(reload)
     status.value = await client.status()
   }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
+}
+
+const loadPendingPostCount = async (reload: boolean) => {
+  pendingPostCount.value = null
+  const request = pendingPostRequest = capabilities.value?.publish ? client.pendingPostCount(reload) : undefined
+  if (! request) return
+  try {
+    const { count } = await request
+    if (request === pendingPostRequest) pendingPostCount.value = count
+  }
+  catch { /* A check failure leaves the optional count unknown. */ }
 }
 
 const loadDeployment = async (reload: boolean) => {
@@ -105,7 +121,9 @@ onMounted(load)
     </div>
     <div class="actions">
       <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load(true)" />
-      <RouterLink v-if="capabilities?.git" class="button" :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('publication') }}</RouterLink>
+      <span role="status" class="pending-publish-status">{{ pendingPublishLabel }}</span>
+      <RouterLink v-if="pendingPostCount && pendingPostCount > 0" class="button" :aria-label="pendingPublishLabel"
+        :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('pendingPublishShort', { count: n(pendingPostCount) }) }}</RouterLink>
       <RouterLink class="button primary" to="/new"><AppIcon name="plus" />{{ t('newPost') }}</RouterLink>
     </div>
   </div>
@@ -165,4 +183,5 @@ onMounted(load)
 .deployment-heading > span { grid-area: 1 / 1; }
 .deployment-sizing { font-weight: 500; visibility: hidden; }
 .results-count { scroll-margin-block-start: 4.5rem; }
+.pending-publish-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

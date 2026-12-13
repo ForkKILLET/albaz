@@ -93,6 +93,23 @@ export class GitPublishAdapter implements PublishAdapter<GitPublishPlan> {
     return this.target(sourceBranch, false)
   }
 
+  async pendingPostCount(signal: AbortSignal): Promise<number | null> {
+    const { branch: source, head } = await this.repository.status()
+    if (! source || ! head) return null
+    const { remote, branch } = await this.target(source)
+    const revision = await this.remoteRevision(remote, branch, signal)
+    if (revision === head) return 0
+    if (revision) {
+      // The article list must not fetch. If this remote tip isn't known locally, the count is unknown.
+      const exists = await git(this.repository.root, ['cat-file', '-e', `${revision}^{commit}`], signal).then(() => true, cause => {
+        if (exitCodeIs(cause, 128)) return false
+        throw cause
+      })
+      if (! exists || ! await this.repository.isAncestor(revision, head)) return null
+    }
+    return this.repository.changedPostCount(head, revision ?? undefined)
+  }
+
   async plan(): Promise<GitPublishPlan> {
     const source = await this.ready()
     const { remote, branch } = await this.target(source.branch)

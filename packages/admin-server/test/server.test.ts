@@ -280,6 +280,7 @@ describe('local admin HTTP API', () => {
     git(data, 'push', '-qu', 'origin', 'main')
     const initial = git(remote, 'rev-parse', 'main')
     expect(await request('/git/remote-head')).toMatchObject({ status: 200, body: { source: 'upstream', target: 'origin/main', revision: initial } })
+    expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: null } })
     remoteServer = http.createServer((req, res) => {
       if (req.url === '/@albaz/index.json') res.end(JSON.stringify(manifest))
       else res.end(req.url === '/notes/hello.md' ? original : other)
@@ -288,9 +289,18 @@ describe('local admin HTTP API', () => {
     const address = remoteServer.address()
     if (! address || typeof address === 'string') throw new Error('Expected an HTTP address')
     await start({ autoCommit: true, publication: {}, resolveDeployment: () => `http://127.0.0.1:${address.port}/` })
+    expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: 0 } })
     expect(await request('/git/remote-head')).toMatchObject({ status: 200, body: { source: 'publication', target: 'origin/main', revision: initial } })
     const before = await snapshot()
     await request('/blog', 'PATCH', { expectedManifestRevision: before.revision, title: 'Published title' })
+    expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: 0 } })
+    const updateTitle = async (title: string) => {
+      const current = (await request(postPath)).body
+      expect(await request(postPath, 'PATCH', { expected: { manifestRevision: current.manifestRevision }, patch: { title } })).toMatchObject({ status: 200 })
+    }
+    await updateTitle('First edit')
+    await updateTitle('Published article title')
+    expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: 1 } })
     const preview = await request('/publish/plan', 'POST')
     expect(preview).toMatchObject({ status: 200, body: { plan: { target: 'origin/main', remoteRevision: initial }, deployment: { state: 'pending' } } })
     expect(preview.body.plan).not.toHaveProperty('reader')
@@ -304,7 +314,8 @@ describe('local admin HTTP API', () => {
     expect(pushed.body).not.toHaveProperty('deployment')
     expect(await request(`/publish/deployment?revision=${revision}`)).toMatchObject({ status: 200, body: { state: 'pending' } })
     expect(git(remote, 'rev-parse', 'main')).toBe(revision)
-    expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'published' } }, { deployment: { state: 'published' } }] })
+    expect(await request('/publish/pending-count')).toMatchObject({ status: 200, body: { count: 0 } })
+    expect((await request('/deployment?verify=true')).body).toMatchObject({ manifestMatches: false, posts: [{ deployment: { state: 'changed' } }, { deployment: { state: 'published' } }] })
   })
 
   it('orders committed article versions when the deployed manifest is found in Git', async () => {

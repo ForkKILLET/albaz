@@ -300,30 +300,47 @@ export class GitAdapter implements VersionControlAdapter {
 
   private async committedFiles(hash: string) {
     const [commit, parent] = (await this.text(['rev-list', '--parents', '-n', '1', '--end-of-options', hash, '--'])).split(' ')
-    const range = parent ? [parent, commit] : ['--root', commit]
+    return { parent, ...await this.changedFiles(commit, parent) }
+  }
+
+  private async changedFiles(commit: string, before?: string) {
+    const range = before ? [before, commit] : ['--root', commit]
     const header = ['diff-tree', '--no-commit-id', '--no-renames', '-r', ...range]
     const entries = (await this.run([...header, '--name-status', '-z', '--'])).toString('utf8').split('\0')
     const files: CommitFile[] = []
     for (let i = 0; i + 1 < entries.length && entries[i]; i += 2) {
       files.push({ path: entries[i + 1], kind: entries[i] === 'A' ? 'added' : entries[i] === 'D' ? 'removed' : 'modified' })
     }
-    return { parent, header, files }
+    return { header, files }
   }
 
   async commitChanges(hash: string): Promise<CommitChanges> {
     const { parent, files } = await this.committedFiles(hash)
+    const [before, after] = await Promise.all([this.manifestAt(parent), this.manifestAt(hash)])
+    return this.describeChanges(before, after, files)
+  }
+
+  async changedPostCount(head: string, base?: string): Promise<number | null> {
+    const [before, after] = await Promise.all([this.manifestAt(base), this.manifestAt(head)])
+    if (before === undefined || ! after) return null
+    if (! base) return after.posts.length
+    const { files } = await this.changedFiles(head, base)
+    return this.describeChanges(before, after, files).posts.length
+  }
+
+  private async manifestAt(commit?: string): Promise<ManifestV1 | null | undefined> {
+    const bytes = commit && await this.readBlob(commit, MANIFEST_PATH)
+    if (! bytes) return null
+    let input: unknown
+    try { input = JSON.parse(bytes.toString('utf8')) }
+    catch (cause) { if (cause instanceof SyntaxError) return undefined; throw cause }
+    return ManifestV1.safeParse(input).data
+  }
+
+  private describeChanges(before: ManifestV1 | null | undefined, after: ManifestV1 | null | undefined, files: CommitFile[]): CommitChanges {
     const manifestPath = this.repoPath(MANIFEST_PATH)
     const manifest = files.find(file => file.path === manifestPath)
     const otherFiles = files.filter(file => file !== manifest)
-    const manifests = await Promise.all([parent, hash].map(async commit => {
-      const bytes = commit && await this.readBlob(commit, MANIFEST_PATH)
-      if (! bytes) return null
-      let input: unknown
-      try { input = JSON.parse(bytes.toString('utf8')) }
-      catch (cause) { if (cause instanceof SyntaxError) return undefined; throw cause }
-      return ManifestV1.safeParse(input).data
-    }))
-    const [before, after] = manifests
     if (before === undefined || after === undefined) return { posts: [], otherFiles, manifest }
     const blog = isDeepStrictEqual(before?.blog, after?.blog) ? undefined : { before: before?.blog, after: after?.blog }
     const older = new Map(before?.posts.map(post => [post.id, post]))

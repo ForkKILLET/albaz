@@ -46,6 +46,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET, PATCH | `/settings` | Read the selected project config when the CLI provides an editor, or update its `data`, `git` and `deployment` sections. PATCH replaces supplied sections and requires the last read revision. |
 | GET | `/git/commit/changes?hash=<hash>` | List article, blog, and other file changes against the first parent (empty tree for root commits). The manifest is listed separately. Add `file=<repo-relative path>` for an individual Git patch. |
 | GET | `/publish/deployment?revision=<commit>` | Check live data against the exact Git commit, without pushing. Add `wait=true` to wait up to 60 seconds for it to go live. |
+| GET | `/publish/pending-count` | Count articles added, removed, or changed between the configured Git target and local HEAD without fetching or checking the live site; `count: null` if the comparison cannot be established locally. |
 | GET | `/posts/:id/diff` | Local/online post snapshots and metadata differences |
 | GET | `/posts/:id/diff?ref=HEAD~1` | Local/historical post snapshots and resolved Git ref |
 | POST | `/publish/plan` | No body; validated Git plan, warnings and deployment status |

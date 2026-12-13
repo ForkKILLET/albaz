@@ -155,6 +155,12 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return (await mutation({ commit, message }, 'albaz: synchronize content', true)).syncContent(command)
       }
       case 'GET /api/v1/git/status': return (await openGit()).status()
+      case 'GET /api/v1/publish/pending-count': {
+        const { publish } = await deployment()
+        if (! publish) return { count: null }
+        const adapter = new GitPublishAdapter(await openGit(), publish)
+        return { count: await adapter.pendingPostCount(AbortSignal.timeout(10_000)) }
+      }
       case 'GET /api/v1/git/remote-head': {
         const current = await deployment()
         const adapter = new GitPublishAdapter(await openGit(), current.publish)

@@ -257,10 +257,15 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
     git('commit', '-qm', title)
   }
   await commit('Prepared title')
+  let planRequests = 0
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/publish/plan')) planRequests++ })
   await page.goto(launchUrl)
   await expect(page.getByRole('link', { name: 'Local version is newer', exact: true })).toBeVisible()
   const publication = page.getByRole('link', { name: 'Publish and deploy', exact: true })
-  await publication.click()
+  const pending = page.getByRole('link', { name: '1 post to publish', exact: true })
+  await expect(pending).toHaveText('To publish: 1')
+  expect(planRequests).toBe(0)
+  await pending.click()
   const review = page.getByRole('button', { name: 'Review publication' })
   await review.click()
   await expect(page.getByText('Prepared title', { exact: false })).toBeVisible()
@@ -326,9 +331,17 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   await expect(status.getByText('Pushed to origin/main.', { exact: false })).toBeVisible()
   await expect(status.getByText('Waiting for this version to go live…', { exact: true })).toBeVisible()
   expect(remoteHead()).toBe(git('rev-parse', 'HEAD'))
+  const countUrl = new URL('/api/v1/publish/pending-count', launchUrl).href
+  expect(await page.evaluate(async url => {
+    const token = sessionStorage.getItem('albaz.admin.token')
+    return (await fetch(url, { headers: { Authorization: `Bearer ${token}` } })).json()
+  }, countUrl)).toEqual({ count: 0 })
   liveManifest = await fs.readFile(manifestPath)
   await expect(status.getByText('The live site matches this version.', { exact: true })).toBeVisible({ timeout: 10_000 })
+  const afterPushCount = page.waitForResponse(response => response.url().endsWith('/publish/pending-count'))
   await page.getByRole('link', { name: 'Posts', exact: false }).click()
+  expect(await (await afterPushCount).json()).toEqual({ count: 0 })
+  await expect(page.getByRole('link', { name: /posts? to publish/ })).toHaveCount(0)
   await expect(page.getByRole('cell', { name: /Matches live site/ })).toBeVisible()
   await page.getByRole('link', { name: 'Versions', exact: true }).click()
   await publication.click()
@@ -353,6 +366,9 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
 test('explains how to enable publication instead of hiding it in a Git workspace', async ({ page }) => {
   seedGit()
   await page.goto(launchUrl)
+  await expect(page.getByRole('link', { name: 'Versions', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /posts? to publish/ })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Versions', exact: true }).click()
   const publication = page.getByRole('link', { name: 'Publish and deploy', exact: true })
   await publication.click()
   await expect(page.getByRole('heading', { name: 'Publish and deploy' })).toBeVisible()
@@ -421,6 +437,7 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   const requests: string[] = []
   page.on('request', request => { if (request.url().includes('/git/commit/changes')) requests.push(request.url()) })
   await page.goto(launchUrl)
+  await expect(page.getByRole('link', { name: '2 posts to publish', exact: true })).toHaveText('To publish: 2')
   await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
   await page.getByLabel('Article content').fill('# Keep this draft')
   await page.getByRole('link', { name: 'Review publication' }).click()

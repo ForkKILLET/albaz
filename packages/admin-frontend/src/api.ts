@@ -37,6 +37,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   // These read-only views reuse their last query result for this admin session.
   // Keep in-flight requests (and failures) too, so navigating never silently retries.
   const reads = new Map<string, Promise<unknown>>()
+  const pendingPostCountPath = '/publish/pending-count'
   const cachedGet = <T>(path: string, refresh = false): Promise<T> => {
     if (! refresh) {
       const cached = reads.get(path)
@@ -67,6 +68,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const refreshCommittedHistory = (result?: VersionCommitResult, postId?: string) => {
     if (result?.state !== 'committed') return
+    reads.delete(pendingPostCountPath)
     for (const key of reads.keys()) {
       if (/^\/posts\/[^/]+\/(?:log(?:$|\?)|diff\?)/.test(key)) reads.delete(key)
     }
@@ -94,6 +96,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     updateProjectSettings: async (body: AdminUpdateProject) => {
       const result = await json<AdminProjectSettings>('/settings', 'PATCH', body)
       reads.delete('/git/remote-head')
+      reads.delete(pendingPostCountPath)
       invalidateDeployment()
       return result
     },
@@ -108,9 +111,11 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       return result
     },
     planPublish: (post?: string) => json<PublicationPreview>(post === undefined ? '/publish/plan' : '/publish/plan?' + new URLSearchParams({ post }), 'POST'),
+    pendingPostCount: (refresh?: boolean) => cachedGet<{ count: number | null }>(pendingPostCountPath, refresh),
     publish: async (body: AdminPublish) => {
       const result = await json<PublicationResult>('/publish', 'POST', body)
       reads.delete('/git/remote-head')
+      reads.delete(pendingPostCountPath)
       invalidateDeployment()
       return result
     },
