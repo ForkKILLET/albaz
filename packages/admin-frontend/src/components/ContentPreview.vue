@@ -6,7 +6,7 @@ import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string, contentPath?: string,
-  typstRenderer?: 'html' | 'svg', dependencies?: ContentDependency[], canAddDependencies?: boolean }>()
+  typstRenderer?: 'html' | 'svg', dependencies?: ContentDependency[], canAddDependencies?: boolean, zoom?: number }>()
 const { client, capabilities } = useAdmin()
 const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [], addDependency: [path: string] }>()
@@ -29,12 +29,15 @@ const imageUrls = new Map<string, string>()
 // Same-origin access is for measuring and scrolling the document only. The
 // sandbox still disables scripts, form submission and top-level navigation.
 const getScroller = () => frame.value?.contentDocument?.scrollingElement
+const applyZoom = () => frame.value?.contentDocument?.documentElement.style.setProperty('--preview-zoom', String(props.zoom ?? 1))
+watch(() => props.zoom, applyZoom)
 
 const observeScroll = () => {
   scrollListener?.abort()
   const document = frame.value?.contentDocument
   const scroller = document?.scrollingElement
   if (! document || ! scroller) return
+  applyZoom()
   scrollListener = new AbortController()
   document.addEventListener('scroll', () => emit('scroll', scroller), { passive: true, signal: scrollListener.signal })
   emit('ready')
@@ -54,7 +57,7 @@ const previewDocument = (body: string) => `<!doctype html><html><head>
 <style>
 :root{color-scheme:light dark;font-family:system-ui,Avenir,Helvetica,Arial,sans-serif;line-height:1.5;overflow-wrap:anywhere;color:#ffffffde;background:#242424}
 @media(prefers-color-scheme:light){:root{color:#213547;background:#fff}}
-body{padding:1rem;margin:0}a{color:#646cff}img,svg.typst-doc{max-width:100%}svg.typst-doc{height:auto}pre{white-space:pre-wrap}code{font-family:monospace}table{max-width:100%}
+body{padding:1rem;margin:0;zoom:var(--preview-zoom,1)}a{color:#646cff}img{max-width:100%}svg.typst-doc{display:block;height:auto}pre{white-space:pre-wrap}code{font-family:monospace}table{max-width:100%}
 svg.typst-doc .typst-text:is([fill="#000"],[fill="#000000"]){fill:currentColor}
 </style></head><body>${body}</body></html>`
 
@@ -77,7 +80,12 @@ watch(() => [props.text, props.mediaType, props.contentPath, props.typstRenderer
         if (signal.aborted) return
         resources.value = result.reads
         if (result.svg === undefined) throw new Error(result.error ?? 'Typst compilation failed')
-        html.value = previewDocument(result.svg)
+        const document = new DOMParser().parseFromString(result.svg, 'text/html')
+        const svg = document.querySelector<SVGSVGElement>('svg.typst-doc')
+        // SVG coordinates use Typst points. Match default 11pt text to 1rem like the HTML preview,
+        // and keep the page scale in split view instead of shrinking it to fit.
+        if (svg) svg.style.width = `${svg.viewBox.baseVal.width / 11}rem`
+        html.value = previewDocument(document.body.innerHTML)
         return
       }
       const { html: rendered, dependencies } = await client.previewTypst(draftPath, text, signal)

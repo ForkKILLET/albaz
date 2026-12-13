@@ -51,6 +51,8 @@ const panelId = (tab: EditorTab) => `${editorId}-panel-${tab}`
 const mode = computed({ get: () => editorLayout.value ?? (importing.value ? 'preview' : 'source'),
   set: value => { editorLayout.value = value } })
 const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as const
+const zoom = ref(100)
+const zoomLabel = computed(() => n(zoom.value / 100, { style: 'percent' }))
 const immersive = ref(false)
 const bodyDialog = useTemplateRef('bodyDialog')
 const immersiveToggle = useTemplateRef('immersiveToggle')
@@ -603,8 +605,15 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           </span>
         </div>
         <div class="editor-toolbar">
-          <div class="mode-switch" role="group" :aria-label="t('editorMode')">
-            <IconButton v-for="(icon, value) in modeIcons" :key="value" :icon="icon" :label="t(value)" :aria-pressed="mode === value" @click="mode = value" />
+          <div class="actions">
+            <div class="button-group" role="group" :aria-label="t('editorMode')">
+              <IconButton v-for="(icon, value) in modeIcons" :key="value" :icon="icon" :label="t(value)" :aria-pressed="mode === value" @click="mode = value" />
+            </div>
+            <div class="button-group editor-zoom" role="group" :aria-label="t('editorZoom')">
+              <IconButton icon="minus" :label="t('zoomOut')" :disabled="zoom <= 50" @click="zoom -= 10" />
+              <button type="button" :aria-label="t('resetZoom', { zoom: zoomLabel })" :title="t('resetZoom', { zoom: zoomLabel })" @click="zoom = 100">{{ zoomLabel }}</button>
+              <IconButton icon="plus" :label="t('zoomIn')" :disabled="zoom >= 200" @click="zoom += 10" />
+            </div>
           </div>
           <div class="actions body-actions">
             <AppSelect v-if="draft.mediaType === 'text/typst' && mode !== 'source'" v-model="typstRenderer" :label="t('typstPreviewRenderer')" hide-label
@@ -616,10 +625,10 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>
         </div>
-        <div class="editor-panes" :class="'mode-' + mode">
+        <div class="editor-panes" :class="'mode-' + mode" :style="{ '--editor-zoom': zoom / 100 }">
           <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
           <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer"
-            :dependencies="draft.dependencies" :can-add-dependencies="! busy && ! savedButUnavailable"
+            :dependencies="draft.dependencies" :can-add-dependencies="! busy && ! savedButUnavailable" :zoom="zoom / 100"
             @add-dependency="addPreviewDependency" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
@@ -654,12 +663,11 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .body-editor:modal .source { min-height: 0; resize: none; }
 .editor-toolbar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .65rem; flex-wrap: wrap; }
 .body-actions { margin-inline-start: auto; }
-.mode-switch { display: flex; gap: .25rem; flex-wrap: wrap; }
-.mode-switch button[aria-pressed="true"] { border-color: var(--color-primary); color: var(--link); background: color-mix(in srgb, var(--color-primary) 12%, var(--input)); }
+.editor-zoom button:not(.icon-button) { min-inline-size: 4.25rem; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .media-label, .editor-hint, .small { font-size: .8rem; }
 .editor-panes { --pane-height: max(50vh, 28rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .mode-split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.source { min-height: 28rem; height: var(--pane-height); width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9rem; line-height: 1.6; padding: 1rem; }
+.source { min-height: 28rem; height: var(--pane-height); width: 100%; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: calc(.9rem * var(--editor-zoom)); line-height: 1.6; padding: 1rem; }
 .mode-split .source { resize: none; }
 .editor-hint { margin-top: .5rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; }
 .metadata { border: 1px solid var(--border); border-radius: .3rem; min-width: 0; }

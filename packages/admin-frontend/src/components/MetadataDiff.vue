@@ -70,7 +70,7 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
   <section v-if="rows.length" class="fields metadata-changes" :aria-label="label ?? t('metadataDiff')">
     <div class="actions diff-heading">
       <strong>{{ label ?? t('metadataDiff') }}</strong>
-      <div class="diff-modes" role="group" :aria-label="t('metadataDiffMode')">
+      <div class="button-group diff-modes" role="group" :aria-label="t('metadataDiffMode')">
         <button type="button" :aria-pressed="mode === 'fields'" @click="mode = 'fields'">{{ t('metadataFieldsMode') }}</button>
         <button type="button" :aria-pressed="mode === 'json'" @click="mode = 'json'">JSON</button>
       </div>
@@ -124,11 +124,8 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
 .metadata-changes { gap: .45rem; margin-block: .25rem; }
 table { width: 100%; border-collapse: collapse; text-align: start; font-size: .875rem; }
 .diff-heading { justify-content: space-between; }
-.diff-modes { display: inline-flex; border: 1px solid var(--border); border-radius: .3rem; background: var(--input); }
-.diff-modes button { min-height: 1.75rem; padding: .2rem .55rem; border: 0; border-radius: 0; background: transparent; font-size: .8rem; }
-.diff-modes button + button { border-inline-start: 1px solid var(--border); }
-.diff-modes button:is(:hover, [aria-pressed="true"]) { background: var(--accent-soft); color: var(--link); }
-.diff-modes button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--color-primary); }
+.diff-modes { --group-control-height: 1.75rem; }
+.diff-modes button { padding: .2rem .55rem; font-size: .8rem; }
 th, td { vertical-align: top; border-block-end: 1px solid var(--border); padding: .35rem .5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 th:first-child { width: 1%; }
 thead th:not(:first-child) { width: 50%; }
