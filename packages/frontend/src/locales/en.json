@@ -1,5 +1,17 @@
 {
   "loading": "Loading...",
   "postCount": "We have {count} posts.",
-  "postCountInFolder": "We have {count} posts under {folder}"
+  "postCountInFolder": "We have {count} posts under {folder}",
+  "filters": "Filters",
+  "activeFilters": "Filters ({count} active)",
+  "filterResults": "{count} of {total} posts match",
+  "resetFilters": "Clear filters",
+  "search": "Search",
+  "searchPlaceholder": "Title, path or tag",
+  "tags": "Tags",
+  "filterByTag": "Find tags…",
+  "removeTag": "Remove tag {tag}",
+  "tagSuggestions": "Existing tags",
+  "noMatchingTags": "No matching tags",
+  "clearTagFilters": "Clear tags"
 }

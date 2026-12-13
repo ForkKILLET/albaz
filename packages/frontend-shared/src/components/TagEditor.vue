@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
-import { useAdmin } from '../context'
-import { useAdminI18n } from '../i18n'
-import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
 
-const props = defineProps<{ tags: readonly string[], choices?: readonly string[] }>()
+const props = defineProps<{
+  tags: readonly string[], choices: readonly string[], allowNew?: boolean, locale?: string,
+  labels: { tags: string, placeholder: string, remove: (tag: string) => string, add?: string, clear?: string, suggestions: string, noMatches?: string },
+}>()
 const query = defineModel<string>('query', { required: true })
 const emit = defineEmits<{ add: [tag: string], remove: [index: number], clear: [] }>()
-const { snapshot } = useAdmin()
-const { t, locale } = useAdminI18n()
 const inputId = useId()
 const listId = `${inputId}-suggestions`
 const optionId = (index: number) => `${listId}-${index}`
@@ -18,7 +16,7 @@ const scrollport = useTemplateRef('scrollport')
 const chips = useTemplateRef('chips')
 const open = ref(false)
 const active = ref(-1)
-const filter = computed(() => props.choices !== undefined)
+const filter = computed(() => ! props.allowNew)
 const clippedStart = ref(false)
 const clippedEnd = ref(false)
 
@@ -39,21 +37,14 @@ const revealChip = (event: FocusEvent) => {
   if (filter.value && event.target instanceof HTMLElement) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
-const popular = computed(() => {
-  const counts = new Map<string, number>()
-  for (const post of snapshot.value?.manifest.posts ?? []) {
-    for (const tag of new Set(post.tags)) if (tag.trim()) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-  }
-  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, locale.value))
-})
 const suggestions = computed(() => {
-  const term = query.value.trim().toLocaleLowerCase(locale.value)
+  const term = query.value.trim().toLocaleLowerCase(props.locale)
   const selected = new Set(props.tags)
   const prefix: string[] = []
   const other: string[] = []
-  for (const tag of props.choices ?? popular.value) {
+  for (const tag of props.choices) {
     if (selected.has(tag)) continue
-    const name = tag.toLocaleLowerCase(locale.value)
+    const name = tag.toLocaleLowerCase(props.locale)
     if (name.startsWith(term)) prefix.push(tag)
     else if (name.includes(term)) other.push(tag)
   }
@@ -110,7 +101,7 @@ const onKeydown = (event: KeyboardEvent) => {
 
 <template>
   <div class="tag-editor" :class="{ 'tag-filter': filter }">
-    <label :for="inputId">{{ t('tags') }}</label>
+    <label :for="inputId">{{ labels.tags }}</label>
     <div class="tag-control">
       <div class="tag-field">
         <div v-if="tags.length" class="tag-chips" :class="{ 'clipped-start': clippedStart, 'clipped-end': clippedEnd }">
@@ -118,27 +109,29 @@ const onKeydown = (event: KeyboardEvent) => {
             <div ref="chips" class="tags">
               <span v-for="(tag, index) in tags" :key="index" class="tag editable-tag">
                 <span class="tag-label">{{ tag }}</span>
-                <IconButton class="tag-remove" icon="x" :label="t('removeTag', { tag })" @click="remove(index)">
-                  <span class="tag-remove-circle"><AppIcon name="x" /></span>
+                <IconButton class="filter-button tag-remove" :label="labels.remove(tag)" @click="remove(index)">
+                  <span class="tag-remove-circle"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span>
                 </IconButton>
               </span>
             </div>
           </div>
         </div>
-        <div class="actions tag-input">
-          <input :id="inputId" ref="input" v-model="query" role="combobox" autocomplete="off" aria-autocomplete="list"
+        <div class="tag-input">
+          <input :id="inputId" ref="input" v-model="query" class="filter-input" role="combobox" autocomplete="off" aria-autocomplete="list"
             :aria-expanded="expanded" :aria-controls="expanded ? listId : undefined"
             :aria-activedescendant="expanded && active >= 0 ? optionId(active) : undefined"
-            :placeholder="t(filter ? 'filterByTag' : 'addTag')" @focus="open = true" @click="open = true" @input="open = true" @blur="close" @keydown="onKeydown" />
-          <button v-if="! filter" type="button" :disabled="! query.trim() || tags.includes(query.trim())" @click="choose(query)">{{ t('add') }}</button>
+            :placeholder="labels.placeholder" @focus="open = true" @click="open = true" @input="open = true" @blur="close" @keydown="onKeydown" />
+          <button v-if="! filter" type="button" class="filter-button" :disabled="! query.trim() || tags.includes(query.trim())" @click="choose(query)">{{ labels.add }}</button>
         </div>
-        <IconButton v-if="filter && tags.length > 1" class="clear-tags" icon="x" :label="t('clearTagFilters')" @click="clear" />
+        <IconButton v-if="filter && labels.clear && tags.length > 1" class="filter-button clear-tags" :label="labels.clear" @click="clear">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+        </IconButton>
       </div>
-      <ul v-if="expanded" :id="listId" class="select-popup tag-suggestions" role="listbox" :aria-label="t('tagSuggestions')">
+      <ul v-if="expanded" :id="listId" class="select-popup tag-suggestions" role="listbox" :aria-label="labels.suggestions">
         <li v-for="(tag, index) in suggestions" :id="optionId(index)" :key="tag" role="option" :aria-selected="active === index"
           @mousedown.prevent @click="choose(tag)">{{ tag }}</li>
       </ul>
-      <p v-else-if="noMatches" class="select-popup no-tag-matches muted" role="status">{{ t('noMatchingTags') }}</p>
+      <p v-else-if="noMatches" class="select-popup no-tag-matches" role="status">{{ labels.noMatches }}</p>
     </div>
   </div>
 </template>
@@ -181,11 +174,11 @@ const onKeydown = (event: KeyboardEvent) => {
 .tag-remove:hover:not(:disabled) .tag-remove-circle { background: var(--accent-soft); }
 .tag-remove:focus-visible { outline: none; }
 .tag-remove:focus-visible .tag-remove-circle { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.tag-input { flex-wrap: nowrap; max-width: 25rem; }
+.tag-input { display: flex; align-items: center; gap: .5rem; max-width: 25rem; }
 .tag-control { position: relative; max-width: 25rem; }
 .tag-suggestions li { cursor: pointer; min-height: var(--control-height); display: flex; align-items: center; padding: .35rem .5rem; border-radius: .2rem; overflow-wrap: anywhere; }
 .tag-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--accent-soft); color: var(--link); }
-.no-tag-matches { padding: .45rem .75rem; }
+.no-tag-matches { padding: .45rem .75rem; color: var(--muted); }
 .tag-filter { gap: .3rem; font-size: .875rem; }
 .tag-filter .tag-control, .tag-filter .tag-input { min-width: 0; max-width: none; }
 .tag-filter .tag-field {

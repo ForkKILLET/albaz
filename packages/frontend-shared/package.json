@@ -11,9 +11,12 @@
       "@albaz/source": "./src/index.ts",
       "import": "./dist/index.js"
     },
-    "./style.css": "./src/style.css"
+    "./style.css": "./src/style.css",
+    "./post-filters": "./src/post-filters.ts",
+    "./*.vue": "./src/components/*.vue"
   },
   "types": "./dist/index.d.ts",
+  "peerDependencies": { "vue": "^3.5.22" },
   "files": ["dist", "src"],
   "scripts": {
     "build": "vite build",

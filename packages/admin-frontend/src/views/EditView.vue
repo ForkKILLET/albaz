@@ -17,11 +17,11 @@ import IconButton from '../components/IconButton.vue'
 import MoveContent from '../components/MoveContent.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
 import MetadataDiff from '../components/MetadataDiff.vue'
-import TagEditor from '../components/TagEditor.vue'
+import TagEditor from '@albaz/frontend-shared/TagEditor.vue'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string }>()
-const { t, d, n, message, describeError } = useAdminI18n()
+const { t, d, n, locale, message, describeError } = useAdminI18n()
 const { client, snapshot, capabilities, commitOnSave, customCommitMessage, drafts, refresh, notice } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
@@ -52,6 +52,13 @@ const preview = useTemplateRef('preview')
 const errorNotice = useTemplateRef('errorNotice')
 const mediaOptions = [{ value: 'text/markdown', label: 'Markdown' }, { value: 'text/html', label: 'HTML' }] as const
 const tagInput = ref('')
+const popularTags = computed(() => {
+  const counts = new Map<string, number>()
+  for (const post of snapshot.value?.manifest.posts ?? []) {
+    for (const tag of new Set(post.tags)) if (tag.trim()) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  }
+  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, locale.value))
+})
 const confirmCommit = ref(false)
 const saveOptions = useTemplateRef('saveOptions')
 const saveState = ref<'saved' | 'savedPending' | 'committed'>()
@@ -441,7 +448,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <section v-show="activeTab === 'metadata'" :id="panelId('metadata')" role="tabpanel" :aria-labelledby="tabId('metadata')" class="metadata">
         <fieldset class="metadata-fields" :aria-label="t('postMetadata')" :disabled="busy || movingContent || savedButUnavailable">
           <label>{{ t('title') }} <input v-model="draft.title" :placeholder="t('articleTitle')" /></label>
-          <TagEditor v-model:query="tagInput" :tags="draft.tags" @add="addTag" @remove="draft.tags.splice($event, 1)" />
+          <TagEditor v-model:query="tagInput" :tags="draft.tags" :choices="popularTags" :locale="locale" allow-new
+            :labels="{ tags: t('tags'), placeholder: t('addTag'), remove: tag => t('removeTag', { tag }), add: t('add'), suggestions: t('tagSuggestions') }"
+            @add="addTag" @remove="draft.tags.splice($event, 1)" />
           <label class="full-width">{{ t('summary') }} <textarea v-model="draft.summary" rows="2" :placeholder="t('summaryPlaceholder')"></textarea></label>
           <div class="file-fields full-width">
             <label>

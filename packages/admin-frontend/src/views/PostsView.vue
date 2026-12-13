@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { filterPosts, postTagChoices } from '@albaz/frontend-shared/post-filters'
+import PostFilters from '@albaz/frontend-shared/PostFilters.vue'
 import type { ContentStatusReport, DeploymentReport, DeploymentState, PostContentState } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
 import { errorMessage } from '../api'
 import AppSelect from '../components/AppSelect.vue'
-import TagEditor from '../components/TagEditor.vue'
 import AppIcon from '../components/AppIcon.vue'
 import IconButton from '../components/IconButton.vue'
 import Pagination from '../components/Pagination.vue'
@@ -15,7 +16,6 @@ const { snapshot, client, capabilities, refresh, drafts } = useAdmin()
 const { t, d, n, locale, describeError, message } = useAdminI18n()
 const query = ref('')
 const selectedTags = ref<string[]>([])
-const tagQuery = ref('')
 const order = ref('updated')
 const statusFilter = ref('')
 const page = ref(1)
@@ -32,7 +32,7 @@ const pendingPublishLabel = computed(() => pendingPostCount.value && pendingPost
   ? t('pendingPublishPosts', { count: n(pendingPostCount.value) }, pendingPostCount.value) : '')
 let pendingPostRequest: ReturnType<typeof client.pendingPostCount> | undefined
 const allPosts = computed(() => snapshot.value?.manifest.posts ?? [])
-const tagOptions = computed(() => [...new Set(allPosts.value.flatMap(post => post.tags))].filter(Boolean).sort((a, b) => a.localeCompare(b, locale.value)))
+const tagOptions = computed(() => postTagChoices(allPosts.value, locale.value))
 const statusOptions = computed(() => [{ value: '', label: t('allStates') }, { value: 'clean', label: t('stateClean') }, { value: 'dirty', label: t('needsAttention') }])
 const orderOptions = computed(() => [{ value: 'updated', label: t('lastUpdated') }, { value: 'created', label: t('created') }, { value: 'title', label: t('title') }])
 const stateLabels = {
@@ -55,11 +55,8 @@ const countText = (key: 'postCount' | 'resultCount' | 'attentionCount', count: n
 const attentionCount = computed(() => status.value?.posts.filter(post => post.state !== 'clean').length ?? 0)
 const statuses = computed(() => new Map(status.value?.posts.map(post => [post.id, post.state])))
 const posts = computed(() => {
-  const search = query.value.trim().toLocaleLowerCase()
-  return allPosts.value.filter(post =>
-    (! search || [post.title, post.summary, post.route.path, post.content.path, ...post.tags].some(value => value.toLocaleLowerCase().includes(search)))
-    && selectedTags.value.every(tag => post.tags.includes(tag))
-    && (! statusFilter.value || (statusFilter.value === 'clean' ? statuses.value.get(post.id) === 'clean' : statuses.value.has(post.id) && statuses.value.get(post.id) !== 'clean')),
+  return filterPosts(allPosts.value, query.value, selectedTags.value).filter(post =>
+    ! statusFilter.value || (statusFilter.value === 'clean' ? statuses.value.get(post.id) === 'clean' : statuses.value.has(post.id) && statuses.value.get(post.id) !== 'clean'),
   ).sort((a, b) => order.value === 'title' ? a.title.localeCompare(b.title, locale.value) : Date.parse(b[order.value === 'created' ? 'createdAt' : 'updatedAt']) - Date.parse(a[order.value === 'created' ? 'createdAt' : 'updatedAt']))
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(posts.value.length / pageSize)))
@@ -134,10 +131,9 @@ onMounted(load)
   <p v-if="error" class="error" role="alert">{{ error() }}</p>
   <p v-if="deploymentError" class="error" role="status">{{ deploymentError() }}</p>
   <div class="filters">
-    <label class="search-field">{{ t('search') }} <input v-model="query" type="search" :placeholder="t('searchPlaceholder')" /></label>
-    <TagEditor v-model:query="tagQuery" :tags="selectedTags" :choices="tagOptions"
-      @add="selectedTags = [...selectedTags, $event]; tagQuery = ''"
-      @remove="selectedTags = selectedTags.filter((_, index) => index !== $event)" @clear="selectedTags = []" />
+    <PostFilters v-model:search="query" v-model:tags="selectedTags" :choices="tagOptions" :locale="locale"
+      :labels="{ search: t('search'), searchPlaceholder: t('searchPlaceholder'), tags: t('tags'), placeholder: t('filterByTag'),
+        remove: tag => t('removeTag', { tag }), suggestions: t('tagSuggestions'), noMatches: t('noMatchingTags'), clear: t('clearTagFilters') }" />
     <AppSelect v-model="statusFilter" :label="t('localContent')" :options="statusOptions" :disabled="! status" />
     <AppSelect v-model="order" :label="t('sortBy')" :options="orderOptions" />
   </div>

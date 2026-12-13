@@ -27,7 +27,7 @@ const params = computed(() => Params.parse(route.params))
     </template>
 
     <Await :promise="manifest" #="{ data }">
-      <PostList :posts="data.posts" :folder="params.folder" />
+      <PostList :key="params.folder ?? ''" :posts="data.posts" :folder="params.folder" />
     </Await>
   </BaseView>
 </template>

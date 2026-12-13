@@ -30,6 +30,8 @@ frontend 会：
 
 manifest v1 包含博客标题、可选的 HTML 页脚，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 只接受显式 `version: 1`，不再适配无版本 `{ posts: [{ file, ... }] }` 数据。
 
+文章列表的「筛选」默认折叠。展开后可以搜索标题、摘要、路径或标签，也可以选取多个已有标签；文章须同时包含所有选中的标签。收起不会清除筛选，目录页仅筛选当前目录内的文章。
+
 Markdown 使用 Unified、Remark 和 Rehype 转换。HTML 正文、Markdown 转换结果和 `blog.footer.html` 当前都直接进入 `v-html`，因此本包假设数据源可信，不适合直接渲染不可信投稿或页脚配置。
 
 Markdown 中的相对链接以当前文章的 `content.path` 所在目录为基准。链接规范化后若与另一篇文章的 `content.path` 完全匹配，frontend 会将其转换为目标文章的 hash-router URL；其余相对链接和所有图片 URL 则指向 `dataEndpoint` 下的静态资源。这样 `[下一篇](../notes/next.md)` 在编辑器中仍可直接跳转，而文章可独立修改 `route.path`。外部 URL 和根相对 URL 保持原样。
