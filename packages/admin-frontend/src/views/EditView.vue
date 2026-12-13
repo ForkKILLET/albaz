@@ -6,7 +6,7 @@ import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
 import { postLocation } from '../post-route'
-import { createCommand, draftChanges, emptyDraft, postDraft, updateCommand } from '../editor'
+import { createCommand, draftChanges, emptyDraft, postDraft, restorePostDraft, updateCommand } from '../editor'
 import type { PostDraft } from '../editor'
 import { draftBase, draftConflicts, type ArticleDraft } from '../drafts'
 import ContentPreview from '../components/ContentPreview.vue'
@@ -246,6 +246,19 @@ const persistDraft = () => {
   }
   const retained = { draft: { ...draft, tags: [...draft.tags], text: importing.value ? '' : draft.text }, tag: tagInput.value, contentPathEdited: contentPathEdited.value, base }
   draftStatus.value = drafts.write(id.value, retained, props.importPath) ? 'localDraftSaved' : 'localDraftTemporary'
+}
+
+const restoreDraft = async (historical: Pick<PostSnapshot, 'post' | 'content'>) => {
+  if (! original.value || actionDisabled.value) return
+  Object.assign(draft, restorePostDraft(baseline.value, historical), { dependencies: historical.post.content.dependencies })
+  tagInput.value = ''
+  error.value = undefined
+  validation.value = {}
+  activeTab.value = changed.value.content || ! changed.value.metadata ? 'content' : 'metadata'
+  await nextTick()
+  persistDraft()
+  document.getElementById(tabId(activeTab.value))?.focus()
+  toast.value = message(dirty.value ? 'historicalDraftReady' : 'historicalDraftUnchanged')
 }
 
 watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]) => {
@@ -657,7 +670,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         </div>
       </dialog>
       <section v-if="id && capabilities?.git" v-show="activeTab === 'history'" :id="panelId('history')" role="tabpanel" :aria-labelledby="tabId('history')">
-        <CommitHistory v-if="activeTab === 'history'" :post-id="id" />
+        <CommitHistory v-if="activeTab === 'history'" :post-id="id" :draft-dirty="dirty" :restore-disabled="actionDisabled" @restore="restoreDraft" />
       </section>
       <section v-if="! isNew && activeTab !== 'history'" class="remove-post" :aria-label="t('postRemoval')">
         <button type="button" class="danger-button" :disabled="busy || movingContent || savedButUnavailable || dirty || conflict" @click="remove">{{ t('removePost') }}</button>

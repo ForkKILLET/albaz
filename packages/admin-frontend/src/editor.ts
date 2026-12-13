@@ -16,7 +16,7 @@ export const emptyDraft = (): PostDraft => ({
   title: '', summary: '', tags: [], routePath: '', contentPath: '', mediaType: 'text/markdown', text: '',
 })
 
-export const postDraft = (snapshot: PostSnapshot): PostDraft => ({
+export const postDraft = (snapshot: Pick<PostSnapshot, 'post' | 'content'>): PostDraft => ({
   title: snapshot.post.title,
   summary: snapshot.post.summary,
   tags: [...snapshot.post.tags],
@@ -25,6 +25,10 @@ export const postDraft = (snapshot: PostSnapshot): PostDraft => ({
   mediaType: snapshot.post.content.mediaType,
   text: snapshot.content.text,
   ...(snapshot.post.content.dependencies?.length ? { dependencies: snapshot.post.content.dependencies } : {}),
+})
+
+export const restorePostDraft = (current: PostDraft, historical: Pick<PostSnapshot, 'post' | 'content'>): PostDraft => ({
+  ...postDraft(historical), routePath: current.routePath, contentPath: current.contentPath,
 })
 
 export const draftChanges = ({ text: beforeText, ...before }: PostDraft, { text: afterText, ...after }: PostDraft) => ({

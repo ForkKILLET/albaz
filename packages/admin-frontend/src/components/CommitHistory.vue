@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
-import type { PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
+import type { PostSnapshot, PostVersionCommit, RemoteVersionHead } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
@@ -8,8 +8,10 @@ import PostComparison from './PostComparison.vue'
 import CommitList from './CommitList.vue'
 import CommitChanges from './CommitChanges.vue'
 import Pagination from './Pagination.vue'
+import CommitDialog from './CommitDialog.vue'
 
-const props = defineProps<{ postId?: string, initialCommit?: string }>()
+const props = defineProps<{ postId?: string, initialCommit?: string, draftDirty?: boolean, restoreDisabled?: boolean }>()
+const emit = defineEmits<{ restore: [version: Pick<PostSnapshot, 'post' | 'content'>] }>()
 const { client } = useAdmin()
 const { t, describeError } = useAdminI18n()
 const commits = shallowRef<Array<Omit<PostVersionCommit, 'changes'> & { changes?: string[] }>>([])
@@ -22,6 +24,7 @@ let cursors: (string | undefined)[] = [undefined]
 const nextCursor = ref<string | null>(null)
 const heading = useTemplateRef('heading')
 const comparing = ref(false)
+const confirmingRestore = ref(false)
 const error = shallowRef<UiMessage>()
 const remoteHead = shallowRef<RemoteVersionHead | null>(null)
 const checkingRemote = ref(false)
@@ -92,6 +95,11 @@ const compare = async (hash: string) => {
   finally { comparing.value = false }
 }
 
+const restore = () => {
+  confirmingRestore.value = false
+  if (! props.restoreDisabled && comparison.value?.remote && comparison.value.local) emit('restore', comparison.value.remote)
+}
+
 onMounted(load)
 </script>
 
@@ -132,8 +140,16 @@ onMounted(load)
     </section>
     <p v-if="comparing" role="status">{{ t('loading') }}</p>
     <section v-if="comparison" class="fields" :aria-label="t('compareWithSaved')">
-      <h2>{{ t('compareWithSaved') }}</h2>
+      <div class="actions history-heading">
+        <h2>{{ t('compareWithSaved') }}</h2>
+        <button v-if="comparison.remote && comparison.local" type="button" :disabled="restoreDisabled" @click="confirmingRestore = true">{{ t('restoreAsDraft') }}</button>
+      </div>
       <PostComparison :comparison="comparison" :remote-label="t('historicalVersion')" :revision="selected" />
+      <CommitDialog v-if="confirmingRestore" :title="t('restoreAsDraft')" :custom="false" @cancel="confirmingRestore = false" @confirm="restore">
+        <p>{{ t('restoreAsDraftHelp') }}</p>
+        <p v-if="comparison.remote?.post.content.path !== comparison.local?.post.content.path" class="muted">{{ t('restoreMovedContent') }}</p>
+        <p v-if="draftDirty">{{ t('restoreReplacesDraft') }}</p>
+      </CommitDialog>
     </section>
   </section>
 </template>
