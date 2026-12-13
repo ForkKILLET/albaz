@@ -108,7 +108,7 @@ nav.section-tabs { margin-bottom: 1.25rem; }
 .article-cell { width: 50%; min-width: 12rem; }
 .article-title { display: inline-block; font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
 .summary { margin: .3rem 0; overflow-wrap: anywhere; }
-code.route-path { font-size: .8rem; overflow-wrap: anywhere; }
+code.route-path { display: block; font-size: .8rem; overflow-wrap: anywhere; }
 .date-cell { white-space: nowrap; }
 .content-state { font-size: .85rem; }
 .empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }

@@ -839,6 +839,24 @@ for (const width of [1360, 375]) {
   })
 }
 
+test('keeps the route below the title when the post has no summary', async ({ page }) => {
+  const file = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(file, 'utf8'))
+  manifest.posts[0].summary = ''
+  await fs.writeFile(file, JSON.stringify(manifest))
+  await page.goto(launchUrl)
+  const title = page.getByRole('link', { name: 'Welcome to Albaz', exact: true })
+  const route = page.getByRole('row').filter({ has: title }).getByText('/welcome', { exact: true })
+  await expect(route).toBeVisible()
+  for (const width of [1360, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    const titleBox = (await title.boundingBox())!
+    const routeBox = (await route.boundingBox())!
+    expect(routeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1)
+    expect(routeBox.x).toBeCloseTo(titleBox.x, 0)
+  }
+})
+
 test('browse, create, edit, preview, reload, and remove a post', async ({ page }) => {
   await page.goto(launchUrl)
   await expect(page.getByRole('heading', { name: 'Posts', exact: true })).toBeVisible()
