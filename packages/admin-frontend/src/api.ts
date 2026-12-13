@@ -90,12 +90,12 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     revokeSession: () => json<{ revoked: boolean }>('/session', 'DELETE'),
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
-    previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string }>('/preview/typst', 'POST', { path, text }, signal),
+    previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string, dependencies: string[] }>('/preview/typst', 'POST', { path, text }, signal),
     scanDependencies: (path: string, mediaType: ManifestMediaType, text: string, signal: AbortSignal) =>
       json<{ paths: string[] }>('/dependencies/scan', 'POST', { path, mediaType, text }, signal),
     previewTypstSvg: async (path: string, text: string, fonts?: string[]) => {
-      const { renderTypstInBrowser } = await import('@albaz/frontend-shared/typst')
-      return renderTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() })
+      const { compileTypstInBrowser } = await import('@albaz/frontend-shared/typst')
+      return compileTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() })
     },
     previewImage: async (path: string, signal: AbortSignal) => {
       const response = await apiRequest('/preview/image?' + new URLSearchParams({ path }), 'GET', undefined, signal)

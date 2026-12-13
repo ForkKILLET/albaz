@@ -240,7 +240,7 @@ describe('local admin HTTP API', () => {
     const draft = { path: file, text: '#import "../format.typ": greeting\n#greeting\n\n$x^2$' }
     expect((await request(route, 'POST', draft, { Authorization: '' })).status).toBe(401)
     const response = await request(route, 'POST', draft)
-    expect(response).toMatchObject({ status: 200, body: { html: expect.stringContaining('Hello from Typst') } })
+    expect(response).toMatchObject({ status: 200, body: { html: expect.stringContaining('Hello from Typst'), dependencies: ['notes/format.typ'] } })
     expect(response.body.html).toContain('<math')
     await expect(fs.access(path.join(data, file))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await fs.readFile(path.join(data, '@albaz/index.json'), 'utf8')).toBe(JSON.stringify(manifest))

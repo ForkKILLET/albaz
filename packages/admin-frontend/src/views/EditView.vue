@@ -221,6 +221,11 @@ const addTag = (tag: string) => {
   tagInput.value = ''
 }
 
+const addPreviewDependency = (path: string) => {
+  if (busy.value || savedButUnavailable.value || draft.dependencies?.some(entry => entry.path === path)) return
+  draft.dependencies = [...draft.dependencies ?? [], { path, source: 'manual' }]
+}
+
 const navigateTabs = (event: KeyboardEvent, current: EditorTab) => {
   const items = tabs.value
   let next: EditorTab
@@ -571,7 +576,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         </div>
         <div class="editor-panes" :class="'mode-' + mode">
           <textarea v-if="mode !== 'preview'" ref="source" v-model="draft.text" class="source" :aria-label="t('articleContent')" spellcheck="false" :placeholder="t('bodyPlaceholder')" :disabled="busy || savedButUnavailable" :readonly="importing" @scroll.passive="syncScroll(source, preview?.getScroller())"></textarea>
-          <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
+          <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer"
+            :dependencies="draft.dependencies" :can-add-dependencies="! busy && ! savedButUnavailable"
+            @add-dependency="addPreviewDependency" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">
           <span>{{ t('editorHint', { count: n(draft.text.length) }, draft.text.length) }}</span>

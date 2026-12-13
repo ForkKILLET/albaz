@@ -26,5 +26,6 @@ defineProps<{
 }
 .typst { overflow-wrap: anywhere; }
 .typst :deep(svg), .typst :deep(img) { max-width: 100%; height: auto; }
+.typst :deep(svg.typst-doc .typst-text:is([fill="#000"], [fill="#000000"])) { fill: currentColor; }
 .typst :deep(p), .typst :deep(figure), .typst :deep(table) { margin-block: 1rem; }
 </style>

@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
 
 import {
-  compareBlogs, comparePost, compileTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
+  compareBlogs, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
   openFileSystemRepository, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
@@ -159,7 +159,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const controller = new AbortController()
         const cancel = () => controller.abort()
         request.socket.once('close', cancel)
-        try { return { html: await compileTypstDraft(options.dataDir, path, text, controller.signal) } }
+        try { return await previewTypstDraft(options.dataDir, path, text, controller.signal) }
         catch (cause) {
           if (cause instanceof TypstCompileError) throw new HttpError(422, cause.code, cause.message)
           throw cause

@@ -356,6 +356,9 @@ importers:
       '@albaz/schema':
         specifier: workspace:^
         version: link:../schema
+      '@fontpkg/noto-sans-cjk-sc':
+        specifier: 2.4.0
+        version: 2.4.0
       '@myriaddreamin/typst-ts-renderer':
         specifier: 0.7.0
         version: 0.7.0
@@ -766,6 +769,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontpkg/noto-sans-cjk-sc@2.4.0':
+    resolution: {integrity: sha512-oSMAg73tyumgJ4+amzqKWcYc4EcA0PPzEAwodbuLUES2rH14SnULX96YpsIZNDHpoFuoJsmMvro2Wru2sD++gg==}
 
   '@intlify/core-base@11.3.1':
     resolution: {integrity: sha512-9nG3ItSD5ApZHmTbv2UFqvJSy3m+u6C/orMohukNKoT/Yuwiz8tPtlNw6ylLuPqSP2kP7ZF4Cdqwp6V1m3BQgw==}
@@ -2445,6 +2451,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontpkg/noto-sans-cjk-sc@2.4.0': {}
 
   '@intlify/core-base@11.3.1':
     dependencies:

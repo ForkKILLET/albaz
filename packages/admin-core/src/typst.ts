@@ -43,20 +43,33 @@ export function compileTypstDraft(root: string, contentPath: string, text: strin
   return withTypstDraft(root, contentPath, text, (workspace, relative) => compileTypst(workspace, relative, signal))
 }
 
-export function scanTypstDependencies(root: string, contentPath: string, text: string, signal?: AbortSignal): Promise<string[]> {
+export function previewTypstDraft(root: string, contentPath: string, text: string, signal?: AbortSignal) {
+  return compileWithDependencies(root, contentPath, text, 'html', signal)
+}
+
+export async function scanTypstDependencies(root: string, contentPath: string, text: string, signal?: AbortSignal): Promise<string[]> {
+  return (await compileWithDependencies(root, contentPath, text, 'pdf', signal)).dependencies
+}
+
+function compileWithDependencies(root: string, contentPath: string, text: string, format: 'html' | 'pdf', signal?: AbortSignal) {
   return withTypstDraft(root, contentPath, text, async (workspace, relative) => {
-    const output = path.join(workspace, '.albaz-scan.pdf')
-    const result = await runTypst(workspace, relative, ['--format', 'pdf', '--deps', '-', '--deps-format', 'json'], output, signal)
-    const { inputs } = JSON.parse(result) as { inputs: string[] }
-    const paths = new Set<string>()
-    for (const input of inputs) {
-      const file = path.relative(workspace, path.resolve(workspace, input)).split(path.sep).join('/')
-      if (file === relative || ! ContentDependency.shape.path.safeParse(file).success) continue
-      // Package-cache paths are outside the data root; don't put them in the index.
-      await resolveExistingDataPath(root, file)
-      paths.add(file)
+    const sidecar = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-typst-output-'))
+    try {
+      const output = path.join(sidecar, `entry.${format}`)
+      const result = await runTypst(workspace, relative,
+        [...(format === 'html' ? ['--features', 'html'] : []), '--format', format, '--deps', '-', '--deps-format', 'json'], output, signal)
+      const { inputs } = JSON.parse(result) as { inputs: string[] }
+      const paths = new Set<string>()
+      for (const input of inputs) {
+        const file = path.relative(workspace, path.resolve(workspace, input)).split(path.sep).join('/')
+        if (file === relative || ! ContentDependency.shape.path.safeParse(file).success) continue
+        // Package-cache paths are outside the data root; don't put them in the index.
+        await resolveExistingDataPath(root, file)
+        paths.add(file)
+      }
+      return { dependencies: [...paths].sort(), html: format === 'html' ? await fs.readFile(output, 'utf8') : undefined }
     }
-    return [...paths].sort()
+    finally { await fs.rm(sidecar, { recursive: true, force: true }) }
   })
 }
 

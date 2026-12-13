@@ -8,11 +8,13 @@ import bold from '@typst-wasm/fonts/LibertinusSerif-Bold.otf?url'
 import italic from '@typst-wasm/fonts/LibertinusSerif-Italic.otf?url'
 import math from '@typst-wasm/fonts/NewCMMath-Regular.otf?url'
 import mono from '@typst-wasm/fonts/DejaVuSansMono.ttf?url'
+import cjk from '@fontpkg/noto-sans-cjk-sc/NotoSansCJKsc-Regular.otf?url'
 import type { TypstDraft } from './typst'
 
 // Typst's filesystem API is synchronous; all asset reads stay inside this worker.
 class BlogFiles extends FetchAccessModel {
   authorization?: string
+  reads = new Map<string, boolean>()
 
   override resolvePath(file: string): string {
     if (this.authorization) return super.resolvePath('?path=' + encodeURIComponent(file.slice(1)))
@@ -22,8 +24,12 @@ class BlogFiles extends FetchAccessModel {
     return file.startsWith('/@memory/') ? super.getMTime(file) : new Date(0)
   }
   override readAll(file: string): Uint8Array | undefined {
-    if (! file.startsWith('/@memory/') && ! ManifestRelativePath.safeParse(file.slice(1)).success) return
-    return super.readAll(file)
+    if (file.startsWith('/@memory/')) return super.readAll(file)
+    const path = file.slice(1)
+    if (! ManifestRelativePath.safeParse(path).success) return
+    const bytes = super.readAll(file)
+    if (this.authorization) this.reads.set(path, bytes !== undefined)
+    return bytes
   }
   override readAllInternal(file: string): Uint8Array | undefined {
     if (! this.authorization) return super.readAllInternal(file)
@@ -51,7 +57,7 @@ const open = async (endpoint: string, fonts: string[], authorization?: string) =
   instance.setRendererInitOptions({ getModule: () => rendererWasm })
   instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.fetchPackageRegistry(files),
     TypstSnippet.disableDefaultFontAssets(), TypstSnippet.preloadFonts([
-      serif, bold, italic, math, mono, ...extraFonts,
+      serif, bold, italic, math, mono, ...extraFonts, cjk,
     ]))
   return { instance, files, key: JSON.stringify([endpoint, fonts, authorization]) }
 }
@@ -65,14 +71,19 @@ self.onmessage = ({ data }: MessageEvent<{ id: number, endpoint: string, path: s
     const { instance, files } = state
     const compiler = await instance.getCompiler()
     if (draft) {
+      files.reads.clear()
       for (const file of files.mData.keys()) if (! file.startsWith('/@memory/')) files.removeFile(file)
       await compiler.reset()
       compiler.resetShadow()
       compiler.addSource('/' + path, draft.text)
     }
     const result = await compiler.compile({ mainFilePath: '/' + path, root: '/', diagnostics: 'unix' })
-    if (! result.result) throw new Error(result.diagnostics?.join('\n') || 'Typst compilation failed')
+    const reads = [...files.reads].map(([path, available]) => ({ path, available }))
+    if (! result.result) {
+      self.postMessage({ id, error: result.diagnostics?.join('\n') || 'Typst compilation failed', reads })
+      return
+    }
     const svg = await instance.svg({ vectorData: result.result, data_selection: { body: true, defs: true, css: true, js: false } })
-    self.postMessage({ id, svg })
-  }).catch((error: unknown) => self.postMessage({ id, error: error instanceof Error ? error.message : String(error) }))
+    self.postMessage({ id, svg, reads })
+  }).catch((error: unknown) => self.postMessage({ id, error: error instanceof Error ? error.message : String(error), reads: [] }))
 }
