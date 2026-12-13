@@ -7,6 +7,7 @@ import {
   RevisionConflictError,
 } from '@albaz/admin-core'
 import { createTwoFilesPatch } from 'diff'
+import { contentExtension, type ManifestMediaType } from '@albaz/schema'
 import { GitCommitError, openMutationAdmin } from '../mutation'
 
 import { loadUserConfig } from '../config'
@@ -19,7 +20,7 @@ import type { PostReference } from '../reference'
 import { formatPostReference } from '../reference'
 import { createAdminCliWorkflow } from '../workflow'
 
-type MediaType = 'text/markdown' | 'text/html'
+type MediaType = ManifestMediaType
 
 export interface EditPostOptions {
   editor?: string
@@ -84,7 +85,7 @@ const extensionFor = (
 ): string => {
   const extension = path.extname(contentPath)
   if (/^\.[a-zA-Z0-9]+$/.test(extension)) return extension
-  return mediaType === 'text/html' ? '.html' : '.md'
+  return contentExtension[mediaType]
 }
 
 const messageOf = (cause: unknown): string =>

@@ -28,8 +28,8 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   })
-  const json = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
-    const response = await apiRequest(path, method, body)
+  const json = async <T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> => {
+    const response = await apiRequest(path, method, body, signal)
     if (! response.ok) {
       const document: AdminApiError = await response.json()
       throw new ApiError(response.status, document.error)
@@ -89,6 +89,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     revokeSession: () => json<{ revoked: boolean }>('/session', 'DELETE'),
     capabilities: () => json<AdminCapabilities>('/capabilities'),
     snapshot: () => json<BlogSnapshot>('/snapshot'),
+    previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string }>('/preview/typst', 'POST', { path, text }, signal),
     previewImage: async (path: string, signal: AbortSignal) => {
       const response = await apiRequest('/preview/image?' + new URLSearchParams({ path }), 'GET', undefined, signal)
       return response.ok ? response.blob() : undefined

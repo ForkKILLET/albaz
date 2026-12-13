@@ -25,7 +25,7 @@ const renderStartupError = (target: HTMLElement, error: unknown) => {
 
 const main = async (target: HTMLElement) => {
   const config = await loadRuntimeConfig()
-  const blogStore = new PostStore(new Fetcher(config.dataEndpoint))
+  const blogStore = new PostStore(new Fetcher(config.dataEndpoint), config.typst)
   const i18n = createI18n({
     messages: {
       zh,

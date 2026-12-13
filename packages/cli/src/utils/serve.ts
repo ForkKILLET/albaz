@@ -10,6 +10,8 @@ import type { ProjectConfigLoader } from '../config/loader'
 import { logger, viteLogger } from './logger'
 import { createRuntimeConfig, createRuntimeConfigMiddleware } from './runtime'
 import { isDir } from './utils'
+import { serveTypst } from './typst'
+import { TYPST_ARTIFACT_DIR } from '@albaz/schema'
 
 export type DataMode = 'proxy' | 'static' | 'direct'
 
@@ -46,8 +48,21 @@ export async function serve<Type extends ServeType>(type: Type, options: ServeIn
     const currentConfig = await configLoader.load({ refresh: true })
     return createRuntimeConfig({
       dataEndpoint: dataMode === 'direct' ? currentConfig.data.endpoint : servedDataEndpoint,
+      typst: currentConfig.typst,
     })
   }))
+
+  const localData = options.dataDir ?? config.data.localDir
+  if (localData && type === 'dev') {
+    const render = serveTypst(localData)
+    app.use((req, res, next) => {
+      if (! req.url?.startsWith(`/${TYPST_ARTIFACT_DIR}/`)) return next()
+      void configLoader.load({ refresh: true }).then(current => {
+        if (current.typst?.render === 'browser') return next()
+        return render(req, res, next)
+      }).catch(next)
+    })
+  }
 
   if (dataMode === 'static') {
     const dataDir = options.dataDir ?? config.data.localDir

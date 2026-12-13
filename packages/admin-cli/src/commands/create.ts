@@ -2,11 +2,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import {
-  ManifestValidationError,
-} from '@albaz/admin-core'
-import { GitCommitError, openMutationAdmin } from '../mutation'
+import { ManifestValidationError } from '@albaz/admin-core'
+import { contentExtension, ManifestMediaType } from '@albaz/schema'
 
+import { GitCommitError, openMutationAdmin } from '../mutation'
 import { loadUserConfig } from '../config'
 import type { CommandContext } from '../context'
 import { AdminCliError, PostEditError } from '../errors'
@@ -21,8 +20,6 @@ import { createAdminCliWorkflow } from '../workflow'
 import type { EditorRunner } from './edit'
 import { resolveEditor, runEditor } from './edit'
 
-type MediaType = 'text/markdown' | 'text/html'
-
 export interface CreatePostOptions {
   interactive?: boolean
   title?: string
@@ -31,7 +28,7 @@ export interface CreatePostOptions {
   routePath?: string
   contentPath?: string
   contentFile?: string
-  mediaType?: MediaType
+  mediaType?: ManifestMediaType
   createdAt?: string
   editor?: string
 }
@@ -54,10 +51,10 @@ const readContentFile = async (filename: string): Promise<string> => {
   }
 }
 
-const requireOption = (
-  value: string | undefined,
+const requireOption = <T extends string>(
+  value: T | undefined,
   option: string,
-): string => {
+): T => {
   if (value !== undefined && value !== '') return value
   throw new AdminCliError(
     'create_option_required',
@@ -77,13 +74,14 @@ const askRequired = async (
 
 const askMediaType = async (
   prompt: PromptRunner,
-): Promise<MediaType> => {
+): Promise<ManifestMediaType> => {
   while (true) {
     const value = await prompt({
       message: 'Media type',
       defaultValue: 'text/markdown',
     })
-    if (value === 'text/markdown' || value === 'text/html') return value
+    const parsed = ManifestMediaType.safeParse(value)
+    if (parsed.success) return parsed.data
   }
 }
 
@@ -102,10 +100,10 @@ const askRelativePath = async (
 
 const defaultContentPath = (
   routePath: string,
-  mediaType: MediaType,
+  mediaType: ManifestMediaType,
 ): string => {
   if (path.posix.extname(routePath)) return routePath
-  return `${routePath}${mediaType === 'text/html' ? '.html' : '.md'}`
+  return `${routePath}${contentExtension[mediaType]}`
 }
 
 interface ResolvedCreateOptions {
@@ -115,7 +113,7 @@ interface ResolvedCreateOptions {
   routePath: string
   contentPath: string
   contentFile?: string
-  mediaType: MediaType
+  mediaType: ManifestMediaType
   createdAt?: string
   editor?: string
 }
@@ -137,7 +135,7 @@ const resolveCreateOptions = async (
       routePath: requireOption(options.routePath, '--route-path'),
       contentPath: requireOption(options.contentPath, '--content-path'),
       contentFile: requireOption(options.contentFile, '--content-file'),
-      mediaType: requireOption(options.mediaType, '--media-type') as MediaType,
+      mediaType: requireOption(options.mediaType, '--media-type'),
       createdAt: options.createdAt,
       editor: options.editor,
     }
@@ -210,7 +208,7 @@ export const createPost = async (
       const editor = resolveEditor(resolved.editor, userConfig.editor)
       editDir = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-create-'))
       const extension = path.posix.extname(resolved.contentPath)
-        || (resolved.mediaType === 'text/html' ? '.html' : '.md')
+        || contentExtension[resolved.mediaType]
       editedFile = path.join(editDir, `post${extension}`)
       await fs.writeFile(editedFile, '', {
         encoding: 'utf8',

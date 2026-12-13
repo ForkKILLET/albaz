@@ -2,8 +2,10 @@ import {
   MANIFEST_PATH,
   parseManifest,
   resolveContentLink,
+  TypstArtifact,
+  typstArtifactPath,
 } from '@albaz/schema'
-import type { BlogManifest, PostMeta } from '@albaz/schema'
+import type { BlogManifest, PostMeta, RuntimeConfigV1 } from '@albaz/schema'
 
 import { Bound } from '#util/decorators'
 import { joinDataUrl, type Fetcher } from '#store/fetcher'
@@ -21,6 +23,7 @@ export class PostStore {
   static { Bound(PostStore) }
 
   readonly fetcher: Fetcher
+  readonly typst: RuntimeConfigV1['typst']
   manifest: BlogManifest | null = null
   manifestPromise: Promise<BlogManifest> | null = null
   readonly postMetasByRoutePath = new Map<string, PostMeta>()
@@ -28,8 +31,9 @@ export class PostStore {
   readonly postContentsById = new Map<string, PostContent>()
   readonly postContentPromisesById = new Map<string, Promise<PostContent>>()
 
-  constructor(fetcher: Fetcher) {
+  constructor(fetcher: Fetcher, typst?: RuntimeConfigV1['typst']) {
     this.fetcher = fetcher
+    this.typst = typst
   }
 
   async fetchManifest(): Promise<BlogManifest> {
@@ -43,9 +47,26 @@ export class PostStore {
   }
 
   async fetchPostContent(post: PostMeta): Promise<PostContent> {
+    if (post.content.mediaType === 'text/typst') {
+      const text = this.typst?.render === 'browser'
+        ? await (await import('./typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts)
+        : await this.fetchTypstArtifact(post)
+      return { text, mediaType: 'text/typst', post }
+    }
     const path = encodeContentPath(post.content.path)
     const text = await this.fetcher.fetchText(`/${path}`)
     return { text, mediaType: post.content.mediaType, post }
+  }
+
+  private async fetchTypstArtifact(post: PostMeta): Promise<string> {
+    const url = './' + typstArtifactPath(encodeContentPath(post.content.path))
+    const response = await fetch(url)
+    if (response.status === 422) throw new Error(await response.text())
+    if (! response.ok) throw new Error(`Missing Typst output for ${post.content.path}. Rebuild or export the site.`)
+    const { html, revision } = TypstArtifact.parse(await response.json())
+    if (post.content.revision && revision !== post.content.revision) throw new Error(`Typst output is out of date for ${post.content.path}. Rebuild or export the site.`)
+    const document = new DOMParser().parseFromString(html, 'text/html')
+    return [...document.head.querySelectorAll('style')].map(style => style.outerHTML).join('') + document.body.innerHTML
   }
 
   resolveContentHref(

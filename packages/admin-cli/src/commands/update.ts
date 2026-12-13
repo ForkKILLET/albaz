@@ -4,6 +4,7 @@ import path from 'node:path'
 import { openMutationAdmin } from '../mutation'
 import type { PostSnapshot } from '@albaz/admin-core'
 import { postUpdateCommitMessage } from '@albaz/admin-git'
+import { ManifestMediaType } from '@albaz/schema'
 
 import type { CommandContext } from '../context'
 import { AdminCliError } from '../errors'
@@ -21,7 +22,7 @@ import { relativePathIssue } from '../validation'
 import { createAdminCliWorkflow } from '../workflow'
 import type { UpdatePostIntent } from '../workflow'
 
-type MediaType = 'text/markdown' | 'text/html'
+type MediaType = ManifestMediaType
 
 export interface UpdatePostOptions {
   interactive?: boolean
@@ -205,8 +206,7 @@ const editMetadata = async (
         draft.mediaType = await select({
           message: 'Media type',
           choices: [
-            { value: 'text/markdown', label: 'text/markdown' },
-            { value: 'text/html', label: 'text/html' },
+            ...ManifestMediaType.options.map(value => ({ value, label: value })),
           ],
           initialValue: draft.mediaType,
           color: context.color,

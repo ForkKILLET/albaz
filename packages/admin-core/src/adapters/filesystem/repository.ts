@@ -48,7 +48,7 @@ const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[
     path: issue.path.map(String).join('.'),
   }))
 
-const postContentExtensionPattern = /\.(?:html?|markdown|md)$/i
+const postContentExtensionPattern = /\.(?:html?|markdown|md|typ)$/i
 
 export interface OpenFileSystemRepositoryOptions {
   dataDir: string

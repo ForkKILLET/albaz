@@ -61,12 +61,14 @@ data:
 | --- | --- | --- |
 | `data.endpoint` | `./data` | 浏览器读取博客数据的基地址 |
 | `data.localDir` | 无 | static 模式挂载的本地目录 |
+| `typst.render` | `build` | Typst 正文的渲染方式：`build` 或 `browser` |
+| `typst.fonts` | 无 | 浏览器模式额外加载的字体路径，相对于数据端点 |
 
 项目配置只服务于 CLI，由 CLI 自己的 schema 校验；博客标题属于 manifest。static 和 proxy 模式会把 runtime config 中的数据地址设为同源 `/data/`，不会改写项目配置文件。
 
 `albaz` 默认只在当前工作目录查找 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不会沿父目录继续查找。可以使用 `-c, --config <file>` 手动指定配置文件；相对路径以及配置中的相对路径均以当前工作目录为基准。管理命令未显式传入 `--data-dir` 时使用 `data.localDir`，仍未配置时才回退到当前目录。
 
-项目配置使用严格 schema，接受 `data` 和可选的 `deployment.site`、`git.autoCommit`。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
+项目配置使用严格 schema，接受 `data` 和可选的 `deployment`、`git`、`typst`。已经移除的 `blog`、`dev` 字段不会被检测、转换或兼容，出现时会直接判为无效配置。博客标题始终来自 manifest v1 的 `blog.title`。
 
 配置加载详情默认不输出。排查配置时可设置 `ALBAZ_DEBUG=1`；debug 日志写入 stderr，其中配置文件来源使用相对于当前项目根目录的路径。
 
@@ -114,7 +116,7 @@ pager: less -FRX # 也可以设为 false
 
 `blog.footer` 是可选的全站页脚配置，`html` 会显示在每个页面的内容下方，适合放置版权声明、备案链接等。它与 HTML 文章一样按可信内容直接渲染，不会进行 sanitization，不应写入不可信输入。
 
-`id` 是由管理端生成的不可变 UUID，用作文章的稳定内部身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。当前正文类型为 `text/markdown` 或 `text/html`。
+`id` 是由管理端生成的不可变 UUID，用作文章的稳定内部身份；`route.path` 是相对于 frontend `/post` 路由的路径，例如 `hello-world` 对应 `#/post/hello-world`；`content.path` 是相对于 `dataEndpoint` 的正文路径。`id`、`route.path` 和 `content.path` 必须各自唯一；日期必须是带时区的 ISO 8601 字符串。正文类型支持 `text/markdown`、`text/html` 和 `text/typst`。
 
 manifest v1 各层对象允许扩展字段；schema 在校验已知字段的同时会保留这些未知字段，避免管理工具读写 manifest 时静默丢失扩展数据。
 
@@ -131,7 +133,14 @@ frontend 只接受显式 `version: 1` 的 manifest；缺少版本或使用未知
 
 因此这些链接在 VS Code 等文件编辑器中也能按正文目录工作，同时不要求公开 route 与文件路径一致。同页 `#fragment` 会兼容 hash router，Markdown 标题会自动生成 fragment id。未匹配文章的相对链接以及所有图片链接按 `dataEndpoint` 下的静态资源处理；外部 URL 和根相对 URL 保持原样。
 
-`albaz validate` 使用同一解析规则。无效或越出数据根的相对链接，以及指向不存在文章的 `.md`、`.markdown`、`.htm`、`.html` 链接会产生 warning；普通附件和图片目前不检查文件是否存在。
+`albaz validate` 使用同一解析规则。无效或越出数据根的相对链接，以及指向不存在文章的 `.md`、`.markdown`、`.htm`、`.html`、`.typ` 链接会产生 warning；普通附件和图片目前不检查文件是否存在。
+
+### Typst 文章
+
+在 Admin 新建文章时选择 Typst，或运行 `albaz post create --interactive --media-type text/typst`。正文使用 `.typ`；Admin 的草稿预览由本机 Typst 编译，不会先保存草稿，也不受公开站点渲染模式影响。
+
+- **`build`（默认）**：安装 Typst 0.15 或更新版本，并配置 `data.localDir`。`albaz dev` 按需编译；`albaz build` 和 `albaz export` 把 HTML 产物写入 `dist/@albaz/typst/`，随站点部署。正文或导入文件变更后要重新构建或导出；仅更新线上数据并不会重新编译。Typst 的 HTML 导出仍是实验特性。
+- **`browser`**：设置 `typst.render: browser`。读者打开 Typst 文章时才加载 WASM 生成分页 SVG。部署不需要本机 Typst，但源文件、相对导入和图片都必须能从 `data.endpoint` 访问。可通过 `typst.fonts: [fonts/MyFont.otf]` 提供中文等额外字体。系统字体和 `@local` 包不可用；使用这类本机依赖时，优先用构建模式。
 
 ## CLI
 
@@ -198,7 +207,7 @@ albaz status --deployed --verify
 
 部署查询可简写为 `albaz post -d` 与 `albaz status -d`；指定本地数据目录使用 `-D, --data-dir`。
 
-移动保持 ID、公开路由和时间戳，重写受影响的 Markdown 链接并更新 revision。目标文件必须不存在；附件不随正文移动，HTML 仅支持同目录改名。
+移动保持 ID、公开路由和时间戳，重写受影响的 Markdown 链接并更新 revision。目标文件必须不存在；附件不随正文移动，HTML 和 Typst 仅支持同目录改名。
 
 部署比较默认使用绝对 HTTP `data.endpoint`。如果 endpoint 是相对路径，可以配置 `deployment: { site: 'https://example.com/blog/' }` 以读取线上 runtime config，也可以使用 `--endpoint <url>` 直接指定数据端点。普通 `post` 不联网；`--deployed` 按稳定 ID 比较本地 metadata、实际正文 hash 与线上 manifest，`--verify` 下载正文检查实际 hash，`post diff` 展示线上到本地的具体差异。网络失败显示未知状态。部署比较不依赖 Git，也不会触发部署。
 

@@ -19,6 +19,7 @@ export const planMove = async (repository: BlogRepository, id: string, destinati
   if (sourcePath === destinationPath) throw new InvalidCommandError('Source and destination are identical')
   if (snapshot.manifest.posts.some(post => post.content.path === destinationPath)) throw new InvalidCommandError(`Destination is already referenced: ${destinationPath}`)
   if (current.content.mediaType === 'text/html' && path.posix.dirname(sourcePath) !== path.posix.dirname(destinationPath)) throw new InvalidCommandError('Moving HTML content across directories is not supported')
+  if (current.content.mediaType === 'text/typst' && path.posix.dirname(sourcePath) !== path.posix.dirname(destinationPath)) throw new InvalidCommandError('Moving Typst content across directories is not supported; relative imports would change')
   await repository.assertNewContentPath?.(destinationPath)
   const plan: ContentMovePlan = { id, sourcePath, destinationPath, manifestRevision: snapshot.revision, contentRevisions: Object.create(null) as Record<string, string>, affectedPosts: [], changes: [], warnings: [] }
   for (const post of snapshot.manifest.posts) {

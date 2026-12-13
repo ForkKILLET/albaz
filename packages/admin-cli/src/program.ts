@@ -1,4 +1,5 @@
 import { Command, Option } from '@commander-js/extra-typings'
+import { ManifestMediaType } from '@albaz/schema'
 import type {
   InferOptions,
   OptionValues,
@@ -261,7 +262,7 @@ const runContentSync = async (
 const mediaTypeOption = () => new Option(
   '--media-type <type>',
   'content media type',
-).choices(['text/markdown', 'text/html'])
+).choices(ManifestMediaType.options)
 
 const postIdOption = () => new Option(
   '--id <id>',

@@ -11,6 +11,7 @@ export * from './adapters/http'
 export * from './repository'
 export * from './revision'
 export * from './service'
+export { compileTypst, compileTypstDraft, TypstCompileError } from './typst'
 
 import type { AdminService, AdminServiceOptions } from './service'
 import { createAdminService } from './service'

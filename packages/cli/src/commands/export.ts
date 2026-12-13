@@ -9,6 +9,7 @@ import { safeStat } from '../utils/utils'
 import { logger } from '../utils/logger'
 import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
 import { assertContentSynchronized } from '../utils/content'
+import { compileTypstArtifacts, writeTypstArtifacts } from '../utils/typst'
 
 export interface ExportOptions {
   configFile?: string
@@ -19,6 +20,7 @@ export const exportSite = async ({ configFile }: ExportOptions = {}) => {
   const config = await configLoader.load()
   await assertContentSynchronized(config.data.localDir)
   const distDir = await getDistDir({ distMode: 'prebuilt' })
+  const typst = await compileTypstArtifacts(config.typst?.render === 'browser' ? undefined : config.data.localDir)
 
   const stat = await safeStat('./dist')
   if (stat.ty === 'err') {
@@ -50,8 +52,10 @@ export const exportSite = async ({ configFile }: ExportOptions = {}) => {
   await logger.task('writing runtime config', async () => {
     await writeRuntimeConfig('./dist', createRuntimeConfig({
       dataEndpoint: config.data.endpoint,
+      typst: config.typst,
     }))
   })
+  await writeTypstArtifacts('./dist', typst)
 
   logger.info('export complete')
 }

@@ -12,6 +12,7 @@ defineProps<{
     <template v-if="content.mediaType === 'text/html'">
       <div v-html="content.text" class="html"></div>
     </template>
+    <div v-else-if="content.mediaType === 'text/typst'" v-html="content.text" class="typst"></div>
     <template v-else>
       <Markdown :source="content.text" :post="content.post" />
     </template>
@@ -23,4 +24,7 @@ defineProps<{
 .post-content:deep(> .html > h1:first-child) {
   display: none;
 }
+.typst { overflow-wrap: anywhere; }
+.typst :deep(svg), .typst :deep(img) { max-width: 100%; height: auto; }
+.typst :deep(p), .typst :deep(figure), .typst :deep(table) { margin-block: 1rem; }
 </style>

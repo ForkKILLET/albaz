@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
-import { AdminCreatePost, AdminUpdatePost } from '@albaz/schema'
+import { AdminCreatePost, AdminUpdatePost, contentExtension } from '@albaz/schema'
 import type { PostSnapshot, MutationResult } from '@albaz/admin-core/models'
 import { ApiError, errorMessage } from '../api'
 import { useAdmin } from '../context'
@@ -50,7 +50,7 @@ const modeIcons = { source: 'code', preview: 'eye', split: 'split-view' } as con
 const source = useTemplateRef('source')
 const preview = useTemplateRef('preview')
 const errorNotice = useTemplateRef('errorNotice')
-const mediaOptions = [{ value: 'text/markdown', label: 'Markdown' }, { value: 'text/html', label: 'HTML' }] as const
+const mediaOptions = [{ value: 'text/markdown', label: 'Markdown' }, { value: 'text/html', label: 'HTML' }, { value: 'text/typst', label: 'Typst' }] as const
 const tagInput = ref('')
 const popularTags = computed(() => {
   const counts = new Map<string, number>()
@@ -158,7 +158,7 @@ const persistDraft = () => {
 
 watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]) => {
   if (isNew.value && ! contentPathEdited.value) {
-    const extension = mediaType === 'text/html' ? '.html' : '.md'
+    const extension = contentExtension[mediaType]
     draft.contentPath = routePath ? routePath.endsWith(extension) ? routePath : routePath + extension : ''
   }
 })

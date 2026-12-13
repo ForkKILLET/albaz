@@ -16,13 +16,16 @@ export type RuntimeConfigProvider = () => RuntimeConfigV1 | Promise<RuntimeConfi
 
 export interface CreateRuntimeConfigOptions {
   dataEndpoint: string
+  typst?: RuntimeConfigV1['typst']
 }
 
 export const createRuntimeConfig = ({
   dataEndpoint,
+  typst,
 }: CreateRuntimeConfigOptions): RuntimeConfigV1 => RuntimeConfigV1Schema.parse({
   version: RUNTIME_CONFIG_VERSION,
   dataEndpoint,
+  ...(typst && { typst }),
 })
 
 export const serializeRuntimeConfig = (runtimeConfig: RuntimeConfigV1): string =>

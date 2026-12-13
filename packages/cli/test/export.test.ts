@@ -1,10 +1,12 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { RUNTIME_CONFIG_PATH } from '@albaz/schema'
+import { revisionOf } from '@albaz/admin-core'
+import { RUNTIME_CONFIG_PATH, typstArtifactPath } from '@albaz/schema'
 import { exportSite } from '../src/commands/export'
 
 describe('export runtime config', () => {
@@ -104,4 +106,41 @@ describe('export runtime config', () => {
     await expect(fs.readFile(path.join(tempDir, 'dist/keep.txt'), 'utf8'))
       .resolves.toBe('keep')
   })
+
+  const writeTypst = async (render: 'build' | 'browser', source: string) => {
+    await fs.mkdir('data/@albaz', { recursive: true })
+    await fs.writeFile('data/example.typ', source)
+    await fs.writeFile('data/@albaz/index.json', JSON.stringify({
+      version: 1, blog: { title: 'Typst' },
+      posts: [{
+        id: 'sample', route: { path: 'sample' }, title: 'Sample', summary: '', tags: [],
+        createdAt: '2026-07-23T00:00:00Z', updatedAt: '2026-07-23T00:00:00Z',
+        content: { path: 'example.typ', mediaType: 'text/typst', revision: revisionOf(source) },
+      }],
+    }))
+    await fs.writeFile('albaz.config.yaml', `data: { endpoint: ./data, localDir: ./data }\ntypst: { render: ${render} }\n`)
+  }
+
+  it.skipIf(! hasTypstHtml())('exports native Typst HTML and leaves dist intact if compilation fails', async () => {
+    const source = '= Exported\n\n$x^2$'
+    await writeTypst('build', source)
+    await exportSite()
+    const output = path.join('dist', typstArtifactPath('example.typ'))
+    const body = await fs.readFile(output, 'utf8')
+    expect(JSON.parse(body)).toMatchObject({ html: expect.stringContaining('<math'), revision: revisionOf(source) })
+    await writeTypst('build', '#import "missing.typ": greeting')
+    await expect(exportSite()).rejects.toThrow(/missing\.typ/)
+    await expect(fs.readFile(output, 'utf8')).resolves.toBe(body)
+  })
+
+  it('leaves compilation to the browser in browser mode', async () => {
+    await writeTypst('browser', '#import "missing.typ": greeting')
+    await exportSite()
+    expect(JSON.parse(await fs.readFile(path.join('dist', RUNTIME_CONFIG_PATH), 'utf8')).typst).toEqual({ render: 'browser' })
+    await expect(fs.access(path.join('dist', typstArtifactPath('example.typ')))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
 })
+
+function hasTypstHtml() {
+  return spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status === 0
+}

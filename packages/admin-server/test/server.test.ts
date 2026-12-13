@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -130,6 +130,21 @@ describe('local admin HTTP API', () => {
     for (const file of ['../outside.png', 'notes/outside.png', 'notes/not-an-image.png', 'notes/hello.md', '.git/secret.png', 'notes/missing.png']) {
       expect((await request(preview(file))).status).toBe(404)
     }
+  })
+
+  it.skipIf(spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status !== 0)('previews an unsaved Typst draft with local imports without modifying blog files', async () => {
+    await fs.writeFile(path.join(data, 'notes/format.typ'), '#let greeting = [Hello from Typst]')
+    const file = 'notes/new/draft.typ'
+    const route = '/preview/typst'
+    const draft = { path: file, text: '#import "../format.typ": greeting\n#greeting\n\n$x^2$' }
+    expect((await request(route, 'POST', draft, { Authorization: '' })).status).toBe(401)
+    const response = await request(route, 'POST', draft)
+    expect(response).toMatchObject({ status: 200, body: { html: expect.stringContaining('Hello from Typst') } })
+    expect(response.body.html).toContain('<math')
+    await expect(fs.access(path.join(data, file))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await fs.readFile(path.join(data, '@albaz/index.json'), 'utf8')).toBe(JSON.stringify(manifest))
+    expect(await request(route, 'POST', { ...draft, text: '#import "missing.typ": x' }))
+      .toMatchObject({ status: 422, body: { error: { code: 'typst_compile_failed', message: expect.stringContaining('missing.typ') } } })
   })
 
   it('persists only a hashed browser credential, rejects cross-origin use, and expires it', async () => {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -1340,6 +1340,27 @@ test('keeps raw HTML preview isolated and supports a narrow light-mode layout', 
   await expect(page.frameLocator('iframe').getByRole('heading', { name: 'HTML preview' })).toBeVisible()
   await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+})
+
+test('previews a new Typst draft and writes the source only on creation', async ({ page }) => {
+  test.skip(spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status !== 0, 'Typst CLI with HTML support not installed')
+  const file = path.join(root, 'drafts/sample.typ')
+  const source = '= Typst draft\n\n$x^2$'
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'New post', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Sample')
+  await page.getByLabel('Route path').fill('drafts/sample')
+  await page.getByRole('combobox', { name: 'Media type' }).click()
+  await page.getByRole('option', { name: 'Typst', exact: true }).click()
+  await expect(page.getByLabel('Content path')).toHaveValue('drafts/sample.typ')
+  await page.getByRole('tab', { name: 'Content' }).click()
+  await page.getByLabel('Article content').fill(source)
+  await page.getByRole('button', { name: 'Split', exact: true }).click()
+  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Typst draft' })).toBeVisible()
+  await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' })
+  await page.getByRole('button', { name: 'Create post', exact: true }).click()
+  await expect(page).toHaveURL(/#\/post\/drafts\/sample$/)
+  expect(await fs.readFile(file, 'utf8')).toBe(source)
 })
 
 test('suggests reusable tags and supports mouse, keyboard and new tag entry', async ({ page }) => {

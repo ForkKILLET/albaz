@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { execFileSync, spawnSync } from 'node:child_process'
+import os from 'node:os'
 
 test('public blog keeps filters collapsed and combines search with tags within the current folder', async ({ page }) => {
   const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))
@@ -88,3 +90,67 @@ test('public blog keeps filters collapsed and combines search with tags within t
   }
   finally { await new Promise<void>(resolve => server.close(() => resolve())) }
 })
+
+for (const mode of ['build', 'browser'] as const) {
+  test(`renders Typst articles in ${mode} mode on a plain static host`, async ({ page }) => {
+    test.skip(mode === 'build' && spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status !== 0, 'Typst CLI with HTML support not installed')
+    const root = await mkdtemp(path.join(os.tmpdir(), 'albaz-typst-public-'))
+    const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))
+    const pathname = 'notes/示例.typ'
+    const fontPath = 'fonts/自定义.ttf'
+    const bundledFont = (await readdir(path.join(dist, 'assets'))).find(file => /^DejaVuSansMono-.*\.ttf$/.test(file))
+    const article = '#import "../fmt.typ": greeting\n= Sample\n#greeting\n\n$x^2$'
+    const files = new Map([[pathname, article], ['fmt.typ', '#let greeting = [Rendered by Typst]']])
+    await mkdir(path.join(root, 'notes'))
+    await Promise.all([...files].map(([file, body]) => writeFile(path.join(root, file), body)))
+    const html = mode === 'build' ? execFileSync('typst', ['compile', '--features', 'html', '--format', 'html', '--root', root, path.join(root, pathname), '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) : ''
+    const post = { id: 'typst', title: 'Typst article', summary: '', tags: [], route: { path: 'typst' },
+      createdAt: '2026-07-23T00:00:00.000Z', updatedAt: '2026-07-23T00:00:00.000Z', content: { mediaType: 'text/typst', path: pathname } }
+    const requests: string[] = []
+    const server = createServer(async (request, response) => {
+      const url = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
+      requests.push(url)
+      const json = (value: unknown) => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+      if (url === '/site/@albaz/runtime.json') return json({ version: 1, dataEndpoint: './data/', typst: { render: mode, fonts: [fontPath] } })
+      if (url === '/site/data/@albaz/index.json') return json({ version: 1, blog: { title: 'Typst blog' }, posts: [post] })
+      if (mode === 'build' && url === `/site/@albaz/typst/${pathname}.json`) return json({ html, revision: `sha256:${'0'.repeat(64)}` })
+      if (mode === 'browser' && url.startsWith('/site/data/') && files.has(url.slice('/site/data/'.length))) return response.end(files.get(url.slice('/site/data/'.length)))
+      if (url === `/site/data/${fontPath}` && bundledFont) return response.end(await readFile(path.join(dist, 'assets', bundledFont)))
+      if (url === '/site/' || /^\/site\/assets\/[\w.-]+\.(?:js|css|wasm|otf|ttf)$/.test(url)) {
+        const file = url === '/site/' ? 'index.html' : url.slice('/site/'.length)
+        const mime = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.wasm') ? 'application/wasm' : file.endsWith('.html') ? 'text/html' : 'application/octet-stream'
+        try {
+          const body = await readFile(path.join(dist, file))
+          return response.writeHead(200, { 'Content-Type': mime }).end(body)
+        }
+        catch { /* Not a built asset. */ }
+      }
+      response.writeHead(404).end()
+    }).listen(0, '127.0.0.1')
+    try {
+      await new Promise<void>((resolve, reject) => { server.once('listening', resolve); server.once('error', reject) })
+      await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/site/`)
+      const link = page.getByRole('link', { name: 'Typst article' })
+      await expect(link).toBeVisible()
+      expect(requests.some(url => /typst.*\.(?:wasm|js)$/.test(url))).toBe(false)
+      expect(requests).not.toContain(`/site/data/${fontPath}`)
+      await link.click()
+      if (mode === 'build') {
+        await expect(page.getByText('Rendered by Typst')).toBeVisible()
+        await expect(page.locator('.typst math')).toHaveCount(1)
+        expect(requests).not.toContain(`/site/data/${pathname}`)
+      }
+      else {
+        await expect(page.locator('.typst svg.typst-doc')).toBeVisible({ timeout: 20_000 })
+        expect(requests).toContain(`/site/data/${pathname}`)
+        expect(requests).toContain('/site/data/fmt.typ')
+        expect(requests).toContain(`/site/data/${fontPath}`)
+        expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
+      }
+    }
+    finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+}

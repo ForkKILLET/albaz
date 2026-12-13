@@ -26,12 +26,14 @@ export const ManifestRelativePath = z.string().superRefine((value, ctx) => {
   }
 })
 
-export const ManifestMediaType = z.enum(['text/markdown', 'text/html'])
+export const ManifestMediaType = z.enum(['text/markdown', 'text/html', 'text/typst'])
 export type ManifestMediaType = z.infer<typeof ManifestMediaType>
 
-export const ContentRevision = z
-  .string()
-  .regex(/^sha256:[a-f0-9]{64}$/)
+export const contentExtension = { 'text/markdown': '.md', 'text/html': '.html', 'text/typst': '.typ' } as const satisfies Record<ManifestMediaType, string>
+export const TYPST_ARTIFACT_DIR = '@albaz/typst'
+export const typstArtifactPath = (contentPath: string) => `${TYPST_ARTIFACT_DIR}/${contentPath}.json`
+export const ContentRevision = z.string().regex(/^sha256:[a-f0-9]{64}$/)
+export const TypstArtifact = z.object({ html: z.string(), revision: ContentRevision })
 export type ContentRevision = z.infer<typeof ContentRevision>
 
 export const PostContentReference = z.object({

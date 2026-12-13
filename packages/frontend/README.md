@@ -24,8 +24,8 @@ frontend 会：
 
 1. 请求并校验 `./@albaz/runtime.json`；
 2. 请求并解析 `{dataEndpoint}/@albaz/index.json`；
-3. 把 `post.route.path` 接在 `/post` 后生成文章路由，再按相对于 `dataEndpoint` 的 `post.content.path` 请求正文；
-4. 按 manifest 声明的 `post.content.mediaType` 渲染 Markdown 或 HTML；
+3. 把 `post.route.path` 接在 `/post` 后生成文章路由；
+4. 按 manifest 声明的 `post.content.mediaType` 加载并渲染 Markdown、HTML 或 Typst 正文；
 5. 在每个页面内容下方渲染可选的 `blog.footer.html`。
 
 manifest v1 包含博客标题、可选的 HTML 页脚，以及稳定的文章 `id`、路由描述和正文描述。例如 `route.path: "notes/hello"` 对应 `#/post/notes/hello`，它可以与 `content.path` 完全不同。frontend 只接受显式 `version: 1`，不再适配无版本 `{ posts: [{ file, ... }] }` 数据。
@@ -39,6 +39,8 @@ Markdown 中的相对链接以当前文章的 `content.path` 所在目录为基�
 标题会生成稳定的 fragment id；`[本节](#heading)` 会被改写为当前文章的 router URL，并在异步正文渲染完成后滚动到目标标题。文章间链接也可携带 fragment，例如 `[安装](../guides/albaz.md#安装)`。
 
 runtime config 必须符合 `RuntimeConfigV1`。配置加载完成后 frontend 才创建 Fetcher、PostStore 和 Vue 应用；加载失败会在挂载节点中显示启动错误。
+
+Typst 默认从站点同源的 `@albaz/typst/<content.path>.json` 读取预编译 HTML；若索引声明了正文 revision，产物必须与其一致。浏览器模式改为按需启动 Worker，从 `dataEndpoint` 读取源码、导入文件和额外字体，编译成分页 SVG。不需要跨源隔离响应头；远程数据仍须允许 CORS。两种模式不会自动互相回退，参见[项目配置](../../README.md#typst-文章)。
 
 ## 仓库开发
 

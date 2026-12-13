@@ -1,5 +1,6 @@
 import z from 'zod'
 import { BlogFooter, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
+import { TypstConfig } from './runtime'
 
 const id = z.string().min(1)
 const revision = { expectedManifestRevision: ContentRevision }
@@ -22,6 +23,8 @@ export const AdminCreatePost = z.strictObject({
   createdAt: z.iso.datetime({ offset: true }).optional(),
 })
 export type AdminCreatePost = z.infer<typeof AdminCreatePost>
+
+export const AdminTypstPreview = z.strictObject({ path: ManifestRelativePath, text: z.string() })
 
 export const AdminUpdatePost = z.strictObject({
   ...commit,
@@ -72,7 +75,7 @@ export const ProjectDataConfig = z.strictObject({
 export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
 export const ProjectGitConfig = z.strictObject({ autoCommit: z.boolean().optional() })
 export const ProjectConfig = z.strictObject({
-  data: ProjectDataConfig.prefault({}), deployment: DeploymentSettings.optional(), git: ProjectGitConfig.optional(),
+  data: ProjectDataConfig.prefault({}), deployment: DeploymentSettings.optional(), git: ProjectGitConfig.optional(), typst: TypstConfig.optional(),
 }).prefault({})
 export type ProjectConfig = z.infer<typeof ProjectConfig>
 

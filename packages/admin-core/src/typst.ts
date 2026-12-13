@@ -1,0 +1,72 @@
+import { execFile } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { ManifestRelativePath } from '@albaz/schema'
+import { resolveDataPathForWrite, resolveExistingDataPath } from './adapters/filesystem/paths'
+
+const execute = promisify(execFile)
+
+export class TypstCompileError extends Error {
+  readonly code: 'typst_unavailable' | 'typst_compile_failed'
+
+  constructor(code: TypstCompileError['code'], message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.code = code
+  }
+}
+
+export async function compileTypst(root: string, contentPath: string, signal?: AbortSignal): Promise<string> {
+  const entry = await resolveExistingDataPath(root, ManifestRelativePath.parse(contentPath))
+  try {
+    const { stdout } = await execute('typst', ['compile', '--features', 'html', '--format', 'html', '--root', root, entry, '-'], {
+      cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 16 * 1024 * 1024, signal,
+    })
+    return stdout
+  }
+  catch (cause) {
+    if (signal?.aborted) throw cause
+    if (typeof cause === 'object' && cause && 'code' in cause && cause.code === 'ENOENT') {
+      throw new TypstCompileError('typst_unavailable', 'Install Typst 0.15 or later and make `typst` available on PATH.', { cause })
+    }
+    const diagnostics = typeof cause === 'object' && cause && 'stderr' in cause && typeof cause.stderr === 'string' ? cause.stderr.trim() : ''
+    throw new TypstCompileError('typst_compile_failed', `Cannot render ${contentPath} with Typst.\n${diagnostics || (cause instanceof Error ? cause.message : String(cause))}`, { cause })
+  }
+}
+
+export async function compileTypstDraft(root: string, contentPath: string, text: string, signal?: AbortSignal): Promise<string> {
+  const relative = ManifestRelativePath.parse(contentPath)
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'albaz-typst-'))
+  try {
+    // Mirror the draft's ancestors; the original project and its files remain read-only.
+    const workspace = await fs.realpath(temporary)
+    const segments = relative.split('/')
+    const draft = path.join(workspace, ...segments)
+    let source = root
+    let target = workspace
+    for (const segment of segments) {
+      const entries = await fs.readdir(source, { withFileTypes: true }).catch((cause: NodeJS.ErrnoException) => {
+        if (cause.code === 'ENOENT') return []
+        throw cause
+      })
+      for (const entry of entries) {
+        if (entry.name === segment || entry.name.startsWith('.') || entry.name === '@albaz') continue
+        const from = path.join(source, entry.name)
+        const to = path.join(target, entry.name)
+        if (entry.isDirectory()) await fs.symlink(from, to, 'junction')
+        else if (entry.isFile()) await fs.symlink(from, to, 'file')
+      }
+      source = path.join(source, segment)
+      target = path.join(target, segment)
+      if (target !== draft) {
+        // Follow a draft ancestor only if it still belongs to the data root.
+        source = await resolveDataPathForWrite(root, path.relative(root, source).split(path.sep).join('/'))
+        await fs.mkdir(target)
+      }
+    }
+    await fs.writeFile(draft, text, { flag: 'wx' })
+    return await compileTypst(workspace, relative, signal)
+  }
+  finally { await fs.rm(temporary, { recursive: true, force: true }) }
+}

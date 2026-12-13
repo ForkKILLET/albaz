@@ -49,9 +49,20 @@ body{padding:1rem;margin:0}a{color:#646cff}img{max-width:100%}pre{white-space:pr
 watch(() => [props.text, props.mediaType, props.contentPath] as const, async ([text, mediaType, contentPath], _, onCleanup) => {
   const controller = new AbortController()
   const { signal } = controller
-  onCleanup(() => controller.abort())
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => { clearTimeout(timeout); controller.abort() })
   error.value = undefined
   try {
+    if (mediaType === 'text/typst') {
+      const draftPath = ManifestRelativePath.parse(contentPath || 'draft.typ')
+      await new Promise<void>(resolve => { timeout = setTimeout(resolve, 300); signal.addEventListener('abort', () => resolve(), { once: true }) })
+      if (signal.aborted) return
+      const { html: rendered } = await client.previewTypst(draftPath, text, signal)
+      if (signal.aborted) return
+      const document = new DOMParser().parseFromString(rendered, 'text/html')
+      html.value = previewDocument([...document.head.querySelectorAll('style')].map(style => style.outerHTML).join('') + document.body.innerHTML)
+      return
+    }
     const body = mediaType === 'text/html' ? text : await (await import('@albaz/frontend-shared')).renderMarkdown(text, (href, kind) => kind === 'image' || href.startsWith('#') ? href : '#')
     if (signal.aborted) return
     const template = document.createElement('template')
@@ -116,4 +127,5 @@ function setImage(image: HTMLImageElement, url?: string) {
 <style scoped>
 iframe, .preview-message { display: block; width: 100%; height: var(--pane-height); border: 1px solid var(--border); border-radius: .3rem; background: var(--input); }
 .preview-message { padding: 1rem; }
+.preview-message.error { white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
 </style>

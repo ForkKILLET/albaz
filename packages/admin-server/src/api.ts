@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
 
 import {
-  compareBlogs, comparePost, createAdminService, createPublicationCheck, HttpBlogReader,
+  compareBlogs, comparePost, compileTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
   openFileSystemRepository, preparePublication, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
@@ -10,7 +10,7 @@ import { addDeploymentDirections, GitAdapter, GitAdapterError, GitPublishAdapter
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminUpdateProject,
-  AdminSyncContent, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
+  AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, MANIFEST_PATH, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -142,6 +142,18 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       case 'GET /api/v1/snapshot': return admin.getSnapshot()
       case 'GET /api/v1/validate': return admin.validate()
       case 'GET /api/v1/status': return admin.getContentStatus()
+      case 'POST /api/v1/preview/typst': {
+        const { path, text } = await readJson(request, AdminTypstPreview)
+        const controller = new AbortController()
+        const cancel = () => controller.abort()
+        request.socket.once('close', cancel)
+        try { return { html: await compileTypstDraft(options.dataDir, path, text, controller.signal) } }
+        catch (cause) {
+          if (cause instanceof TypstCompileError) throw new HttpError(422, cause.code, cause.message)
+          throw cause
+        }
+        finally { request.socket.off('close', cancel) }
+      }
       case 'PATCH /api/v1/blog': {
         const { commit, message, ...command } = await readJson(request, AdminUpdateBlog)
         return (await mutation({ commit, message }, 'albaz: update blog')).updateBlog(command)
