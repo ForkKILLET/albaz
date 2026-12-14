@@ -163,7 +163,8 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     deployedPostDiff: (id: string, refresh?: boolean) => cachedGet<PostVersionComparison>(postPath(id) + '/diff', refresh),
     dependencyDeployment: (id: string, refresh?: boolean) => cachedGet<DependencyDeploymentReport & { paths: string[] }>(dependencyDeploymentPath(id), refresh),
     post: (id: string) => json<PostSnapshot>(postPath(id)),
-    importableFiles: () => json<ImportableFile[]>('/imports'),
+    importableFiles: (includeIgnored: boolean, signal: AbortSignal) =>
+      json<Array<ImportableFile & { gitIgnored?: boolean }>>(includeIgnored ? '/imports?includeIgnored=true' : '/imports', 'GET', undefined, signal),
     previewImport: (path: string) => json<ImportableFile & ContentSnapshot & { manifestRevision: string }>('/imports?' + new URLSearchParams({ path })),
     importPost: async (body: AdminImportPost) => {
       const result = await json<MutationResult & { id: string }>('/imports', 'POST', body)

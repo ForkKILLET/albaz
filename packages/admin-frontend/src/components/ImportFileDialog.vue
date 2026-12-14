@@ -1,27 +1,35 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue'
-import type { ImportableFile } from '@albaz/admin-core/models'
+import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
+import FilePicker from './FilePicker.vue'
 
 const emit = defineEmits<{ close: [] }>()
-const { client, drafts } = useAdmin()
+const { client, drafts, capabilities } = useAdmin()
 const { t, locale, describeError } = useAdminI18n()
+const router = useRouter()
 const dialog = useTemplateRef('dialog')
 const title = useId()
-const query = ref('')
-const files = ref<ImportableFile[]>()
+const ignoreHint = useId()
+const includeIgnored = ref(false)
+const files = ref<Awaited<ReturnType<typeof client.importableFiles>>>()
 const error = ref<UiMessage>()
-const matches = computed(() => {
-  const term = query.value.trim().toLocaleLowerCase(locale.value)
-  return files.value?.filter(file => file.path.toLocaleLowerCase(locale.value).includes(term)) ?? []
-})
-
-onMounted(async () => {
-  dialog.value?.showModal()
-  try { files.value = await client.importableFiles() }
-  catch (cause) { error.value = describeError(cause) }
-})
+const paths = computed(() => files.value?.map(file => file.path) ?? [])
+const ignored = computed(() => new Set(files.value?.filter(file => file.gitIgnored).map(file => file.path)))
+const select = (path: string) => router.push({ name: 'import', query: { path } })
+watch(includeIgnored, async (include, _, onCleanup) => {
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  error.value = undefined
+  files.value = undefined
+  try {
+    const result = await client.importableFiles(include, request.signal)
+    if (! request.signal.aborted) files.value = result
+  }
+  catch (cause) { if (! request.signal.aborted) error.value = describeError(cause) }
+}, { immediate: true })
+onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())
 </script>
 
@@ -30,21 +38,37 @@ onBeforeUnmount(() => dialog.value?.close())
     <dialog ref="dialog" class="import-dialog" :aria-labelledby="title" @cancel.prevent="emit('close')">
       <div class="fields">
         <h2 :id="title">{{ t('importFile') }}</h2>
-        <label>{{ t('searchFiles') }}
-          <input v-model="query" type="search" autofocus />
-        </label>
-        <p v-if="error" class="error" role="alert">{{ error() }}</p>
-        <p v-else-if="! files" role="status">{{ t('loadingImportFiles') }}</p>
-        <p v-else-if="! matches.length" class="muted" role="status">{{ t(files.length ? 'noMatchingImportFiles' : 'noImportFiles') }}</p>
-        <ul v-else class="import-files">
-          <li v-for="file in matches" :key="file.path">
-            <RouterLink :to="{ name: 'import', query: { path: file.path } }">
-              <span v-if="drafts.has(undefined, file.path)" class="unsaved-dot" :title="t('draftBadge')" role="img" :aria-label="t('draftBadge')"></span>
-              <code>{{ file.path }}</code>
-            </RouterLink>
-          </li>
-        </ul>
-        <div class="actions dialog-actions"><button type="button" @click="emit('close')">{{ t('cancel') }}</button></div>
+        <FilePicker :paths="paths" :locale="locale" :label="t('importFileTree')" :search-label="t('searchFiles')"
+          :search-scope-label="t('searchEntireDataDirectory')" :location-label="t('importDirectoryLocation')"
+          :root-label="t('importDataDirectory')" :expand-label="name => t('expandImportDirectory', { name })"
+          :collapse-label="name => t('collapseImportDirectory', { name })" @select="select">
+          <template #options>
+            <div v-if="capabilities?.git" class="ignore-options">
+              <label class="checkbox-label">
+                <input v-model="includeIgnored" type="checkbox" :aria-describedby="includeIgnored ? ignoreHint : undefined" />
+                <span>{{ t('showGitIgnoredFiles') }}</span>
+              </label>
+              <p v-if="includeIgnored" :id="ignoreHint" class="muted">{{ t('gitIgnoredImportHint') }}</p>
+            </div>
+          </template>
+          <template #file-suffix="{ path }">
+            <span v-if="drafts.has(undefined, path)" class="unsaved-dot" :title="t('draftBadge')" role="img" :aria-label="t('draftBadge')"></span>
+            <span v-if="ignored.has(path)" class="muted badge">{{ t('gitIgnoredFile') }}</span>
+          </template>
+          <template #empty="{ searching }">
+            <p v-if="error" class="error" role="alert">{{ error() }}</p>
+            <p v-else-if="! files" role="status">{{ t('loadingImportFiles') }}</p>
+            <p v-else class="muted" role="status">{{ t(searching && files.length ? 'noMatchingImportFiles' : 'noImportFiles') }}</p>
+          </template>
+          <template #actions="{ selection, confirm }">
+            <div class="actions dialog-actions">
+              <button v-if="selection" type="button" class="primary" @click="confirm">
+                {{ t(selection === 'directory' ? 'openImportDirectory' : 'selectImportFile') }}
+              </button>
+              <button type="button" @click="emit('close')">{{ t('cancel') }}</button>
+            </div>
+          </template>
+        </FilePicker>
       </div>
     </dialog>
   </Teleport>
@@ -53,8 +77,6 @@ onBeforeUnmount(() => dialog.value?.close())
 <style scoped>
 .import-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.25rem; border: 1px solid var(--border); border-radius: .4rem; color: var(--color-fg); background: var(--surface); }
 .import-dialog::backdrop { background: rgb(0 0 0 / .65); }
-.import-files { list-style: none; padding: .15rem; max-height: min(45dvh, 20rem); overflow: auto; }
-.import-files a { display: flex; align-items: center; gap: .45rem; min-height: var(--control-height); padding: .35rem .5rem; border-radius: .25rem; overflow-wrap: anywhere; }
-.import-files a:is(:hover, :focus-visible) { background: var(--accent-soft); }
+.ignore-options, .badge { font-size: .875rem; }
 .dialog-actions { justify-content: end; }
 </style>
