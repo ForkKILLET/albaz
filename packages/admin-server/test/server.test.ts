@@ -203,6 +203,29 @@ describe('local admin HTTP API', () => {
     expect((await request('/imports')).body).toHaveLength(2)
   })
 
+  it('applies Git allowlists to import candidates even when files are tracked', async () => {
+    git(root, 'init', '-q', '-b', 'main')
+    await fs.writeFile(path.join(root, '.gitignore'), '/*\n!/data/\n/data/*\n!/data/notes/\n!/data/open.md\n/data/closed/\n!/data/closed/child.md\n')
+    await fs.writeFile(path.join(data, 'notes/.gitignore'), '*.md\n!keep.md\n')
+    await fs.mkdir(path.join(data, 'notes/.private'))
+    await fs.mkdir(path.join(data, 'closed'))
+    const files = ['root ignored.md', 'open.md', 'closed/child.md', 'notes/忽略.md', 'notes/keep.md', 'notes/tracked.md', 'notes/.private/source.md', '@albaz/internal.md']
+    for (const file of files) await fs.writeFile(path.join(data, file), '# Source')
+    await fs.symlink('notes/keep.md', path.join(data, 'link.md'))
+    git(root, 'add', '-f', '--', 'data/notes/tracked.md')
+    const entry = (path: string) => ({ path, mediaType: 'text/markdown' })
+    expect(await request('/imports')).toMatchObject({ status: 200, body: [entry('notes/keep.md'), entry('open.md')] })
+    expect(await request('/imports?includeIgnored=true')).toMatchObject({
+      status: 200, body: expect.arrayContaining([
+        entry('notes/keep.md'), entry('open.md'),
+        { ...entry('closed/child.md'), gitIgnored: true }, { ...entry('notes/tracked.md'), gitIgnored: true },
+        { ...entry('root ignored.md'), gitIgnored: true }, { ...entry('notes/忽略.md'), gitIgnored: true },
+      ]),
+    })
+    expect((await request('/imports?includeIgnored=true')).body).toHaveLength(6)
+    expect((await request('/imports?' + new URLSearchParams({ path: 'notes/忽略.md' }))).status).toBe(200)
+  })
+
   it('serves Typst resources as authenticated bytes without exposing hidden or outside paths', async () => {
     const saved = Buffer.from([0, 128, 255])
     await fs.writeFile(path.join(data, 'notes/font.bin'), saved)

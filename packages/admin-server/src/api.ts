@@ -39,6 +39,10 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     return result.data
   }
   const openGit = () => GitAdapter.open(options.dataDir)
+  const optionalGit = () => openGit().catch(cause => {
+    if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return undefined
+    throw cause
+  })
   const commitHash = (value: string | null) => {
     if (! value || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
     return value
@@ -93,10 +97,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     return new HttpBlogReader(endpoint, fetch, signal)
   }
   const capabilities = async (): Promise<AdminCapabilities> => {
-    const git = await openGit().then(() => true, cause => {
-      if (cause instanceof GitAdapterError && cause.code === 'git_repository_unavailable') return false
-      throw cause
-    })
+    const git = !! await optionalGit()
     const current = await deployment()
     return { workspaceId, autoCommit: autoCommit(current.settings), git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
       typstFonts: current.settings?.config.typst?.fonts,
@@ -183,7 +184,15 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       case 'GET /api/v1/status': return admin.getContentStatus()
       case 'GET /api/v1/imports': {
         const file = url.searchParams.get('path')
-        if (file === null) return admin.listImportableFiles()
+        if (file === null) {
+          const files = await admin.listImportableFiles()
+          const adapter = files.length ? await optionalGit() : undefined
+          if (! adapter) return files
+          const ignored = await adapter.pathsMatchingIgnoreRules(files.map(file => file.path))
+          return url.searchParams.get('includeIgnored') === 'true'
+            ? files.map(file => ignored.has(file.path) ? { ...file, gitIgnored: true } : file)
+            : files.filter(file => ! ignored.has(file.path))
+        }
         const parsed = ManifestRelativePath.safeParse(file)
         if (! parsed.success) throw new HttpError(400, 'invalid_request', 'Expected a path relative to the data directory')
         return admin.previewImport(parsed.data)

@@ -89,6 +89,20 @@ export class GitAdapter implements VersionControlAdapter {
     return path.posix.relative(this.scope, repoPath)
   }
 
+  async pathsMatchingIgnoreRules(paths: readonly string[]): Promise<Set<string>> {
+    if (! paths.length) return new Set()
+    // The picker uses ignore rules for visibility even when a file is tracked.
+    const input = paths.map(file => `./${this.repoPath(file)}\0`).join('')
+    try {
+      const output = await git(this.root, ['check-ignore', '--no-index', '-z', '--stdin'], undefined, input)
+      return new Set(output.toString('utf8').split('\0').filter(Boolean).map(file => this.dataPath(file.slice(2))))
+    }
+    catch (cause) {
+      if (exitCodeIs(cause, 1)) return new Set()
+      throw new GitAdapterError('git_failed', messageOf(cause), { cause })
+    }
+  }
+
   async status(): Promise<GitStatus> {
     const output = await this.run(['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '--no-renames', '--untracked-files=all', '--', this.scope])
     const status: GitStatus = { root: this.root, branch: null, head: null, upstream: null, ahead: null, behind: null, files: [], clean: true }
