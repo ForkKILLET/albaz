@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Favicon from '@albaz/frontend-shared/Favicon.vue'
 import AdminWorkspace from './components/AdminWorkspace.vue'
 import LanguageSwitch from './components/LanguageSwitch.vue'
 import { ApiError, createAdminClient } from './api'
@@ -105,6 +106,7 @@ void connect(true)
 </script>
 
 <template>
+  <Favicon />
   <AdminWorkspace v-if="client" :client="client">
     <template #session>
       <button v-if="scope" type="button" :disabled="connecting" @click="updatePairing">{{ t(remembered ? 'forgetBrowser' : 'rememberBrowser') }}</button>

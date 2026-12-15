@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, provide, useTemplateRef } from 'vue'
+import { computed, provide, ref, useTemplateRef } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
+import Favicon from '@albaz/frontend-shared/Favicon.vue'
 
 import Await from '#comp/utils/Await.vue'
 import { kHeaderEl, kPostStore, mustInject } from '#util/injections'
@@ -9,7 +10,11 @@ const header = useTemplateRef('header')
 
 const route = useRoute()
 const blogStore = mustInject(kPostStore)
-const manifest = blogStore.getManifest()
+const favicon = ref<string>()
+const manifest = blogStore.getManifest().then(data => {
+  if (data.blog.favicon) favicon.value = blogStore.resolveFavicon(data.blog.favicon)
+  return data
+})
 
 interface Crumb {
   segment: string
@@ -36,6 +41,7 @@ provide(kHeaderEl, header)
 </script>
 
 <template>
+  <Favicon :href="favicon" />
   <div class="root">
     <main>
       <nav class="crumb" aria-label="Breadcrumb">
@@ -51,9 +57,6 @@ provide(kHeaderEl, header)
 
       <Await :promise="manifest">
         <template #default="{ data }">
-          <Teleport v-if="data.blog.favicon" to="head">
-            <link rel="icon" :href="blogStore.resolveFavicon(data.blog.favicon)" />
-          </Teleport>
           <footer
             v-if="data.blog.footer?.html"
             class="blog-footer"

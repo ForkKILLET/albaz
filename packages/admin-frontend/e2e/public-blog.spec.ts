@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync, spawnSync } from 'node:child_process'
 import os from 'node:os'
+import { expectAlbazFavicon } from './favicon'
 
 test('public blog keeps filters collapsed and combines search with tags within the current folder', async ({ page }) => {
   const dist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))
@@ -138,6 +139,7 @@ for (const mode of ['build', 'browser'] as const) {
       await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/site/`)
       const link = page.getByRole('link', { name: 'Typst article' })
       await expect(link).toBeVisible()
+      await expectAlbazFavicon(page)
       expect(requests.some(url => /typst.*\.(?:wasm|js)$/.test(url))).toBe(false)
       expect(requests).not.toContain(`/site/data/${fontPath}`)
       await link.click()

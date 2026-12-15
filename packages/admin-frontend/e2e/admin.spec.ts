@@ -5,6 +5,7 @@ import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { expectAlbazFavicon } from './favicon'
 
 let root: string
 let stateRoot: string
@@ -784,6 +785,7 @@ test('edits blog settings locally and preserves a conflicting draft', async ({ p
   await expect(settings.getByLabel('Blog title')).toHaveValue('Renamed blog')
   await expect(settings.getByRole('button', { name: 'Save' })).toBeDisabled()
   expect(JSON.parse(await fs.readFile(manifestPath, 'utf8')).blog).toEqual({ title: 'Renamed blog', favicon: '/favicon.ico' })
+  await expectAlbazFavicon(page)
   await favicon.clear()
   await settings.getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => JSON.parse(await fs.readFile(manifestPath, 'utf8')).blog).toEqual({ title: 'Renamed blog' })
@@ -2581,6 +2583,7 @@ test('serves the same app and API through development middleware', async ({ page
   expect(new URL(launchUrl).hostname).toBe('localhost')
   await page.goto(launchUrl)
   await expect(page.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  await expectAlbazFavicon(page)
   expect(await page.evaluate(() => [...document.scripts].some(script => script.src.includes('/@vite/client')))).toBe(true)
 })
 

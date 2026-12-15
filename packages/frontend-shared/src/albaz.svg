@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Albaz</title>
+  <defs>
+    <linearGradient id="face" x1="7" y1="121" x2="121" y2="7" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#884de9"/>
+      <stop offset=".55" stop-color="#199ffa"/>
+      <stop offset="1" stop-color="#45e3f4"/>
+    </linearGradient>
+    <linearGradient id="shadow" x1="11" y1="117" x2="72" y2="72" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#dc408f"/>
+      <stop offset=".52" stop-color="#9637cb"/>
+      <stop offset="1" stop-color="#4836be"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="8" y1="120" x2="120" y2="8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4d36ca"/>
+      <stop offset=".48" stop-color="#5454eb"/>
+      <stop offset="1" stop-color="#168ff5"/>
+    </linearGradient>
+    <style>
+      .ink { stroke: #33355a }
+      @media (prefers-color-scheme: dark) { .ink { stroke: #d8dcff } }
+      @media (max-width: 23px) {
+        .ink { display: none }
+        .scale { transform: rotate(-45deg) scale(1.06, 1.6) rotate(45deg); transform-origin: center }
+      }
+    </style>
+  </defs>
+  <g class="ink" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 14h0m13 0h35 M12 29h0m13 0h24 M12 44h0m13 0h13"/>
+    <path d="M79 98l-9 9 9 9 M97 96l-6 22 M109 98l9 9-9 9"/>
+  </g>
+  <g class="scale">
+    <path fill="url(#edge)" d="M6 122Q28 88 41 62Q45 55 53 51L122 6Q97 46 84 73Q81 79 75 82Q49 92 6 122Z"/>
+    <path fill="url(#face)" d="M6 122Q28 88 41 62Q45 55 53 51L122 6 60 68Z"/>
+    <path fill="url(#shadow)" d="M6 122 60 68Q70 74 80.25 78.25Q78 80.5 75 82Q49 92 6 122Z"/>
+    <path fill="#89f0ff" d="M6 122 51 66Q55 61 62 56L122 6Z"/>
+  </g>
+</svg>
