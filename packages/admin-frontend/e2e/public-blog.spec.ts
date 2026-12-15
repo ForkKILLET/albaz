@@ -54,6 +54,7 @@ test('public blog keeps filters collapsed and combines search with tags within t
     const release = page.getByRole('link', { name: 'Release notes' })
     await expect(search).toBeHidden()
     await expect(start).toBeVisible()
+    await expect(page).toHaveTitle('Albaz')
     const count = page.getByText('We have 3 posts.', { exact: true })
     const countBox = (await count.boundingBox())!
     const toggleBox = (await toggle.boundingBox())!

@@ -24,6 +24,7 @@ const renderStartupError = (target: HTMLElement, error: unknown) => {
 }
 
 const main = async (target: HTMLElement) => {
+  if (import.meta.env.DEV) document.title += ' [dev]'
   const config = await loadRuntimeConfig()
   const blogStore = new PostStore(new Fetcher(config.dataEndpoint), config.typst)
   const i18n = createI18n({

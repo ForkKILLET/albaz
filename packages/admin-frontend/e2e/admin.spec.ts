@@ -3088,6 +3088,7 @@ test('serves the same app and API through development middleware', async ({ page
   expect(new URL(launchUrl).hostname).toBe('localhost')
   await page.goto(launchUrl)
   await expect(page.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  await expect(page).toHaveTitle('Albaz Admin [dev]')
   await expectAlbazFavicon(page)
   expect(await page.evaluate(() => [...document.scripts].some(script => script.src.includes('/@vite/client')))).toBe(true)
 })

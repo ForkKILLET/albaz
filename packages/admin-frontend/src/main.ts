@@ -40,7 +40,7 @@ const router = createRouter({
 const i18n = createAdminI18n(resolveLocale(localStorage.getItem(localeKey), navigator.languages))
 watch(i18n.global.locale, locale => {
   document.documentElement.lang = locale
-  document.title = i18n.global.t('appTitle')
+  document.title = i18n.global.t('appTitle') + (import.meta.env.DEV ? ' [dev]' : '')
 }, { immediate: true })
 
 createApp(App, { initialToken: session.token }).use(router).use(i18n).mount('#app')
