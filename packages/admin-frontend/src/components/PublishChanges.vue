@@ -120,7 +120,7 @@ const recheck = async (waitForLive = false) => {
           <dt>{{ t('publicationGitStage') }}</dt>
           <dd>
             <p v-if="error || dirty" class="error" role="alert">
-              <template v-if="dirty">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('pendingChanges') }}</RouterLink></template>
+              <template v-if="dirty">{{ t('publicationNeedsCommit') }} <RouterLink :to="{ name: 'versions' }">{{ t('workspace') }}</RouterLink></template>
               <template v-else>{{ error?.() }}</template>
             </p>
             <p v-else role="status" :class="result ? 'clean' : ! reviewed && ! checking ? 'muted' : undefined">

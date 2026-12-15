@@ -21,7 +21,7 @@ const article = computed(() => capabilities.value?.publish && snapshot.value?.ma
   <template v-if="capabilities?.git || capabilities?.projectSettings">
     <nav :aria-label="t('versions')" class="section-tabs">
       <RouterLink v-if="capabilities.git" :to="{ name: 'versions' }" custom v-slot="{ href, navigate }">
-        <a :href="href" class="section-tab" :aria-current="view === 'pending' ? 'page' : undefined" @click="navigate">{{ t('pendingChanges') }}</a>
+        <a :href="href" class="section-tab" :aria-current="view === 'pending' ? 'page' : undefined" @click="navigate">{{ t('workspace') }}</a>
       </RouterLink>
       <RouterLink v-if="capabilities.git" :to="{ name: 'versions', query: { view: 'history' } }" custom v-slot="{ href, navigate }">
         <a :href="href" class="section-tab" :aria-current="view === 'history' ? 'page' : undefined" @click="navigate">{{ t('commitHistory') }}</a>

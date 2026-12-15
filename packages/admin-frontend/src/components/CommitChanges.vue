@@ -4,11 +4,12 @@ import type { CommitChanges } from '@albaz/admin-core/models'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import { postLocation } from '../post-route'
-import CommitFileDiff from './CommitFileDiff.vue'
+import FileDiff from './FileDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
 
 const props = defineProps<{ hash: string, postId?: string, focusedPost?: string }>()
 const { client, snapshot } = useAdmin()
+const loadPatch = (path: string) => client.commitPatch(props.hash, path)
 const { t, describeError } = useAdminI18n()
 const changes = shallowRef<CommitChanges>()
 const error = shallowRef<UiMessage>()
@@ -35,20 +36,20 @@ onMounted(async () => {
         <MetadataDiff v-if="post.metadataChanged" :before="post.before" :after="post.after" />
         <section v-if="post.files.length" class="diff-stack" :aria-label="t('contentDiff')">
           <span>{{ t('contentDiff') }}</span>
-          <CommitFileDiff v-for="file in post.files" :key="file.path" :hash="hash" :file="file" />
+          <FileDiff v-for="file in post.files" :key="file.path" :file="file" :load-patch="loadPatch" />
         </section>
       </section>
       <template v-if="! postId">
         <MetadataDiff v-if="changes.blog" :before="changes.blog.before" :after="changes.blog.after" :label="t('settingsBlog')" />
         <section v-if="changes.manifest" class="diff-stack" :aria-label="t('indexDiff')">
           <span>{{ t('indexDiff') }}</span>
-          <CommitFileDiff :hash="hash" :file="changes.manifest" />
+          <FileDiff :file="changes.manifest" :load-patch="loadPatch" />
         </section>
       </template>
       <details v-if="! postId && changes.otherFiles.length" :open="! posts.length || undefined" class="other-files">
         <summary>{{ t('commitOtherFiles') }}</summary>
         <div class="diff-stack">
-          <CommitFileDiff v-for="file in changes.otherFiles" :key="file.path" :hash="hash" :file="file" />
+          <FileDiff v-for="file in changes.otherFiles" :key="file.path" :file="file" :load-patch="loadPatch" />
         </div>
       </details>
       <RouterLink v-if="postId" :to="{ name: 'versions', query: { view: 'history', commit: hash } }">{{ t('openWholeCommit') }}</RouterLink>

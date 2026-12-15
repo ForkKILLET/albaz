@@ -132,6 +132,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     gitLog,
     commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
+    workspacePatch: (file: string) => json<{ patch: string }>('/git/workspace/patch?' + new URLSearchParams({ file })),
     planReword: (hash: string) => json<CommitRewordPlan>('/git/commit/reword?' + new URLSearchParams({ hash })),
     reword: async (hash: string, body: AdminReword) => {
       const result = await json<CommitRewordResult>('/git/commit/reword?' + new URLSearchParams({ hash }), 'POST', body)
