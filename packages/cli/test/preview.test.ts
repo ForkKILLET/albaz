@@ -95,7 +95,6 @@ describe('preview server', () => {
     const service = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
-      dataMode: 'direct',
       distMode: 'vite',
     })
     const { server } = service
@@ -105,6 +104,8 @@ describe('preview server', () => {
       if (! address || typeof address === 'string') throw new Error('Missing preview server address')
 
       const response = await fetch(`http://127.0.0.1:${address.port}/assets/app.js`)
+      const runtime = await fetch(`http://127.0.0.1:${address.port}/@albaz/runtime.json`)
+      expect(await runtime.json()).toMatchObject({ dataEndpoint: './data' })
 
       expect(response.status).toBe(200)
       expect(await response.text()).toBe('export const ready = true')

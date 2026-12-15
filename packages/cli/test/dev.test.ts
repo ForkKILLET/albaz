@@ -131,7 +131,7 @@ describe('dev server', () => {
     const manifest = { version: 1, blog: { title: 'Blog from cwd' }, posts: [] }
     await fs.writeFile('data/@albaz/index.json', JSON.stringify(manifest))
 
-    const service = await startDevServer({ host: '127.0.0.1', port: 0, dataMode: 'static', viteRoot: './renderer' })
+    const service = await startDevServer({ host: '127.0.0.1', port: 0, viteRoot: './renderer' })
     try {
       const address = service.server.address()
       if (! address || typeof address === 'string') throw new Error('Missing dev server address')

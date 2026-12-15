@@ -55,17 +55,20 @@ describe('CLI defaults', () => {
     expect(viteRoot).toBe('./renderer')
   })
 
+  it('leaves serving modes unset until project configuration is available', () => {
+    expect(getCommand('dev').opts().dataMode).toBeUndefined()
+    expect(getCommand('preview').opts().dataMode).toBeUndefined()
+  })
+
   it('keeps dev defaults independent from preview defaults', () => {
     expect(getCommand('dev').opts()).toMatchObject({
       host: 'localhost',
       port: 1800,
-      dataMode: 'static',
     })
 
     expect(getCommand('preview').opts()).toMatchObject({
       host: 'localhost',
       port: 1801,
-      dataMode: 'direct',
       distMode: 'auto',
     })
     expect(getCommand('admin').opts()).toEqual({ port: 1802 })
