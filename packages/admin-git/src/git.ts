@@ -14,13 +14,14 @@ import { suggestCommitMessage } from './mutation'
 
 const execute = promisify(execFile)
 
-export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal, input?: string | Buffer): Promise<Buffer> => {
+export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal, input?: string | Buffer, index?: string): Promise<Buffer> => {
   // Resolve the repository from the data directory, not an inherited Git index.
   const env = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
   if (signal) Object.assign(env, { GIT_TERMINAL_PROMPT: '0' })
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) {
     delete (env as NodeJS.ProcessEnv)[key]
   }
+  if (index) Object.assign(env, { GIT_INDEX_FILE: index })
   const execution = execute('git', [...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), '-C', cwd, ...args], {
     env, signal, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024,
   })
@@ -81,7 +82,7 @@ export class GitAdapter implements VersionControlAdapter {
     return path.relative(this.root, this.dataRoot).split(path.sep).join('/') || '.'
   }
 
-  private repoPath(contentPath: string): string {
+  repoPath(contentPath: string): string {
     return path.posix.join(this.scope, ManifestRelativePath.parse(contentPath))
   }
 
@@ -156,7 +157,7 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
-  private async assertFilePath(file: string): Promise<void> {
+  async assertFilePath(file: string): Promise<void> {
     const target = path.join(this.root, this.repoPath(file))
     let candidate = target
     while (true) {

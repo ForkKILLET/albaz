@@ -42,7 +42,7 @@ import { extractMarkdownLinks } from '../../markdown'
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && 'code' in error
 
-const serializeManifest = (manifest: ManifestV1): Uint8Array =>
+export const serializeManifest = (manifest: ManifestV1): Uint8Array =>
   Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)
 
 const schemaIssues = (issues: readonly { message: string, path: PropertyKey[] }[]): ValidationIssue[] =>

@@ -3,7 +3,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { GitAdapter, GitAdapterError } from '../src/index'
+import { GitAdapter, GitAdapterError, prepareBlogCommit } from '../src/index'
+import { openFileSystemRepository } from '@albaz/admin-core'
 import { MANIFEST_PATH } from '@albaz/schema'
 
 describe('Git adapter', () => {
@@ -31,6 +32,69 @@ describe('Git adapter', () => {
     expect((await adapter.status()).clean).toBe(false)
     expect((await adapter.log(1))[0].subject).toBe('Initial')
     await expect(adapter.prepare(['post.md'])).rejects.toBeInstanceOf(GitAdapterError)
+  })
+
+  it('isolates settings in single-line JSON across HEAD, the index and the working tree', async () => {
+    const data = path.join(root, 'blog')
+    const file = path.join(data, MANIFEST_PATH)
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    const write = (title: string, tag: string) => fs.writeFile(file, JSON.stringify({
+      version: 1, blog: { title, extra: true }, posts: [], extension: tag,
+    }))
+    await write('Before', 'original')
+    git('add', '.')
+    git('commit', '-qm', 'Add blog')
+    await write('Before', 'staged')
+    await fs.writeFile(path.join(root, 'post.md'), 'staged post')
+    git('add', '.')
+    await write('After', 'local')
+    const adapter = await GitAdapter.open(data)
+    const repository = await openFileSystemRepository({ dataDir: data })
+    const snapshot = await repository.readManifest()
+    const { commit } = await prepareBlogCommit(adapter, snapshot)
+    expect(await commit(snapshot, 'Settings')).toMatchObject({ state: 'committed', paths: [MANIFEST_PATH] })
+    const blog = { title: 'After', extra: true }
+    expect(JSON.parse(git('show', 'HEAD:blog/' + MANIFEST_PATH))).toMatchObject({ blog, extension: 'original' })
+    expect(JSON.parse(git('show', ':blog/' + MANIFEST_PATH))).toMatchObject({ blog, extension: 'staged' })
+    expect(await repository.readManifest()).toEqual(snapshot)
+    expect(git('show', 'HEAD:post.md')).toBe('before')
+    expect(git('show', ':post.md')).toBe('staged post')
+    expect((await prepareBlogCommit(adapter, snapshot)).plan.settingsChanged).toBe(false)
+  })
+
+  it('protects staged settings, rechecks icon bytes and releases the index after failed commits', async () => {
+    await fs.mkdir(path.join(root, '@albaz'))
+    const icon = path.join(root, 'logo.svg')
+    const write = (title: string) => fs.writeFile(path.join(root, MANIFEST_PATH), JSON.stringify({
+      version: 1, blog: { title, favicon: 'logo.svg' }, posts: [],
+    }))
+    await write('Before')
+    git('add', '.')
+    git('commit', '-qm', 'Initial manifest')
+    const head = git('rev-parse', 'HEAD')
+    const adapter = await GitAdapter.open(root)
+    const repository = await openFileSystemRepository({ dataDir: root })
+    await write('Staged')
+    git('add', MANIFEST_PATH)
+    await write('Local')
+    await fs.writeFile(icon, 'v1')
+    const snapshot = await repository.readManifest()
+    const attempt = async () => (await prepareBlogCommit(adapter, snapshot)).commit(snapshot, 'Update')
+    await expect(attempt()).rejects.toMatchObject({ code: 'git_blog_staged' })
+    expect(JSON.parse(git('show', ':' + MANIFEST_PATH)).blog.title).toBe('Staged')
+    git('restore', '--staged', MANIFEST_PATH)
+    const reviewed = await prepareBlogCommit(adapter, snapshot)
+    await fs.writeFile(icon, 'v2')
+    await expect(reviewed.commit(snapshot, 'Update')).rejects.toMatchObject({ code: 'git_commit_plan_stale' })
+    const hook = path.join(root, '.git/hooks/pre-commit')
+    await fs.mkdir(path.dirname(hook), { recursive: true })
+    await fs.writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    await expect(attempt()).rejects.toMatchObject({ code: 'git_failed' })
+    expect(git('rev-parse', 'HEAD')).toBe(head)
+    expect(git('diff', '--cached')).toBe('')
+    await fs.unlink(hook)
+    expect(await attempt()).toMatchObject({ paths: [MANIFEST_PATH, 'logo.svg'] })
+    expect(git('show', 'HEAD:logo.svg')).toBe('v2')
   })
 
   it('groups historical file and metadata changes by stable ID, including moves', async () => {

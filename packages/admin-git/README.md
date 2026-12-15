@@ -13,6 +13,8 @@ const reader = await git.reader('HEAD')
 
 `withGitCommit(repository, git, message, sync?)` 包装 repository 的写入事务，在实际写入前检查受影响的 Git 路径，写入后核对 revision 并只提交相应文件。CLI 与 HTTP 管理服务共用此实现；Git 提交失败由 `GitCommitError` 报告已完成的数据修改，不回滚事务。
 
+`prepareBlogCommit` 单独检查博客设置与数据目录中的 favicon。提交时从 HEAD 和暂存区各生成一份只替换 `blog` 的清单，保留文章等其他改动；遇到另行暂存的冲突版本时拒绝覆盖。不改写工作区，也不删除旧图标。
+
 `GitPublishAdapter` 实现独立的 `PublishAdapter<GitPublishPlan>` 能力：
 
 ```ts
