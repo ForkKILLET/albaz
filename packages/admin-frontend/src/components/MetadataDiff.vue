@@ -69,10 +69,10 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
 </script>
 
 <template>
-  <section v-if="rows.length" class="fields metadata-changes" :aria-label="label ?? t('metadataDiff')">
+  <section v-if="rows.length" class="diff-stack" :aria-label="label ?? t('metadataDiff')">
     <div class="actions diff-heading">
       <button type="button" class="disclosure" :aria-expanded="expanded" :aria-controls="panelId" @click="expanded = ! expanded">
-        <strong>{{ label ?? t('metadataDiff') }}</strong>
+        {{ label ?? t('metadataDiff') }}
       </button>
       <div v-show="expanded" class="button-group diff-modes" role="group" :aria-label="t('metadataDiffMode')">
         <button type="button" :aria-pressed="mode === 'fields'" @click="mode = 'fields'">{{ t('metadataFieldsMode') }}</button>
@@ -127,11 +127,10 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
 </template>
 
 <style scoped>
-.metadata-changes { gap: .45rem; margin-block: .25rem; }
 table { width: 100%; border-collapse: collapse; text-align: start; font-size: .875rem; }
 .diff-heading { justify-content: space-between; }
 .disclosure { min-height: 1.75rem; border: 0; padding-block: 0; padding-inline-end: 0; background: transparent; text-align: start; overflow-wrap: anywhere; }
-.diff-modes { --group-control-height: 1.75rem; }
+.diff-modes { --group-control-height: calc(1.75rem - 2px); }
 .diff-modes button { padding: .2rem .55rem; font-size: .8rem; }
 th, td { vertical-align: top; border-block-end: 1px solid var(--border); padding: .35rem .5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 th:first-child { width: 1%; }

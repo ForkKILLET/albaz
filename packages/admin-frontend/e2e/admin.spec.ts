@@ -2319,6 +2319,16 @@ test('reviews and commits saved files without pulling in unrelated staged work',
   await expect(modified.first()).toBeVisible()
   await expect(page.getByRole('row', { name: /Content revision/ })).toBeVisible()
   await expect(page.getByRole('region', { name: '@albaz/index.json' })).toHaveCount(0)
+  const metadata = page.getByRole('button', { name: 'Welcome to Albaz', exact: true })
+  await metadata.click()
+  const rows = await page.locator('.pending-list .diff-heading button.disclosure, .pending-list summary').evaluateAll(items =>
+    items.map(item => {
+      const { top, bottom } = item.getBoundingClientRect()
+      return { top, bottom, weight: getComputedStyle(item.firstElementChild ?? item).fontWeight }
+    }))
+  expect(rows).toHaveLength(3)
+  expect(rows.map(row => row.weight)).toEqual(['400', '400', '400'])
+  expect(rows[1].top - rows[0].bottom).toBeCloseTo(rows[2].top - rows[1].bottom)
   await page.getByText('posts/welcome.md', { exact: true }).click()
   const diff = page.getByRole('region', { name: 'posts/welcome.md' })
   const addition = diff.locator('.diff-added')

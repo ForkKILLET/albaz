@@ -21,33 +21,35 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="fields commit-detail">
+  <div class="diff-stack commit-detail">
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-else-if="! changes" role="status">{{ t('loading') }}</p>
     <template v-else>
       <p v-if="! posts.length && (postId || ! changes.otherFiles.length && ! changes.manifest)" class="muted">{{ t('diffNoChanges') }}</p>
-      <section v-for="post in posts" :key="post.id" class="fields article-change" :aria-label="post.title">
+      <section v-for="post in posts" :key="post.id" class="diff-stack" :aria-label="post.title">
         <div v-if="! postId" class="actions article-heading">
           <strong>{{ post.title }}</strong>
           <span v-if="post.id === focusedPost" class="muted">{{ t('publicationFocusedPost') }}</span>
           <RouterLink v-if="routes.has(post.id)" :to="postLocation(routes.get(post.id)!)">{{ t('openPost') }}</RouterLink>
         </div>
         <MetadataDiff v-if="post.metadataChanged" :before="post.before" :after="post.after" />
-        <section v-if="post.files.length" class="fields diff-section" :aria-label="t('contentDiff')">
-          <strong>{{ t('contentDiff') }}</strong>
+        <section v-if="post.files.length" class="diff-stack" :aria-label="t('contentDiff')">
+          <span>{{ t('contentDiff') }}</span>
           <CommitFileDiff v-for="file in post.files" :key="file.path" :hash="hash" :file="file" />
         </section>
       </section>
       <template v-if="! postId">
         <MetadataDiff v-if="changes.blog" :before="changes.blog.before" :after="changes.blog.after" :label="t('settingsBlog')" />
-        <section v-if="changes.manifest" class="fields diff-section" :aria-label="t('indexDiff')">
-          <strong>{{ t('indexDiff') }}</strong>
+        <section v-if="changes.manifest" class="diff-stack" :aria-label="t('indexDiff')">
+          <span>{{ t('indexDiff') }}</span>
           <CommitFileDiff :hash="hash" :file="changes.manifest" />
         </section>
       </template>
       <details v-if="! postId && changes.otherFiles.length" :open="! posts.length || undefined" class="other-files">
         <summary>{{ t('commitOtherFiles') }}</summary>
-        <CommitFileDiff v-for="file in changes.otherFiles" :key="file.path" :hash="hash" :file="file" />
+        <div class="diff-stack">
+          <CommitFileDiff v-for="file in changes.otherFiles" :key="file.path" :hash="hash" :file="file" />
+        </div>
       </details>
       <RouterLink v-if="postId" :to="{ name: 'versions', query: { view: 'history', commit: hash } }">{{ t('openWholeCommit') }}</RouterLink>
     </template>
@@ -56,10 +58,6 @@ onMounted(async () => {
 
 <style scoped>
 .commit-detail { margin-block-start: .65rem; padding-inline-start: .75rem; border-inline-start: 1px solid var(--border); }
-.article-change { gap: .65rem; }
-.diff-section { gap: .35rem; }
 .article-heading a { margin-inline-start: auto; }
-summary { cursor: pointer; }
-details[open] > summary { margin-block-end: .45rem; }
-.other-files > details { margin-block: .4rem; margin-inline-start: .75rem; }
+.other-files > .diff-stack { margin-block-start: .5rem; margin-inline-start: 1.75rem; }
 </style>

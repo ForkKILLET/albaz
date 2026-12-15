@@ -77,16 +77,16 @@ onMounted(load)
       <p v-if="! plan.branch" class="error">{{ t('checkoutBranch') }}</p>
       <p v-else class="muted">{{ t('currentBranch') }}: <code>{{ plan.branch }}</code></p>
       <p v-if="! plan.files.length" class="muted">{{ t('noPendingChanges') }}</p>
-      <ul v-else class="pending-list">
-        <li v-for="file in plan.files" :key="file.path">
-          <div v-if="file.path === MANIFEST_PATH && plan.manifestDiff" class="fields pending-manifest">
+      <ul v-else class="diff-stack pending-list">
+        <li v-for="file in plan.files" :key="file.path" class="diff-stack">
+          <template v-if="file.path === MANIFEST_PATH && plan.manifestDiff">
             <MetadataDiff :before="plan.manifestDiff.before?.blog" :after="plan.manifestDiff.after.blog" :label="t('settingsBlog')" />
             <MetadataDiff v-for="post in manifestPosts" :key="post.id" :before="post.before" :after="post.after" :label="post.title" />
             <details @toggle="rawManifest = ($event.currentTarget as HTMLDetailsElement).open">
               <summary>{{ t('indexDiff') }} · <code>{{ file.path }}</code></summary>
               <UnifiedDiff v-if="rawManifest" :patch="file.patch" :label="file.path" class="pending-diff" />
             </details>
-          </div>
+          </template>
           <details v-else>
             <summary>
               <AppIcon v-if="! file.blocked" :name="`diff-${fileKind(file.worktree)}`" :label="t(fileLabels[fileKind(file.worktree)])"
@@ -113,12 +113,7 @@ onMounted(load)
 
 <style scoped>
 .pending-heading { justify-content: space-between; }
-.pending-list { list-style: none; padding: 0; }
-.pending-list li { border-block-start: 1px solid var(--border); }
-.pending-list details { padding-block: .75rem; }
-.pending-manifest { padding-block-start: .75rem; }
-.pending-manifest > details { padding-block-start: 0; }
-summary { cursor: pointer; overflow-wrap: anywhere; }
+.pending-list { list-style: none; padding: .75rem 0 0; border-block-start: 1px solid var(--border); }
 .pending-list summary .small { margin-inline-start: .65rem; font-size: .85rem; }
 .file-kind { margin-inline: .25rem; vertical-align: -.15em; }
 .file-kind.added { color: var(--success); }

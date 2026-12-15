@@ -20,10 +20,14 @@ const { t } = useAdminI18n()
     <p v-if="! comparison.remote || ! comparison.local" class="muted">
       {{ t('diffAbsentVersion', { version: comparison.remote ? t('latestOnDisk') : remoteLabel }) }}
     </p>
-    <section class="fields">
+    <section class="diff-stack">
       <h3>{{ t('content') }}</h3>
       <UnifiedDiff :label="t('content')" :before="comparison.remote?.content.text" :after="comparison.local?.content.text" />
     </section>
     <MetadataDiff :before="comparison.remote?.post" :after="comparison.local?.post" />
   </div>
 </template>
+
+<style scoped>
+h3 { font: inherit; }
+</style>
