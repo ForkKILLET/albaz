@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { provide, ref } from 'vue'
 import Favicon from '@albaz/frontend-shared/Favicon.vue'
 import AdminWorkspace from './components/AdminWorkspace.vue'
 import LanguageSwitch from './components/LanguageSwitch.vue'
 import { ApiError, createAdminClient } from './api'
 import type { AdminClient } from './api'
+import { sessionContext } from './context'
 import { clearRemembered, clearSession, getRemembered, saveRemembered, saveSession } from './session'
 import { useAdminI18n, type UiMessage } from './i18n'
 
@@ -94,6 +95,7 @@ const updatePairing = async () => {
       client.value = undefined
       activeCredential = ''
       remembered.value = false
+      remember.value = false
       feedback.value = message('sessionForgotten')
     }
     else await rememberBrowser(client.value)
@@ -102,15 +104,19 @@ const updatePairing = async () => {
   finally { connecting.value = false }
 }
 
+provide(sessionContext, {
+  get canRemember() { return !! scope.value },
+  get remembered() { return remembered.value },
+  get busy() { return connecting.value },
+  updatePairing,
+})
+
 void connect(true)
 </script>
 
 <template>
   <Favicon />
   <AdminWorkspace v-if="client" :client="client">
-    <template #session>
-      <button v-if="scope" type="button" :disabled="connecting" @click="updatePairing">{{ t(remembered ? 'forgetBrowser' : 'rememberBrowser') }}</button>
-    </template>
     <template #session-feedback><p v-if="error" role="alert" class="error">{{ error() }}</p></template>
   </AdminWorkspace>
   <main v-else class="session-panel">

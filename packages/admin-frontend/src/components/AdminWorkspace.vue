@@ -16,6 +16,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 const props = defineProps<{ client: AdminClient }>()
 const { t, n, describeError } = useAdminI18n()
 const route = useRoute()
+const sessionSettings = computed(() => route.name === 'settings' && route.query.view === 'session')
 const postSegments = computed(() => route.name === 'edit' || route.name === 'deployed-post' ? route.params.routePath as string[] : [])
 const section = computed(() => {
   switch (route.name) {
@@ -113,8 +114,9 @@ onUnmounted(() => headerObserver?.disconnect())
         <template v-else-if="route.name !== 'posts'"><span>/</span><span aria-current="page">{{ t(route.name === 'import' ? 'importPost' : section === 'posts' ? 'newCrumb' : section) }}</span></template>
       </nav>
       <div class="actions header-actions">
-        <span class="session-indicator"><span class="status-dot"></span>{{ t('localSession') }}</span>
-        <slot name="session" />
+        <RouterLink class="session-indicator" :to="{ name: 'settings', query: { view: 'session' } }">
+          <span class="status-dot"></span>{{ t('localSession') }}
+        </RouterLink>
         <LanguageSwitch />
       </div>
     </header>
@@ -141,7 +143,7 @@ onUnmounted(() => headerObserver?.disconnect())
           <IconButton icon="x" :label="t('dismiss')" @click="notice = undefined" />
         </div>
         <div v-if="loading" role="status">{{ t('loading') }}</div>
-        <div v-else-if="error && (route.name !== 'overview' || ! capabilities)" class="fields">
+        <div v-else-if="error && ! sessionSettings && (route.name !== 'overview' || ! capabilities)" class="fields">
           <p role="alert" class="error">{{ error() }}</p>
           <button @click="load">{{ t('retry') }}</button>
         </div>

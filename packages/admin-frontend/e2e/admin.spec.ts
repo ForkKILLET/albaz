@@ -351,6 +351,8 @@ test('can inspect an invalid manifest from Overview', async ({ page }) => {
   const valid = await fs.readFile(manifestPath)
   await fs.writeFile(manifestPath, '{ invalid')
   await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Local session' }).click()
+  await expect(page.getByRole('region', { name: 'Session', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(page.getByText('Invalid index JSON', { exact: true })).toBeVisible()
   await fs.writeFile(manifestPath, valid)
@@ -713,6 +715,28 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   await expect(page.getByRole('button', { name: 'Commit changes' })).toBeEnabled()
 })
 
+test('manages a temporary session and shows running versions in Settings', async ({ page }) => {
+  await page.goto(launchUrl)
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Remember this browser' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Session', exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings\?view=session$/)
+  const session = page.getByRole('region', { name: 'Session', exact: true })
+  await expect(session.getByRole('heading', { name: 'Temporary session' })).toBeVisible()
+  await expect(session.locator('code')).toHaveText([
+    new URL(launchUrl).origin,
+    ...await Promise.all(['admin-frontend', 'admin-server', 'cli'].map(async name =>
+      JSON.parse(await fs.readFile(new URL(`../../${name}/package.json`, import.meta.url), 'utf8')).version)),
+  ])
+  await session.getByRole('button', { name: 'Remember this browser' }).click()
+  await expect(session.getByRole('heading', { name: 'This browser is remembered' })).toBeVisible()
+  await page.reload()
+  await expect(session.getByRole('button', { name: 'Forget this browser' })).toBeVisible()
+  page.once('dialog', dialog => dialog.dismiss())
+  await session.getByRole('button', { name: 'Forget this browser' }).click()
+  await expect(session.getByRole('heading', { name: 'This browser is remembered' })).toBeVisible()
+})
+
 test('remembers one project across restarts and tabs and revokes the browser credential', async ({ page, context }) => {
   const launch = new URL(launchUrl)
   const { origin, port } = launch
@@ -721,6 +745,7 @@ test('remembers one project across restarts and tabs and revokes the browser cre
   await page.getByText('Remember this browser', { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Remember this browser' })).toBeChecked()
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('link', { name: 'Local session' }).click()
   await expect(page.getByRole('button', { name: 'Forget this browser' })).toBeVisible()
   const tab = await context.newPage()
   await tab.goto(origin)
@@ -738,6 +763,7 @@ test('remembers one project across restarts and tabs and revokes the browser cre
   await startAdmin([...args, '--config', config])
   await tab.reload()
   await expect(tab.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
+  await tab.getByRole('link', { name: 'Local session' }).click()
   tab.once('dialog', dialog => dialog.accept())
   await tab.getByRole('button', { name: 'Forget this browser' }).click()
   await expect(tab.getByRole('status').filter({ hasText: 'browser was disconnected' })).toBeVisible()

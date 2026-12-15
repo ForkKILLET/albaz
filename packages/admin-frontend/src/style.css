@@ -89,6 +89,7 @@ code { font-size: inherit; }
 .crumb { display: flex; flex-wrap: wrap; gap: .25rem .45rem; align-items: baseline; min-width: 0; font-size: .9rem; overflow-wrap: anywhere; }
 .header-actions { margin-inline-start: auto; }
 .session-indicator { color: var(--muted); font-size: .85rem; display: flex; gap: .4rem; align-items: center; }
+.session-indicator:hover { color: var(--link); text-decoration: underline; }
 .status-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--success); }
 .workspace-main { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
 .workspace-main.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }

@@ -21,6 +21,19 @@ export interface AdminContext {
 }
 
 export const adminContext: InjectionKey<AdminContext> = Symbol('admin')
+export const sessionContext: InjectionKey<{
+  canRemember: boolean
+  remembered: boolean
+  busy: boolean
+  updatePairing(): Promise<void>
+}> = Symbol('admin-session')
+
+export const useSession = () => {
+  const session = inject(sessionContext)
+  if (! session) throw new Error('Missing session context')
+  return session
+}
+
 export const useAdmin = () => {
   const context = inject(adminContext)
   if (! context) throw new Error('Missing admin context')
