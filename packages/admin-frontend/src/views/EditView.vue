@@ -418,7 +418,7 @@ const save = async (commit = false, summary?: string, versions?: CommitVersions)
   addTag(tagInput.value)
   validation.value = {}
   error.value = undefined
-  const reviewSaved = commit && !! id.value && pendingCommit.value?.files.some(file => file.staging)
+  const reviewSaved = commit && id.value && pendingCommit.value?.files.some(file => file.staging) ? pendingCommit.value : undefined
   const commitOptions = reviewSaved ? { commit: false } : { commit, ...(summary === undefined ? {} : { message: summary }) }
   const command = props.importPath !== undefined
     ? AdminImportPost.safeParse({ expectedManifestRevision: creationRevision.value, expectedContentRevision: importRevision.value,
@@ -439,6 +439,11 @@ const save = async (commit = false, summary?: string, versions?: CommitVersions)
   toast.value = undefined
   try {
     if (! await persistDraft()) return
+    if (reviewSaved && id.value && (await client.pendingCommit(id.value)).revision !== reviewSaved.revision) {
+      await refreshPendingCommit()
+      error.value = message('pendingChanged')
+      return
+    }
     let result: MutationResult
     let createdId: string | undefined
     if (isNew.value) {
@@ -450,13 +455,27 @@ const save = async (commit = false, summary?: string, versions?: CommitVersions)
     }
     else result = await client.updatePost(original.value!.post.id, AdminUpdatePost.parse(command.data))
     if (reviewSaved && id.value) {
-      const plan = await client.pendingCommit(id.value)
-      const selected = versions?.filter(choice => plan.files.some(file => file.path === choice.path && file.staging?.state === 'partial'))
-      if (plan.files.some(file => file.blocked || (file.staging?.state === 'partial' && ! selected?.some(choice => choice.path === file.path)))) {
-        await afterSave(undefined, message('pendingChanged'))
+      try {
+        const plan = await client.pendingCommit(id.value)
+        const selected = versions?.filter(choice => plan.files.some(file => file.path === choice.path && file.staging?.state === 'partial'))
+        const previous = new Map(reviewSaved.files.map(file => [file.path, file]))
+        const written = new Set(result.changes.map(change => change.path))
+        const changed = plan.files.some(file => {
+          const old = previous.get(file.path)
+          return file.blocked || old?.staging?.revision !== file.staging?.revision
+            || (! written.has(file.path) && (! old || file.revision !== old.revision))
+            || (file.staging?.state === 'partial' && ! selected?.some(choice => choice.path === file.path))
+        })
+        if (changed || plan.branch !== reviewSaved.branch || ! plan.files.length) {
+          await afterSave(undefined, message('pendingChanged'))
+          return
+        }
+        result.gitCommit = await client.commitPending({ type: 'post', id: id.value }, { expectedRevision: plan.revision, message: summary, versions: selected })
+      }
+      catch (cause) {
+        await afterSave(undefined, message('commitFailed', {}, errorMessage(cause)))
         return
       }
-      result.gitCommit = await client.commitPending({ type: 'post', id: id.value }, { expectedRevision: plan.revision, message: summary, versions: selected })
     }
     toast.value = message(result.gitCommit?.state === 'committed' ? 'savedAndCommitted' : 'saved')
     await afterSave(createdId)

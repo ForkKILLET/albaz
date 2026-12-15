@@ -12,6 +12,7 @@ export const CommitVersions = z.array(z.strictObject({
 export type CommitVersions = z.infer<typeof CommitVersions>
 export interface FileStaging {
   state: 'staged' | 'partial'
+  revision?: string
   stagedPatch?: string
   unstagedPatch?: string
 }

@@ -215,7 +215,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
     if (partial) {
       if (! index) throw new HttpError(409, 'git_commit_plan_stale', 'Index change is unavailable')
-      index.staging = partial.staging
+      index.staging = partial.staging && { ...partial.staging, revision: index.staging?.revision }
       plan.revision = revisionOf(JSON.stringify([postId, plan.revision, revision, partial.staged]))
     }
     if (index && blockedIndex) index.blocked ??= 'shared-index'

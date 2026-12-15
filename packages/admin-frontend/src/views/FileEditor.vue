@@ -98,6 +98,7 @@ const load = async (discard = false) => {
 const { run, committing } = useCommitFlow(busy, error, () => load())
 const save = async (commit: boolean, summary?: string, versions?: CommitVersions) => {
   if (busy.value || ! file.value || conflict.value) return
+  const reviewed = file.value.staging?.revision
   if (dirty.value) {
     busy.value = true
     error.value = undefined
@@ -122,8 +123,8 @@ const save = async (commit: boolean, summary?: string, versions?: CommitVersions
     finally { busy.value = false }
   }
   if (commit && file.value.commitRevision && ! blocked.value) {
-    if (choices.value.length && ! versions) {
-      error.value = message('reviewPartial')
+    if (reviewed !== file.value.staging?.revision || (choices.value.length && ! versions)) {
+      error.value = message('pendingChanged')
       return
     }
     await run({ type: 'repository', path: props.path }, file.value.commitRevision, summary, choices.value.length ? versions : undefined)

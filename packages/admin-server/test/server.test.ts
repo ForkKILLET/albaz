@@ -858,7 +858,7 @@ describe('local admin HTTP API', () => {
     git(data, 'add', '@albaz/index.json')
     const ready = (await request('/git/commit/plan')).body
     expect(ready.files).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: '@albaz/index.json', staging: { state: 'staged' } }),
+      expect.objectContaining({ path: '@albaz/index.json', staging: expect.objectContaining({ state: 'staged' }) }),
       expect.objectContaining({ path: 'notes/hello.md', worktree: 'D' }),
       expect.objectContaining({ path: 'moved/hello.md', worktree: '?' }),
     ]))
@@ -880,6 +880,9 @@ describe('local admin HTTP API', () => {
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 200, body: { state: 'committed' } })
     expect(git(data, 'log', '-1', '--format=%s')).toBe('albaz: update hello')
     expect(git(data, 'show', 'HEAD:notes/hello.md')).toBe('# Saved article')
+    expect(git(data, 'show', 'HEAD:notes/other.md')).toBe(other.trimEnd())
+    expect(git(data, 'show', ':notes/other.md')).toBe(other.trimEnd())
+    expect(await fs.readFile(path.join(data, 'notes/other.md'), 'utf8')).toBe('# Unrelated change')
     expect(git(data, 'diff', '--name-only')).toBe('notes/other.md')
     expect((await request('/git/commit/plan' + query)).body.files).toEqual([])
   })

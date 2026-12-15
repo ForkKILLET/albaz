@@ -317,6 +317,7 @@ export class GitAdapter implements VersionControlAdapter {
         const entry = staged(file) ? await indexEntry(this, file.path) : undefined
         const staging: FileStaging | undefined = ! staged(file) ? undefined :
           file.worktree === '.' ? { state: 'staged' } : { state: 'partial' }
+        if (staging) staging.revision = revisionOf(JSON.stringify([status.branch, status.head, entry]))
         const revision = await this.worktreeRevision(file.path)
         const patch = includePatches ? await this.worktreePatch(status, file) : undefined
         if (staging?.state === 'partial' && includePatches) {
