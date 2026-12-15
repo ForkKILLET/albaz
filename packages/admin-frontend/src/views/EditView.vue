@@ -11,8 +11,8 @@ import type { PostDraft } from '../editor'
 import { draftBase, draftConflicts, type ArticleDraft } from '../drafts'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
-import { useCommitFlow } from '../commit'
-import { MANIFEST_PATH } from '@albaz/schema'
+import { useCommitFlow, versionChoices } from '../commit'
+import { MANIFEST_PATH, type CommitVersions } from '@albaz/schema'
 import SaveActions from '../components/SaveActions.vue'
 import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
@@ -28,7 +28,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
 const { t, d, n, locale, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget } = useAdmin()
+const { client, snapshot, capabilities, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget, customCommitMessage } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -86,9 +86,9 @@ const assets = computed(() => new Map(pendingCommit.value?.assets?.map(asset => 
 const pendingItems = computed(() => [
   ...(pendingCommit.value?.files ?? []).map(file => ({
     label: file.path === MANIFEST_PATH ? t('postMetadata') : file.path, blocked: !! file.blocked,
-    asset: assets.value.get(file.path)?.path,
+    asset: assets.value.get(file.path)?.path, staging: file.staging,
   })),
-  ...[...assets.value.values()].filter(asset => asset.shared).map(({ path }) => ({ label: path, asset: path, shared: true })),
+  ...[...assets.value.values()].filter(asset => asset.shared).map(({ path, staging }) => ({ label: path, asset: path, shared: true, staging })),
 ])
 const contentPathEdited = ref(false)
 const confirmDiscard = ref(false)
@@ -110,6 +110,11 @@ const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
 const draftFeedback = computed(() => dirty.value && draftStatus.value ? t(draftStatus.value) : '')
 const editing = computed(() => activeTab.value !== 'history')
 const commitOnly = computed(() => !! capabilities.value?.git && ! dirty.value && !! pendingCommit.value?.files.length)
+const choices = computed(() => versionChoices((pendingCommit.value?.files ?? []).map(file => ({
+  path: file.path, label: file.path === MANIFEST_PATH ? t('postMetadata') : undefined,
+  staging: file.staging && (file.path === MANIFEST_PATH ? dirty.value : dirtyTab.value.content && file.path === original.value?.post.content.path)
+    ? { state: 'partial' } : file.staging,
+}))))
 const localSaveVerb = computed(() => importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save')
 const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || sharedDraftConflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
@@ -172,12 +177,12 @@ const { run, committing, activeFile, confirmingFile, requestFile, confirmFile } 
 const commitAsset = (path: string) => {
   const asset = assets.value.get(path)
   if (! asset || ! id.value || ! pendingCommit.value?.branch || actionDisabled.value) return
-  requestFile({ type: 'asset', path, post: id.value }, asset.revision)
+  requestFile({ type: 'asset', path, post: id.value }, asset.revision, asset.staging)
 }
-const commitSaved = (message?: string) => {
+const commitSaved = (message?: string, versions?: CommitVersions) => {
   const plan = pendingCommit.value
   if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! checkCommit()) return
-  void run({ type: 'post', id: id.value }, plan.revision, message)
+  void run({ type: 'post', id: id.value }, plan.revision, message, versions)
 }
 
 const load = async (discard = false) => {
@@ -408,12 +413,13 @@ const afterSave = async (createdId?: string, commitFailure?: UiMessage) => {
   }
 }
 
-const save = async (commit = false, summary?: string) => {
+const save = async (commit = false, summary?: string, versions?: CommitVersions) => {
   if (saveDisabled.value) return
   addTag(tagInput.value)
   validation.value = {}
   error.value = undefined
-  const commitOptions = { commit, ...(summary === undefined ? {} : { message: summary }) }
+  const reviewSaved = commit && !! id.value && pendingCommit.value?.files.some(file => file.staging)
+  const commitOptions = reviewSaved ? { commit: false } : { commit, ...(summary === undefined ? {} : { message: summary }) }
   const command = props.importPath !== undefined
     ? AdminImportPost.safeParse({ expectedManifestRevision: creationRevision.value, expectedContentRevision: importRevision.value,
       contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags,
@@ -443,6 +449,15 @@ const save = async (commit = false, summary?: string) => {
       result = created
     }
     else result = await client.updatePost(original.value!.post.id, AdminUpdatePost.parse(command.data))
+    if (reviewSaved && id.value) {
+      const plan = await client.pendingCommit(id.value)
+      const selected = versions?.filter(choice => plan.files.some(file => file.path === choice.path && file.staging?.state === 'partial'))
+      if (plan.files.some(file => file.blocked || (file.staging?.state === 'partial' && ! selected?.some(choice => choice.path === file.path)))) {
+        await afterSave(undefined, message('pendingChanged'))
+        return
+      }
+      result.gitCommit = await client.commitPending({ type: 'post', id: id.value }, { expectedRevision: plan.revision, message: summary, versions: selected })
+    }
     toast.value = message(result.gitCommit?.state === 'committed' ? 'savedAndCommitted' : 'saved')
     await afterSave(createdId)
   }
@@ -595,7 +610,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       <div v-if="editing" class="actions editor-save-actions">
         <SaveActions ref="saveActions" :pending="pendingItems" :verb="localSaveVerb" :busy="busy && ! activeFile" :committing="committing && ! activeFile" :disabled="primaryDisabled"
           :asset-disabled="actionDisabled || ! pendingCommit?.branch" @asset="commitAsset"
-          :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
+          :commit-only="commitOnly" :choices="choices" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
         <div v-if="id" ref="moreActions" class="more-actions"
           @keydown.esc="event => { if (moreActionsOpen) { event.stopPropagation(); event.preventDefault(); closeMoreActions(true) } }">
           <IconButton ref="moreActionsTrigger" class="more-actions-trigger" icon="ellipsis" :label="t('moreActions')"
@@ -608,8 +623,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </div>
     </div>
   </div>
-  <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
-    <code>{{ confirmingFile.scope.path }}</code>
+  <CommitDialog v-if="confirmingFile" :title="t('commitFile')" :custom="customCommitMessage" :choices="confirmingFile.choices" @confirm="confirmFile" @cancel="confirmingFile = undefined">
+    <code v-if="! confirmingFile.choices?.length">{{ confirmingFile.scope.path }}</code>
   </CommitDialog>
   <CommitDialog v-if="confirmDiscard" :title="t('discardDraft')" :custom="false" @confirm="discardDraft" @cancel="confirmDiscard = false">
     <p>{{ t('confirmDraftDiscard') }}</p>
@@ -704,7 +719,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
               :options="[{ value: 'html', label: t('typstPreviewHtml') }, { value: 'svg', label: t('typstPreviewSvg') }]" />
             <span class="muted media-label">{{ draft.mediaType }}</span>
             <SaveActions v-if="immersive" ref="immersiveSave" compact :verb="localSaveVerb" :busy="busy" :committing="committing"
-              :disabled="primaryDisabled" :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
+              :disabled="primaryDisabled" :commit-only="commitOnly" :choices="choices" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
             <IconButton ref="immersiveToggle" :icon="immersive ? 'collapse' : 'expand'"
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>

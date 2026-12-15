@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
-import { BlogFavicon, type BlogCommitPlan } from '@albaz/schema'
+import { BlogFavicon, MANIFEST_PATH, type BlogCommitPlan, type CommitVersions } from '@albaz/schema'
 import defaultIcon from '@albaz/frontend-shared/albaz.svg'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
@@ -10,13 +10,13 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 import ContentPreview from './ContentPreview.vue'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
-import { useCommitFlow } from '../commit'
+import { useCommitFlow, versionChoices } from '../commit'
 import PendingAsset from './PendingAsset.vue'
 import SaveActions from './SaveActions.vue'
 import CommitDialog from './CommitDialog.vue'
 
 const emit = defineEmits<{ dirty: [value: boolean] }>()
-const { client, snapshot, toast, capabilities, commitOnSave } = useAdmin()
+const { client, snapshot, toast, capabilities, commitOnSave, customCommitMessage } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
 const title = ref('')
@@ -87,9 +87,13 @@ const planError = shallowRef<UiMessage>()
 const faviconWarning = shallowRef<UiMessage>()
 const { run, committing, activeFile, confirmingFile, requestFile, confirmFile } = useCommitFlow(busy, error, () => { refreshKey.value++ })
 const pendingItems = computed(() => [
-  ...(plan.value?.settingsChanged ? [{ label: t('blogSettings') }] : []),
-  ...(plan.value?.faviconChanged ? [{ label: favicon.value, asset: favicon.value }] : []),
+  ...(plan.value?.settingsChanged ? [{ label: t('blogSettings'), staging: plan.value.settingsStaging }] : []),
+  ...(plan.value?.faviconChanged ? [{ label: favicon.value, asset: favicon.value, staging: plan.value.faviconStaging }] : []),
 ])
+const choices = computed(() => versionChoices([
+  { path: MANIFEST_PATH, label: t('blogSettings'), staging: dirty.value && plan.value?.settingsStaging ? { state: 'partial' } : plan.value?.settingsStaging },
+  { path: favicon.value, staging: plan.value?.faviconStaging },
+]))
 const commitOnly = computed(() => ! dirty.value && !! (plan.value?.settingsChanged || plan.value?.faviconChanged))
 const disabled = computed(() => busy.value || stale.value || (! dirty.value && ! commitOnly.value) || ! title.value.trim() || invalidFavicon.value)
 const commitDisabled = computed(() => !! capabilities.value?.git && (commitOnSave.value || commitOnly.value) && ! plan.value?.branch)
@@ -111,7 +115,6 @@ watch([favicon, refreshKey, () => capabilities.value?.git], ([value, , git], old
       const code = cause instanceof ApiError ? cause.code : ''
       if (code === 'git_ignored_path') faviconWarning.value = message('faviconIgnored')
       else if (code === 'git_favicon_missing') faviconWarning.value = message('faviconMissing')
-      else if (code === 'git_favicon_staged') faviconWarning.value = message('stagedFileHelp')
       else planError.value = describeError(cause)
     }
   }, old.length && old[0] !== value ? 300 : 0)
@@ -146,17 +149,17 @@ const reload = async () => {
   finally { busy.value = false }
 }
 
-const save = async (commit: boolean, summary?: string) => {
+const save = async (commit: boolean, summary?: string, versions?: CommitVersions) => {
   if (! original.value || disabled.value || (commit && commitDisabled.value)) return
   const before = original.value.manifest.blog
-  if (commitOnly.value && plan.value) return run({ type: 'blog' }, plan.value.revision, summary)
+  if (commitOnly.value && plan.value) return run({ type: 'blog' }, plan.value.revision, summary, versions)
   busy.value = true
   error.value = undefined
   toast.value = undefined
   try {
     const footer = html.value.trim() ? { ...before.footer, html: html.value } : null
     const result = await client.updateBlog({
-      expectedManifestRevision: original.value.revision, commit, message: summary,
+      expectedManifestRevision: original.value.revision, commit, message: summary, versions,
       expectedCommitRevision: commit ? plan.value?.revision : undefined,
       ...(title.value !== before.title ? { title: title.value } : {}),
       ...(favicon.value !== (before.favicon ?? '') ? { favicon: favicon.value || null } : {}),
@@ -197,7 +200,7 @@ const commitIcon = () => {
   const expectedRevision = plan.value?.revision
   const path = favicon.value
   if (! expectedRevision || ! plan.value?.branch || ! plan.value.faviconChanged) return
-  requestFile({ type: 'asset', path }, expectedRevision)
+  requestFile({ type: 'asset', path }, expectedRevision, plan.value.faviconStaging)
 }
 const shortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -217,7 +220,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         <IconButton v-else icon="sync" :label="t(stale ? 'discardAndReload' : 'reload')" :disabled="busy" @click="reload" />
         <SaveActions ref="actions" :busy="busy && ! activeFile" :committing="committing && ! activeFile"
           :pending="pendingItems" :asset-disabled="busy || ! plan?.branch" @asset="commitIcon" :disabled="disabled" :commit-disabled="commitDisabled"
-          :commit-only="commitOnly" @save="save" @commit="save(true, $event)" />
+          :commit-only="commitOnly" :choices="choices" @save="save" @commit="(summary, versions) => save(true, summary, versions)" />
       </Teleport>
       <button type="submit" hidden></button>
       <p v-if="error || planError" class="error" role="alert">{{ error?.() ?? planError?.() }}</p>
@@ -253,8 +256,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         <ContentPreview v-if="showPreview" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       </div>
     </form>
-    <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
-      <code>{{ confirmingFile.scope.path }}</code>
+    <CommitDialog v-if="confirmingFile" :title="t('commitFile')" :custom="customCommitMessage" :choices="confirmingFile.choices" @confirm="confirmFile" @cancel="confirmingFile = undefined">
+      <code v-if="! confirmingFile.choices?.length">{{ confirmingFile.scope.path }}</code>
     </CommitDialog>
   </section>
 </template>

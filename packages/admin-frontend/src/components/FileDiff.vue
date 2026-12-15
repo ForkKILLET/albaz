@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+import type { CommitVersions, FileStaging } from '@albaz/schema'
 import type { CommitFile, PendingVersionCommit } from '@albaz/admin-core/models'
 import { ApiError } from '../api'
 import { useAdminI18n, type UiMessage } from '../i18n'
@@ -8,17 +9,29 @@ import UnifiedDiff from './UnifiedDiff.vue'
 
 const props = defineProps<{
   file: CommitFile
+  title?: string
   patch?: string
   loadPatch?: (path: string) => Promise<{ patch: string }>
   blocked?: PendingVersionCommit['files'][number]['blocked']
+  staging?: FileStaging
+  standalone?: boolean
+  disabled?: boolean
 }>()
+defineEmits<{ commit: [version: CommitVersions[number]['version']] }>()
+const views = ['stagedDiff', 'unstagedDiff', 'allDiff'] as const
+const view = ref<typeof views[number]>('stagedDiff')
+const partial = computed(() => props.staging?.state === 'partial')
 const { t, describeError, message } = useAdminI18n()
 const patch = ref(props.patch)
+const visiblePatch = computed(() => ! partial.value || view.value === 'allDiff' ? patch.value
+  : view.value === 'stagedDiff' ? props.staging?.stagedPatch : props.staging?.unstagedPatch)
 const loading = ref(false)
+const open = ref(false)
 const error = shallowRef<UiMessage>()
 const labels = { added: 'fileAdded', removed: 'fileDeleted', modified: 'fileModified' } as const
 const load = async (event: Event) => {
-  if (! (event.currentTarget as HTMLDetailsElement).open || ! props.loadPatch || loading.value || patch.value !== undefined || error.value) return
+  open.value = (event.currentTarget as HTMLDetailsElement).open
+  if (! open.value || ! props.loadPatch || loading.value || patch.value !== undefined || error.value) return
   loading.value = true
   try { patch.value = (await props.loadPatch(props.file.path)).patch }
   catch (cause) {
@@ -32,14 +45,26 @@ const load = async (event: Event) => {
 <template>
   <details @toggle="load">
     <summary>
-      <AppIcon v-if="! blocked" :name="`diff-${file.kind}`" :label="t(labels[file.kind])" :class="file.kind" />
+      <template v-if="title">{{ title }} · </template>
+      <AppIcon v-else-if="! blocked" :name="`diff-${file.kind}`" :label="t(labels[file.kind])" :class="file.kind" />
       <code>{{ file.path }}</code>
-      <small v-if="blocked" class="muted">{{ t(blocked === 'staged' ? 'stagedFile' : 'unsupportedFile') }}</small>
+      <small v-if="blocked" class="muted">{{ t('unsupportedFile') }}</small>
+      <small v-else-if="staging" :class="partial ? 'modified' : 'muted'">{{ t(partial ? 'partialFile' : 'stagedFile') }}</small>
     </summary>
-    <p v-if="blocked" class="muted">{{ t(blocked === 'staged' ? 'stagedFileHelp' : 'unsupportedFileHelp') }}</p>
+    <p v-if="blocked" class="muted">{{ t(blocked === 'shared-index' ? 'sharedIndexHelp' : 'unsupportedFileHelp') }}</p>
     <p v-else-if="loading" role="status">{{ t('loading') }}</p>
     <p v-else-if="error" role="alert" class="error">{{ error() }}</p>
-    <UnifiedDiff v-else-if="patch !== undefined" :key="file.path" :label="file.path" :patch="patch" />
+    <template v-else-if="open && patch !== undefined">
+      <div v-if="partial" class="button-group" role="group" :aria-label="t('fileDiff')">
+        <button v-for="item in views" :key="item" type="button" :aria-pressed="view === item" @click="view = item">{{ t(item) }}</button>
+      </div>
+      <UnifiedDiff v-if="visiblePatch" :key="file.path" :label="file.path" :patch="visiblePatch" />
+      <p v-else class="muted">{{ t('sameAsHead') }}</p>
+      <div v-if="partial && standalone" class="actions">
+        <button type="button" :disabled="disabled" @click="$emit('commit', 'staged')">{{ t('commitStaged') }}</button>
+        <button type="button" :disabled="disabled || ! patch" @click="$emit('commit', 'worktree')">{{ t('commitWorktree') }}</button>
+      </div>
+    </template>
   </details>
 </template>
 
@@ -51,4 +76,7 @@ svg { margin-inline: .2rem; vertical-align: -.15em; }
 .added { color: var(--success); }
 .removed { color: var(--danger); }
 .modified { color: var(--warning); }
+.button-group { margin-bottom: .6rem; }
+.button-group button { font-size: .85rem; }
+.actions { margin-top: .6rem; }
 </style>

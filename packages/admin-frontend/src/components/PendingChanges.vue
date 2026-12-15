@@ -2,14 +2,13 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { CommitFile, PendingVersionCommit } from '@albaz/admin-core/models'
-import { MANIFEST_PATH } from '@albaz/schema'
-import { useCommitFlow } from '../commit'
+import { MANIFEST_PATH, type CommitVersions } from '@albaz/schema'
+import { useCommitFlow, versionChoices } from '../commit'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import CommitDialog from './CommitDialog.vue'
 import FileDiff from './FileDiff.vue'
 import IconButton from './IconButton.vue'
-import UnifiedDiff from './UnifiedDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
 import PendingAsset from './PendingAsset.vue'
 import { useRouter } from 'vue-router'
@@ -18,7 +17,6 @@ const router = useRouter()
 const { client, customCommitMessage } = useAdmin()
 const { t, n, describeError } = useAdminI18n()
 const plan = shallowRef<PendingVersionCommit>()
-const rawManifest = ref(false)
 const showExcluded = ref(false)
 const error = shallowRef<UiMessage>()
 const loading = ref(true)
@@ -49,7 +47,6 @@ const load = async () => {
   loading.value = true
   error.value = undefined
   plan.value = undefined
-  rawManifest.value = false
   try {
     plan.value = await client.pendingCommit()
     if (! plan.value.excluded.length) showExcluded.value = false
@@ -59,11 +56,11 @@ const load = async () => {
 }
 
 const { run, activeFile, requestFile, confirmFile, confirmingFile } = useCommitFlow(submitting, error, load)
-const commit = (message?: string) => {
+const commit = (message?: string, versions?: CommitVersions) => {
   confirming.value = false
   if (! plan.value?.files.length || blocked.value) return
   const expectedRevision = plan.value.revision
-  void run({ type: 'all' }, expectedRevision, message)
+  void run({ type: 'all' }, expectedRevision, message, versions)
 }
 
 onMounted(load)
@@ -98,17 +95,16 @@ onMounted(load)
             <template v-if="file.path === MANIFEST_PATH && plan.manifestDiff">
               <MetadataDiff :before="plan.manifestDiff.before?.blog" :after="plan.manifestDiff.after.blog" :label="t('settingsBlog')" />
               <MetadataDiff v-for="post in manifestPosts" :key="post.id" :before="post.before" :after="post.after" :label="post.title" />
-              <details @toggle="rawManifest = ($event.currentTarget as HTMLDetailsElement).open">
-                <summary>{{ t('indexDiff') }} · <code>{{ file.path }}</code></summary>
-                <UnifiedDiff v-if="rawManifest" :patch="file.patch" :label="file.path" class="pending-diff" />
-              </details>
+              <FileDiff :title="t('indexDiff')" :file="diffFile(file)" :patch="file.patch" :staging="file.staging" />
             </template>
             <template v-else>
-              <FileDiff :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" />
+              <FileDiff :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" :staging="file.staging"
+                :standalone="!! file.revision" :disabled="submitting || ! plan.branch"
+                @commit="requestFile({ type: 'repository', path: file.path }, file.revision!, file.staging, $event)" />
               <div v-if="file.revision" class="file-actions">
                 <IconButton icon="pencil" :label="t('editFile', { path: file.path })" :disabled="submitting"
                   @click="router.push({ name: 'file', params: { path: file.path.split('/') }, query: { from: 'workspace' } })" />
-                <PendingAsset compact :path="file.path" :disabled="submitting || ! plan.branch"
+                <PendingAsset v-if="file.staging?.state !== 'partial'" compact :path="file.path" :disabled="submitting || ! plan.branch"
                   @click="requestFile({ type: 'repository', path: file.path }, file.revision)" />
               </div>
             </template>
@@ -124,7 +120,7 @@ onMounted(load)
         </ul>
       </section>
     </template>
-    <CommitDialog v-if="confirming && plan" :title="t('commitChanges')" :custom="customCommitMessage" :default-message="plan.message"
+    <CommitDialog v-if="confirming && plan" :title="t('commitChanges')" :custom="customCommitMessage" :default-message="plan.message" :choices="versionChoices(plan.files)"
       @cancel="confirming = false" @confirm="commit">
       <p>{{ t('confirmPending', { count: n(plan.files.length), branch: plan.branch ?? '' }, plan.files.length) }}</p>
     </CommitDialog>
@@ -146,5 +142,4 @@ onMounted(load)
 .file-actions { position: absolute; inset-inline-end: 0; inset-block-start: .125rem; display: flex; gap: .25rem; }
 .file-actions .icon-button { background: transparent; border: 0; min-height: 1.5rem; width: 1.5rem; }
 .file-actions .icon-button:hover { background: var(--accent-soft); }
-.pending-diff { margin-block-start: .5rem; }
 </style>

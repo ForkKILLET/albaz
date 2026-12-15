@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import type { RepositoryFile } from '@albaz/schema'
+import type { CommitVersions, RepositoryFile } from '@albaz/schema'
 import { ApiError } from '../api'
-import { useCommitFlow } from '../commit'
+import { useCommitFlow, versionChoices } from '../commit'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from '../components/IconButton.vue'
@@ -29,6 +29,8 @@ const conflict = computed(() => file.value && base.value !== file.value.revision
 const dirty = computed(() => text.value !== file.value?.text || conflict.value)
 const commitOnly = computed(() => ! dirty.value && !! file.value?.commitRevision)
 const blocked = computed(() => ! file.value?.branch || !! file.value.blocked)
+const choices = computed(() => versionChoices([{ path: props.path, staging: dirty.value && file.value?.staging
+  ? { state: 'partial' } : file.value?.staging }]))
 const draft = ref<string | null>(null)
 const savingDraft = ref(false)
 const draftError = shallowRef<UiMessage>()
@@ -94,7 +96,7 @@ const load = async (discard = false) => {
   finally { busy.value = false }
 }
 const { run, committing } = useCommitFlow(busy, error, () => load())
-const save = async (commit: boolean, summary?: string) => {
+const save = async (commit: boolean, summary?: string, versions?: CommitVersions) => {
   if (busy.value || ! file.value || conflict.value) return
   if (dirty.value) {
     busy.value = true
@@ -120,7 +122,11 @@ const save = async (commit: boolean, summary?: string) => {
     finally { busy.value = false }
   }
   if (commit && file.value.commitRevision && ! blocked.value) {
-    await run({ type: 'repository', path: props.path }, file.value.commitRevision, summary)
+    if (choices.value.length && ! versions) {
+      error.value = message('reviewPartial')
+      return
+    }
+    await run({ type: 'repository', path: props.path }, file.value.commitRevision, summary, choices.value.length ? versions : undefined)
   }
 }
 const leave = async () => {
@@ -165,7 +171,8 @@ onBeforeUnmount(() => {
         <IconButton :icon="immersive ? 'collapse' : 'expand'" :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="immersive = ! immersive" />
         <SaveActions v-if="tab !== 'history'" ref="actions" :busy="busy" :committing="committing" :commit-only="commitOnly"
           :disabled="busy || !! conflict || (! dirty && ! commitOnly) || ! file"
-          :commit-disabled="blocked && (commitOnly || commitOnSave)" @save="save" @commit="save(true, $event)" />
+          :choices="choices" :commit-disabled="blocked && (commitOnly || commitOnSave)" @save="save"
+          @commit="(summary, versions) => save(true, summary, versions)" />
       </div>
     </div>
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
@@ -179,6 +186,7 @@ onBeforeUnmount(() => {
         <button :disabled="busy" @click="load(true)">{{ t('discardAndReload') }}</button>
       </div>
       <p v-if="blocked" class="muted">{{ t('fileCommitBlocked') }}</p>
+      <p v-else-if="choices.length" class="muted">{{ t('reviewPartial') }}</p>
       <p v-if="draftError" role="alert" class="error">{{ draftError() }} <button @click="persist">{{ t('retry') }}</button></p>
       <template v-if="tab === 'fileEditor'">
         <textarea :value="editorText" :aria-label="path" :readonly="busy" spellcheck="false" @input="edit(($event.target as HTMLTextAreaElement).value)" />

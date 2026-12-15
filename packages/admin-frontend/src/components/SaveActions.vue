@@ -5,7 +5,8 @@ import { useAdminI18n } from '../i18n'
 import IconButton from './IconButton.vue'
 import CommitDialog from './CommitDialog.vue'
 import PendingAsset from './PendingAsset.vue'
-import type { PendingItem } from '../commit'
+import type { PendingItem, VersionChoice } from '../commit'
+import type { CommitVersions } from '@albaz/schema'
 
 const props = defineProps<{
   verb?: 'save' | 'createPost' | 'importPost'
@@ -17,9 +18,10 @@ const props = defineProps<{
   compact?: boolean
   checkCommit?: () => boolean
   pending?: PendingItem[]
+  choices?: VersionChoice[]
   assetDisabled?: boolean
 }>()
-const emit = defineEmits<{ save: [commit: boolean, summary?: string], commit: [summary?: string], asset: [path: string] }>()
+const emit = defineEmits<{ save: [commit: boolean, summary?: string, versions?: CommitVersions], commit: [summary?: string, versions?: CommitVersions], asset: [path: string] }>()
 const { capabilities, commitOnSave, customCommitMessage } = useAdmin()
 const { t } = useAdminI18n()
 const open = ref(false)
@@ -48,12 +50,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', outside)
   document.removeEventListener('focusin', outside)
 })
-const submit = (summary?: string) => {
+const submit = (summary?: string, versions?: CommitVersions) => {
   const pending = confirming.value === 'pending'
   confirming.value = undefined
   if (props.disabled || pending !== props.commitOnly) return
-  if (pending) emit('commit', summary)
-  else emit('save', true, summary)
+  if (pending) emit('commit', summary, versions)
+  else emit('save', true, summary, versions)
 }
 const request = () => {
   close()
@@ -61,7 +63,7 @@ const request = () => {
   if (! props.commitOnly && ! shouldCommit.value) return emit('save', false)
   if (props.checkCommit && ! props.checkCommit()) return
   confirming.value = props.commitOnly ? 'pending' : 'save'
-  if (! customCommitMessage.value) submit()
+  if (! customCommitMessage.value && ! props.choices?.length) submit()
 }
 defineExpose({ request, confirming })
 </script>
@@ -86,6 +88,7 @@ defineExpose({ request, confirming })
           <ul>
             <li v-for="item in pending" :key="item.label">
               <span>{{ item.label }} <small v-if="item.shared">{{ t('sharedAsset') }}</small></span>
+              <small v-if="item.staging">{{ t(item.staging.state === 'partial' ? 'partialFile' : 'stagedFile') }}</small>
               <small v-if="item.blocked">{{ t('unsupportedFile') }}</small>
               <PendingAsset v-else-if="item.asset" compact :path="item.asset" :disabled="busy || assetDisabled"
                 @click="close(true); emit('asset', item.asset)" />
@@ -95,7 +98,7 @@ defineExpose({ request, confirming })
       </div>
     </template>
   </div>
-  <CommitDialog v-if="confirming" :title="t(confirming === 'pending' ? 'commit' : 'saveAndCommit')" custom
+  <CommitDialog v-if="confirming" :title="t(confirming === 'pending' ? 'commit' : 'saveAndCommit')" :custom="customCommitMessage" :choices="choices"
     @confirm="submit" @cancel="confirming = undefined" />
 </template>
 

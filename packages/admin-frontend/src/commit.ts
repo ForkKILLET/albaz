@@ -1,5 +1,5 @@
 import { ref, shallowRef, type Ref } from 'vue'
-import type { CommitScope } from '@albaz/schema'
+import type { CommitScope, CommitVersions, FileStaging } from '@albaz/schema'
 import { ApiError } from './api'
 import { useAdmin } from './context'
 import { useAdminI18n, type UiMessage } from './i18n'
@@ -9,7 +9,12 @@ export interface PendingItem {
   asset?: string
   blocked?: boolean
   shared?: boolean
+  staging?: FileStaging
 }
+
+export interface VersionChoice { path: string, label?: string, unchanged?: boolean }
+export const versionChoices = (files: { path: string, staging?: FileStaging, patch?: string, label?: string }[]): VersionChoice[] =>
+  files.filter(file => file.staging?.state === 'partial').map(({ path, label, patch }) => ({ path, label, unchanged: patch === '' }))
 
 export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefined>, refresh: () => void | Promise<void>) => {
   const { client, toast, customCommitMessage } = useAdmin()
@@ -17,14 +22,14 @@ export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefin
   const committing = ref(false)
   const activeFile = ref('')
   type FileScope = Extract<CommitScope, { type: 'asset' | 'repository' }>
-  const confirmingFile = shallowRef<{ scope: FileScope, revision: string }>()
-  const run = async (scope: CommitScope, expectedRevision: string, summary?: string) => {
+  const confirmingFile = shallowRef<{ scope: FileScope, revision: string, choices?: VersionChoice[], versions?: CommitVersions }>()
+  const run = async (scope: CommitScope, expectedRevision: string, summary?: string, versions?: CommitVersions) => {
     if (busy.value) return
     busy.value = committing.value = true
     activeFile.value = 'path' in scope ? scope.path : ''
     toast.value = error.value = undefined
     try {
-      const result = await client.commitPending(scope, { expectedRevision, message: summary })
+      const result = await client.commitPending(scope, { expectedRevision, message: summary, versions })
       toast.value = result.state === 'committed' ? message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' }) : message('noPendingChanges')
       await refresh()
     }
@@ -40,15 +45,16 @@ export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefin
       activeFile.value = ''
     }
   }
-  const confirmFile = (summary?: string) => {
+  const confirmFile = (summary?: string, versions?: CommitVersions) => {
     const file = confirmingFile.value
     confirmingFile.value = undefined
-    if (file) void run(file.scope, file.revision, summary)
+    if (file) void run(file.scope, file.revision, summary, versions ?? file.versions)
   }
-  const requestFile = (scope: FileScope, revision: string) => {
+  const requestFile = (scope: FileScope, revision: string, staging?: FileStaging, version?: CommitVersions[number]['version']) => {
     if (busy.value) return
-    confirmingFile.value = { scope, revision }
-    if (! customCommitMessage.value) confirmFile()
+    const choices = version ? undefined : versionChoices([{ path: scope.path, staging }])
+    confirmingFile.value = { scope, revision, choices, versions: version && [{ path: scope.path, version }] }
+    if (! customCommitMessage.value && ! choices?.length) confirmFile()
   }
   return { run, committing, activeFile, confirmingFile, requestFile, confirmFile }
 }
