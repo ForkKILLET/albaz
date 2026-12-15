@@ -16,12 +16,12 @@ export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefin
   const { message, describeError } = useAdminI18n()
   const committing = ref(false)
   const activeFile = ref('')
-  type Asset = Extract<CommitScope, { type: 'asset' }>
-  const confirmingFile = shallowRef<{ scope: Asset, revision: string }>()
+  type FileScope = Extract<CommitScope, { type: 'asset' | 'repository' }>
+  const confirmingFile = shallowRef<{ scope: FileScope, revision: string }>()
   const run = async (scope: CommitScope, expectedRevision: string, summary?: string) => {
     if (busy.value) return
     busy.value = committing.value = true
-    activeFile.value = scope.type === 'asset' ? scope.path : ''
+    activeFile.value = 'path' in scope ? scope.path : ''
     toast.value = error.value = undefined
     try {
       const result = await client.commitPending(scope, { expectedRevision, message: summary })
@@ -45,9 +45,9 @@ export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefin
     confirmingFile.value = undefined
     if (file) void run(file.scope, file.revision, summary)
   }
-  const requestFile = (path: string, revision: string, post?: string) => {
+  const requestFile = (scope: FileScope, revision: string) => {
     if (busy.value) return
-    confirmingFile.value = { scope: post ? { type: 'asset', path, post } : { type: 'asset', path }, revision }
+    confirmingFile.value = { scope, revision }
     if (! customCommitMessage.value) confirmFile()
   }
   return { run, committing, activeFile, confirmingFile, requestFile, confirmFile }

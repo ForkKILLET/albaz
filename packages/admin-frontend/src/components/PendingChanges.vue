@@ -11,6 +11,7 @@ import FileDiff from './FileDiff.vue'
 import IconButton from './IconButton.vue'
 import UnifiedDiff from './UnifiedDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
+import PendingAsset from './PendingAsset.vue'
 
 const { client, customCommitMessage } = useAdmin()
 const { t, n, describeError } = useAdminI18n()
@@ -55,7 +56,7 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-const { run } = useCommitFlow(submitting, error, load)
+const { run, activeFile, requestFile, confirmFile, confirmingFile } = useCommitFlow(submitting, error, load)
 const commit = (message?: string) => {
   confirming.value = false
   if (! plan.value?.files.length || blocked.value) return
@@ -86,7 +87,7 @@ onMounted(load)
           </button>
         </div>
         <h2 v-else>{{ t('pendingChanges') }} <span class="count-badge">{{ n(plan.files.length) }}</span></h2>
-        <button v-if="! showExcluded" class="primary" :disabled="submitting || blocked || ! plan.files.length" @click="confirming = true">{{ t(submitting ? 'committing' : 'commitChanges') }}</button>
+        <button v-if="! showExcluded" class="primary" :disabled="submitting || blocked || ! plan.files.length" @click="confirming = true">{{ t(submitting && ! activeFile ? 'committing' : 'commitChanges') }}</button>
       </div>
       <section v-show="! showExcluded" class="fields" :aria-label="t('pendingChanges')">
         <p v-if="! plan.files.length" class="muted">{{ t('noPendingChanges') }}</p>
@@ -100,7 +101,11 @@ onMounted(load)
                 <UnifiedDiff v-if="rawManifest" :patch="file.patch" :label="file.path" class="pending-diff" />
               </details>
             </template>
-            <FileDiff v-else :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" />
+            <template v-else>
+              <FileDiff :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" />
+              <PendingAsset v-if="file.revision" compact :path="file.path" :disabled="submitting || ! plan.branch"
+                @click="requestFile({ type: 'repository', path: file.path }, file.revision)" />
+            </template>
           </li>
         </ul>
       </section>
@@ -117,6 +122,9 @@ onMounted(load)
       @cancel="confirming = false" @confirm="commit">
       <p>{{ t('confirmPending', { count: n(plan.files.length), branch: plan.branch ?? '' }, plan.files.length) }}</p>
     </CommitDialog>
+    <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
+      <code>{{ confirmingFile.scope.path }}</code>
+    </CommitDialog>
   </section>
 </template>
 
@@ -127,5 +135,8 @@ onMounted(load)
 .view-switch { max-width: 100%; }
 .view-switch button { justify-content: center; font-size: .9rem; }
 .pending-list { list-style: none; padding: .75rem 0 0; border-block-start: 1px solid var(--border); }
+.pending-list > li:has(> .pending-asset) { position: relative; }
+.pending-list > li:has(> .pending-asset) :deep(details > summary) { padding-inline-end: 2rem; }
+.pending-list > li > .pending-asset { position: absolute; inset-inline-end: 0; inset-block-start: .125rem; }
 .pending-diff { margin-block-start: .5rem; }
 </style>

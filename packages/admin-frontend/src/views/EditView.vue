@@ -172,7 +172,7 @@ const { run, committing, activeFile, confirmingFile, requestFile, confirmFile } 
 const commitAsset = (path: string) => {
   const asset = assets.value.get(path)
   if (! asset || ! id.value || ! pendingCommit.value?.branch || actionDisabled.value) return
-  requestFile(path, asset.revision, id.value)
+  requestFile({ type: 'asset', path, post: id.value }, asset.revision)
 }
 const commitSaved = (message?: string) => {
   const plan = pendingCommit.value

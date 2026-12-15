@@ -197,7 +197,7 @@ const commitIcon = () => {
   const expectedRevision = plan.value?.revision
   const path = favicon.value
   if (! expectedRevision || ! plan.value?.branch || ! plan.value.faviconChanged) return
-  requestFile(path, expectedRevision)
+  requestFile({ type: 'asset', path }, expectedRevision)
 }
 const shortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
