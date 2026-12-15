@@ -515,6 +515,30 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'log', '-1', '--format=%s')).toBe('albaz: update hello → guides/hello')
   })
 
+  it('previews other workspace changes on demand without changing the commit scope or index', async () => {
+    await fs.writeFile(path.join(data, 'old.txt'), 'removed\n')
+    initGit()
+    await fs.unlink(path.join(data, 'old.txt'))
+    await fs.writeFile(path.join(data, 'notes/staged.txt'), 'staged\n')
+    git(data, 'add', 'notes/staged.txt')
+    await fs.writeFile(path.join(data, 'new file.txt'), 'untracked\n')
+    const patch = (file: string) => request('/git/workspace/patch?' + new URLSearchParams({ file }))
+    expect((await patch('old.txt')).body.patch).toContain('-removed')
+    expect((await patch('notes/staged.txt')).body.patch).toContain('+staged')
+    expect((await patch('new file.txt')).body.patch).toContain('+untracked')
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe('notes/staged.txt')
+    const plan = (await request('/git/commit/plan')).body
+    expect(plan.files).toEqual([])
+    expect(plan.excluded).toHaveLength(3)
+    expect(plan.excluded.every((file: object) => ! ('patch' in file))).toBe(true)
+    await fs.writeFile(path.join(data, '.env'), 'private')
+    await fs.writeFile(path.join(data, '@albaz/private'), 'private')
+    await fs.symlink(path.join(data, '.env'), path.join(data, 'alias'))
+    for (const file of ['notes', 'notes/hello.md', '../outside', '.env', '@albaz/private', 'alias']) {
+      expect(await patch(file)).toMatchObject({ status: 409 })
+    }
+  })
+
   it('commits a reviewed set of blog files and leaves unrelated staged changes alone', async () => {
     initGit()
     const initial = git(data, 'rev-parse', 'HEAD')

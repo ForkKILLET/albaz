@@ -41,6 +41,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/git/log?limit=30` | `{ commits, nextCursor }`; pass `cursor=<nextCursor>` to get the next page, or omit it to start at HEAD |
 | GET | `/git/remote-head` | `RemoteVersionHead` from the configured Git publication target or current branch's upstream; `null` when no upstream is configured. Queries the remote without fetching or pushing. |
 | GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, parsed manifest comparison when available, and review revision |
+| GET | `/git/workspace/patch?file=<path>` | Read-only diff of a changed public data file against HEAD. Paths are data-relative. Does not add files to the commit plan. |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits, nextCursor }`; pass `cursor=<nextCursor>` to get older changes to this article |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |

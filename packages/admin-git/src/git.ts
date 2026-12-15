@@ -231,6 +231,18 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
+  async workspacePatch(path: string): Promise<string> {
+    // A status entry is not permission to preview a private file or an entire directory.
+    if (! ContentDependency.shape.path.safeParse(path).success) {
+      throw new GitAdapterError('git_path_invalid', 'Only public data files can be previewed')
+    }
+    const status = await this.status()
+    const file = status.files.find(entry => entry.path === path)
+    if (! file) throw new GitAdapterError('git_file_missing', 'This file is no longer in the workspace changes')
+    await this.assertFilePath(path)
+    return this.worktreePatch(status, file)
+  }
+
   private async worktreePatch(status: GitStatus, file: GitFileStatus): Promise<string> {
     // Include unchanged lines so the review UI can expand the context without rereading the file.
     const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--unified=33554432']

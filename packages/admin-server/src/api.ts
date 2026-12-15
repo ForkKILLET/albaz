@@ -305,6 +305,11 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return (await mutation({ commit, message }, 'albaz: synchronize content', true)).syncContent(command)
       }
       case 'GET /api/v1/git/status': return (await openGit()).status()
+      case 'GET /api/v1/git/workspace/patch': {
+        const file = url.searchParams.get('file')
+        if (! file) throw new HttpError(400, 'invalid_request', 'Expected a changed data file')
+        return { patch: await (await openGit()).workspacePatch(file) }
+      }
       case 'GET /api/v1/publish/pending-count': {
         const { publish } = await deployment()
         if (! publish) return { count: null }
