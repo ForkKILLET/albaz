@@ -20,6 +20,7 @@ const sessionSettings = computed(() => route.name === 'settings' && route.query.
 const postSegments = computed(() => route.name === 'edit' || route.name === 'deployed-post' ? route.params.routePath as string[] : [])
 const section = computed(() => {
   switch (route.name) {
+    case 'file': return route.query.from === 'workspace' ? 'versions' : 'settings'
     case 'versions': return 'versions'
     case 'overview': return 'overview'
     case 'settings': return 'settings'
@@ -132,8 +133,8 @@ onUnmounted(() => headerObserver?.disconnect())
         <nav id="admin-sidebar" :aria-label="t('adminNavigation')">
           <RouterLink to="/overview" class="nav-link" active-class="active">{{ t('overview') }}</RouterLink>
           <RouterLink to="/" class="nav-link" :class="{ active: section === 'posts' }">{{ t('posts') }} <span v-if="snapshot" class="count-badge">{{ n(snapshot.manifest.posts.length) }}</span></RouterLink>
-          <RouterLink v-if="capabilities?.git || capabilities?.projectSettings" to="/versions" class="nav-link" active-class="active">{{ t('versions') }}</RouterLink>
-          <RouterLink :to="{ name: 'settings' }" class="nav-link" active-class="active">{{ t('settings') }}</RouterLink>
+          <RouterLink v-if="capabilities?.git || capabilities?.projectSettings" to="/versions" class="nav-link" :class="{ active: section === 'versions' }">{{ t('versions') }}</RouterLink>
+          <RouterLink :to="{ name: 'settings' }" class="nav-link" :class="{ active: section === 'settings' }">{{ t('settings') }}</RouterLink>
         </nav>
       </aside>
       <section class="page">

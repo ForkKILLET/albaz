@@ -58,10 +58,17 @@ export const readRepositoryFile = async (adapter: GitAdapter, file: string): Pro
   const files = status.files.filter(entry => entry.path === file)
   const { text, revision } = await readDisk(adapter, file)
   const [pending] = (await adapter.pendingCommit({ ...status, files }, new Set(), '')).files
-  const ignored = ! pending && (await adapter.pathsMatchingIgnoreRules([file])).has(file)
+  let blocked: RepositoryFile['blocked'] = pending?.blocked
+  if (! pending) {
+    try { await adapter.assertFilePath(file) }
+    catch (cause) {
+      if (! (cause instanceof GitAdapterError) || cause.code !== 'git_ignored_path') throw cause
+      blocked = 'ignored'
+    }
+  }
   if ((await readDisk(adapter, file)).revision !== revision) throw conflict()
   return { path: file, text, revision, branch: status.branch, commitRevision: pending?.revision,
-    blocked: pending?.blocked ?? (ignored ? 'ignored' : undefined) }
+    blocked }
 }
 
 const conflict = () => new GitAdapterError('git_file_changed', 'File changed on disk. Compare it before saving.')
@@ -78,5 +85,7 @@ export const saveRepositoryFile = (adapter: GitAdapter, file: string, input: Wri
       else await fs.link(temp, target)
     }
     finally { await fs.rm(temp, { force: true }) }
-    return readRepositoryFile(adapter, file)
+    const saved = await readRepositoryFile(adapter, file)
+    if (saved.revision !== revisionOf(text)) throw conflict()
+    return saved
   })

@@ -5,11 +5,11 @@ import { ApiError } from './api'
 import { useAdmin } from './context'
 import { useAdminI18n, type UiMessage } from './i18n'
 
-export const useProjectSettings = (dirty: Ref<boolean>, readDraft: (settings: AdminProjectSettings) => void) => {
+export const useProjectSettings = (dirty: Ref<boolean>, readDraft: (settings: AdminProjectSettings) => void, enabled = true) => {
   const { client, refresh } = useAdmin()
   const { t, message, describeError } = useAdminI18n()
   const settings = shallowRef<AdminProjectSettings>()
-  const busy = ref(true)
+  const busy = ref(enabled)
   const stale = ref(false)
   const error = shallowRef<UiMessage>()
   const leave = () => (! settings.value || ! busy.value) && (! dirty.value || window.confirm(t('confirmDiscard')))
@@ -48,6 +48,6 @@ export const useProjectSettings = (dirty: Ref<boolean>, readDraft: (settings: Ad
     }
     finally { busy.value = false }
   }
-  onMounted(load)
+  if (enabled) onMounted(load)
   return { settings, busy, stale, error, load, reset, save }
 }

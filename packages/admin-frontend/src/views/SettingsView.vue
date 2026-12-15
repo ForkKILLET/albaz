@@ -21,7 +21,7 @@ const projectTabs = [
 ] as const
 const tabs = computed(() => [
   { view: 'blog', label: 'settingsBlog' },
-  ...(capabilities.value?.projectSettings ? projectTabs : []),
+  ...projectTabs.filter(tab => capabilities.value?.projectSettings || (tab.view === 'git' && capabilities.value?.git)),
   { view: 'session', label: 'settingsSession', panel: SessionSettings },
 ] as const)
 const selected = computed(() => tabs.value.find(tab => tab.view === route.query.view) ?? tabs.value[0])

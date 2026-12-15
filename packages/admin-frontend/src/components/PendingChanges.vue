@@ -12,6 +12,8 @@ import IconButton from './IconButton.vue'
 import UnifiedDiff from './UnifiedDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
 import PendingAsset from './PendingAsset.vue'
+import { useRouter } from 'vue-router'
+const router = useRouter()
 
 const { client, customCommitMessage } = useAdmin()
 const { t, n, describeError } = useAdminI18n()
@@ -103,8 +105,12 @@ onMounted(load)
             </template>
             <template v-else>
               <FileDiff :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" />
-              <PendingAsset v-if="file.revision" compact :path="file.path" :disabled="submitting || ! plan.branch"
-                @click="requestFile({ type: 'repository', path: file.path }, file.revision)" />
+              <div v-if="file.revision" class="file-actions">
+                <IconButton icon="pencil" :label="t('editFile', { path: file.path })" :disabled="submitting"
+                  @click="router.push({ name: 'file', params: { path: file.path.split('/') }, query: { from: 'workspace' } })" />
+                <PendingAsset compact :path="file.path" :disabled="submitting || ! plan.branch"
+                  @click="requestFile({ type: 'repository', path: file.path }, file.revision)" />
+              </div>
             </template>
           </li>
         </ul>
@@ -135,8 +141,10 @@ onMounted(load)
 .view-switch { max-width: 100%; }
 .view-switch button { justify-content: center; font-size: .9rem; }
 .pending-list { list-style: none; padding: .75rem 0 0; border-block-start: 1px solid var(--border); }
-.pending-list > li:has(> .pending-asset) { position: relative; }
-.pending-list > li:has(> .pending-asset) :deep(details > summary) { padding-inline-end: 2rem; }
-.pending-list > li > .pending-asset { position: absolute; inset-inline-end: 0; inset-block-start: .125rem; }
+.pending-list > li:has(> .file-actions) { position: relative; }
+.pending-list > li:has(> .file-actions) :deep(details > summary) { padding-inline-end: 4rem; }
+.file-actions { position: absolute; inset-inline-end: 0; inset-block-start: .125rem; display: flex; gap: .25rem; }
+.file-actions .icon-button { background: transparent; border: 0; min-height: 1.5rem; width: 1.5rem; }
+.file-actions .icon-button:hover { background: var(--accent-soft); }
 .pending-diff { margin-block-start: .5rem; }
 </style>

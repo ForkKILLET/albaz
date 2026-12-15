@@ -5,6 +5,7 @@ import type {
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
 import type { CommitScope, BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
+import type { RepositoryFiles, RepositoryFile, WriteRepositoryFile, TextDraftRecord, TextDraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -133,6 +134,13 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
     workspacePatch: (file: string) => json<{ patch: string }>('/git/workspace/patch?' + new URLSearchParams({ file })),
+    repositoryFiles: () => json<RepositoryFiles>('/git/files'),
+    repositoryFile: (path: string) => json<RepositoryFile>('/git/file?' + new URLSearchParams({ path })),
+    saveRepositoryFile: (path: string, input: WriteRepositoryFile) =>
+      json<RepositoryFile>('/git/file?' + new URLSearchParams({ path }), 'PUT', input),
+    fileDraft: (path: string) => json<TextDraftRecord | null>('/git/file/draft?' + new URLSearchParams({ path })),
+    writeFileDraft: (path: string, input: TextDraftWrite) =>
+      json<TextDraftRecord | null>('/git/file/draft?' + new URLSearchParams({ path }), 'PUT', input),
     planReword: (hash: string) => json<CommitRewordPlan>('/git/commit/reword?' + new URLSearchParams({ hash })),
     reword: async (hash: string, body: AdminReword) => {
       const result = await json<CommitRewordResult>('/git/commit/reword?' + new URLSearchParams({ hash }), 'POST', body)
