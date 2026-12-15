@@ -162,6 +162,25 @@ for (const mode of ['build', 'browser'] as const) {
         expect(requests).toContain(`/site/data/${fontPath}`)
         expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
       }
+      const bodySize = () => page.locator('.typst').evaluate(el => {
+        const svg = el.querySelector('svg.typst-doc')
+        return svg instanceof SVGSVGElement ? svg.getScreenCTM()!.a * 11 : parseFloat(getComputedStyle(el).fontSize)
+      })
+      expect(await bodySize()).toBeCloseTo(16, 1)
+      await page.getByRole('button', { name: 'Increase text size' }).click()
+      expect(await bodySize()).toBeCloseTo(17.6, 1)
+      expect(await page.evaluate(() => localStorage.getItem('albaz:reading-size'))).toBe('110')
+      if (mode === 'browser') {
+        await page.setViewportSize({ width: 375, height: 812 })
+        expect(await bodySize()).toBeCloseTo(17.6, 1)
+        await page.getByRole('button', { name: 'Fit width' }).click()
+        await expect.poll(() => page.locator('.typst').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+        expect(await bodySize()).toBeLessThan(16)
+      }
+      await page.getByRole('button', { name: 'Reset text size' }).click()
+      expect(await bodySize()).toBeCloseTo(16, 1)
+      await page.getByRole('button', { name: 'Decrease text size' }).click()
+      expect(await bodySize()).toBeCloseTo(14.4, 1)
     }
     finally {
       await new Promise<void>(resolve => server.close(() => resolve()))

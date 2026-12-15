@@ -1,5 +1,10 @@
 {
   "loading": "加载中…",
+  "readingSize": "正文字号",
+  "smaller": "减小字号",
+  "larger": "增大字号",
+  "resetSize": "重置字号",
+  "fitWidth": "适宽",
   "postCount": "有 {count} 篇文章",
   "postCountInFolder": "{folder} 下有 {count} 篇文章",
   "filters": "筛选",

@@ -1,5 +1,10 @@
 {
   "loading": "Loading...",
+  "readingSize": "Text size",
+  "smaller": "Decrease text size",
+  "larger": "Increase text size",
+  "resetSize": "Reset text size",
+  "fitWidth": "Fit width",
   "postCount": "We have {count} posts.",
   "postCountInFolder": "We have {count} posts under {folder}",
   "filters": "Filters",
