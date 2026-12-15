@@ -20,7 +20,7 @@ import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
 import { version as serverVersion } from '../package.json'
 import { openTextDraftStore } from '@albaz/admin-core'
-import { isRepositoryFile, listRepositoryFiles, previewIgnoreRules, readRepositoryFile, saveRepositoryFile } from '@albaz/admin-git'
+import { decodeRepositoryText, isRepositoryFile, listRepositoryFiles, previewIgnoreRules, readRepositoryFile, saveRepositoryFile } from '@albaz/admin-git'
 import { PreviewIgnoreRules, TextDraftWrite, WriteRepositoryFile } from '@albaz/schema'
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
@@ -61,7 +61,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     if (! value || ! /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) throw new HttpError(400, 'invalid_revision', 'Expected a full Git commit hash')
     return value
   }
-  const historyPage = async (url: URL, postId?: string) => {
+  const historyPage = async (url: URL, postId?: string, file?: string) => {
     const limit = readLimit(url)
     const git = await openGit()
     const cursor = url.searchParams.get('cursor')
@@ -72,7 +72,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         throw new HttpError(409, 'git_history_changed', 'The Git history changed. Refresh it before continuing.')
       }
     }
-    const commits = postId === undefined ? await git.log(limit + 1, start) : await git.postLog(postId, limit + 1, start)
+    const commits = postId === undefined ? await git.log(limit + 1, start, file) : await git.postLog(postId, limit + 1, start)
     return { commits: commits.slice(0, limit), nextCursor: commits[limit]?.hash ?? null }
   }
   const autoCommit = (settings?: AdminProjectSettings) => options.autoCommit ?? settings?.config.git?.autoCommit ?? false
@@ -343,11 +343,18 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
       }
       case 'GET /api/v1/git/log': return historyPage(url)
+      case 'GET /api/v1/git/file/log': return historyPage(url, undefined, managedPath(url))
+      case 'GET /api/v1/git/file/version':
       case 'GET /api/v1/git/commit/changes': {
         const hash = commitHash(url.searchParams.get('hash'))
         const git = await openGit()
         const head = (await git.status()).head
         if (! head || ! await git.isAncestor(hash, head)) throw new HttpError(404, 'not_found', 'Commit is not in branch history')
+        if (url.pathname.endsWith('/file/version')) {
+          const path = managedPath(url)
+          const blob = await git.readBlob(hash, path, true)
+          return { text: blob ? decodeRepositoryText(blob) : null, patch: await git.commitPatch(hash, git.repoPath(path)) }
+        }
         const file = url.searchParams.get('file')
         return file === null ? git.commitChanges(hash) : { patch: await git.commitPatch(hash, file) }
       }

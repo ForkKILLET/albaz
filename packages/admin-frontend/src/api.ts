@@ -65,6 +65,12 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     if (refresh) clearHistory('/git/log')
     return history<VersionCommit>('/git/log', cursor)
   }
+  const fileLog = (path: string, refresh?: boolean, cursor?: string) => {
+    if (refresh) clearHistory('/git/file/log')
+    const query = new URLSearchParams({ path })
+    if (cursor) query.set('cursor', cursor)
+    return cachedGet<{ commits: VersionCommit[], nextCursor: string | null }>('/git/file/log?' + query)
+  }
   const postLog = (id: string, refresh?: boolean, cursor?: string) => {
     const path = postPath(id) + '/log'
     if (refresh) {
@@ -75,6 +81,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   }
   const refreshCommittedHistory = (result?: VersionCommitResult, postId?: string) => {
     if (result?.state !== 'committed') return
+    clearHistory('/git/file/log')
     reads.delete(pendingPostCountPath)
     for (const key of reads.keys()) {
       if (/^\/posts\/[^/]+\/(?:log(?:$|\?)|diff\?)/.test(key)) reads.delete(key)
@@ -131,6 +138,9 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       return result
     },
     gitLog,
+    fileLog,
+    fileVersion: (path: string, hash: string) =>
+      cachedGet<{ text: string | null, patch: string }>('/git/file/version?' + new URLSearchParams({ path, hash })),
     commitChanges: (hash: string) => cachedGet<CommitChanges>('/git/commit/changes?' + new URLSearchParams({ hash })),
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
     workspacePatch: (file: string) => json<{ patch: string }>('/git/workspace/patch?' + new URLSearchParams({ file })),
@@ -147,6 +157,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     reword: async (hash: string, body: AdminReword) => {
       const result = await json<CommitRewordResult>('/git/commit/reword?' + new URLSearchParams({ hash }), 'POST', body)
       if (result.state === 'rewritten') {
+        clearHistory('/git/file/log')
         clearHistory('/git/log')
         clearHistory('/git/commit/changes')
         reads.delete(pendingPostCountPath)

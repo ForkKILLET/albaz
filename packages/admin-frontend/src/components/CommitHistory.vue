@@ -10,9 +10,11 @@ import CommitChanges from './CommitChanges.vue'
 import Pagination from './Pagination.vue'
 import CommitDialog from './CommitDialog.vue'
 import RewordDialog from './RewordDialog.vue'
+import FileVersion from './FileVersion.vue'
+import type { RepositoryFile } from '@albaz/schema'
 
-const props = defineProps<{ postId?: string, initialCommit?: string, draftDirty?: boolean, restoreDisabled?: boolean }>()
-const emit = defineEmits<{ restore: [version: Pick<PostSnapshot, 'post' | 'content'>] }>()
+const props = defineProps<{ file?: RepositoryFile, postId?: string, initialCommit?: string, draftDirty?: boolean, restoreDisabled?: boolean }>()
+const emit = defineEmits<{ restore: [version: Pick<PostSnapshot, 'post' | 'content'>], restoreFile: [text: string] }>()
 const { client, toast } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const commits = shallowRef<Array<Omit<PostVersionCommit, 'changes'> & { changes?: string[] }>>([])
@@ -49,7 +51,8 @@ const loadPage = async (target: number, reload = false) => {
   comparison.value = undefined
   try {
     const cursor = cursors[target - 1]
-    const response = await (props.postId ? client.postLog(props.postId, reload, cursor) : client.gitLog(reload, cursor))
+    const response = await (props.file ? client.fileLog(props.file.path, reload, cursor)
+      : props.postId ? client.postLog(props.postId, reload, cursor) : client.gitLog(reload, cursor))
     commits.value = response.commits
     nextCursor.value = response.nextCursor
     page.value = target
@@ -60,7 +63,7 @@ const loadPage = async (target: number, reload = false) => {
 }
 
 const load = (reload = false) => {
-  void loadRemote(reload)
+  if (! props.file) void loadRemote(reload)
   cursors = [undefined]
   commits.value = []
   nextCursor.value = null
@@ -141,9 +144,14 @@ onMounted(load)
       <template #actions="{ commit }">
         <IconButton icon="file-diff" :label="t('viewCommitChanges')" :aria-expanded="expanded === commit.hash" @click="expanded = expanded === commit.hash ? undefined : commit.hash" />
         <IconButton v-if="postId" icon="code" :label="t('compareWithSaved')" :disabled="comparing" :aria-pressed="selected === commit.hash" @click="compare(commit.hash)" />
-        <IconButton icon="pencil" :label="t('rewordCommit')" :disabled="commit.hash === remoteHead?.revision" @click="rewording = commit.hash" />
+        <IconButton v-if="! file" icon="pencil" :label="t('rewordCommit')" :disabled="commit.hash === remoteHead?.revision" @click="rewording = commit.hash" />
       </template>
-      <template #detail="{ commit }"><CommitChanges v-if="expanded === commit.hash" :hash="commit.hash" :post-id="postId" /></template>
+      <template #detail="{ commit }">
+        <template v-if="expanded === commit.hash">
+          <FileVersion v-if="file" :hash="commit.hash" :file="file" :dirty="draftDirty" :disabled="restoreDisabled" @restore="emit('restoreFile', $event)" />
+          <CommitChanges v-else :hash="commit.hash" :post-id="postId" />
+        </template>
+      </template>
     </CommitList>
     <Pagination :page="page" :has-next="!! nextCursor" :busy="loading || comparing" @change="goToPage" />
     <section v-if="! loading && expanded && ! commits.some(commit => commit.hash === expanded)" class="fields" :aria-label="t('openWholeCommit')">

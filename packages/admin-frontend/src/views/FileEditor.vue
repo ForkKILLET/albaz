@@ -10,6 +10,7 @@ import IconButton from '../components/IconButton.vue'
 import SaveActions from '../components/SaveActions.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
 import IgnorePreview from '../components/IgnorePreview.vue'
+import CommitHistory from '../components/CommitHistory.vue'
 
 const props = defineProps<{ path: string, fromWorkspace: boolean }>()
 const { client, toast, commitOnSave } = useAdmin()
@@ -21,7 +22,7 @@ const error = shallowRef<UiMessage>()
 const busy = ref(false)
 const immersive = ref(false)
 const actions = useTemplateRef('actions')
-const tabs = ['fileEditor', 'fileDiff', 'preview'] as const
+const tabs = ['fileEditor', 'fileDiff', 'preview', 'history'] as const
 const tab = ref<typeof tabs[number]>('fileEditor')
 const conflict = computed(() => file.value && base.value !== file.value.revision)
 const dirty = computed(() => text.value !== file.value?.text || conflict.value)
@@ -63,6 +64,11 @@ const keep = () => {
   base.value = file.value!.revision
   persist()
   tab.value = 'fileEditor'
+}
+const restore = (value: string) => {
+  text.value = value
+  keep()
+  toast.value = message('historicalDraftReady')
 }
 const load = async (discard = false) => {
   if (discard && dirty.value && ! window.confirm(t('fileDraftClear'))) return
@@ -130,7 +136,7 @@ const keydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') immersive.value = false
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (dirty.value) void save(false)
+    if (dirty.value && tab.value !== 'history') void save(false)
   }
 }
 onMounted(() => {
@@ -152,10 +158,10 @@ onBeforeUnmount(() => {
     </RouterLink>
     <div class="page-heading">
       <h1><span v-if="file && dirty" class="unsaved-dot" :title="t('unsaved')"></span>{{ path }}</h1>
-      <div class="actions">
-        <IconButton icon="sync" :label="t('reload')" :disabled="busy" @click="load(true)" />
+      <div v-if="tab !== 'history' || immersive" class="actions">
+        <IconButton v-if="tab !== 'history'" icon="sync" :label="t('reload')" :disabled="busy" @click="load(true)" />
         <IconButton :icon="immersive ? 'collapse' : 'expand'" :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="immersive = ! immersive" />
-        <SaveActions ref="actions" :busy="busy" :committing="committing" :commit-only="commitOnly"
+        <SaveActions v-if="tab !== 'history'" ref="actions" :busy="busy" :committing="committing" :commit-only="commitOnly"
           :disabled="busy || !! conflict || (! dirty && ! commitOnly) || ! file"
           :commit-disabled="blocked && (commitOnly || commitOnSave)" @save="save" @commit="save(true, $event)" />
       </div>
@@ -180,6 +186,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <IgnorePreview v-else-if="tab === 'preview'" :key="file.revision ?? ''" :path="path" :text="text" />
+      <CommitHistory v-else-if="tab === 'history'" :file="file" :draft-dirty="dirty" :restore-disabled="busy || !! draftError" @restore-file="restore" />
       <UnifiedDiff v-else-if="text !== file.text" :label="t('fileDiff')" :before="file.text" :after="text" />
       <p v-else class="muted">{{ t('noVersionDifferences') }}</p>
     </template>

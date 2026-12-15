@@ -42,6 +42,8 @@
   "settingsDeployment": "部署",
   "settingsProject": "项目",
   "settingsGit": "Git",
+  "fileRestoreHelp": "将这个版本载入草稿，不会保存或提交文件。",
+  "fileMissingVersion": "此版本中没有可恢复的普通文件。",
   "ignoredRules": "新增忽略",
   "includedRules": "取消忽略",
   "trackedRules": "已跟踪",

@@ -42,6 +42,8 @@
   "settingsDeployment": "Deployment",
   "settingsProject": "Project",
   "settingsGit": "Git",
+  "fileRestoreHelp": "Load this file version into a draft. This will not save or commit the file.",
+  "fileMissingVersion": "No regular file at this revision.",
   "ignoredRules": "Newly ignored",
   "includedRules": "No longer ignored",
   "trackedRules": "Already tracked",

@@ -318,10 +318,10 @@ export class GitAdapter implements VersionControlAdapter {
     return { branch: status.branch, revision, message, files, excluded }
   }
 
-  async log(limit?: number, start?: string): Promise<GitCommit[]> {
+  async log(limit?: number, start?: string, file?: string): Promise<GitCommit[]> {
     const head = start ?? (await this.status()).head
     if (! head) return []
-    const output = await this.run(['log', '--first-parent', '-z', '--format=%H%x00%aI%x00%s', ...(limit === undefined ? [] : [`--max-count=${limit}`]), '--end-of-options', head, '--', this.scope])
+    const output = await this.run(['log', '--first-parent', '-z', '--format=%H%x00%aI%x00%s', ...(limit === undefined ? [] : [`--max-count=${limit}`]), '--end-of-options', head, '--', file ? this.repoPath(file) : this.scope])
     const parts = output.toString('utf8').split('\0')
     const commits: GitCommit[] = []
     for (let index = 0; index + 2 < parts.length; index += 3) {
@@ -495,8 +495,8 @@ export class GitAdapter implements VersionControlAdapter {
     return this.blobId(commit, ContentDependency.shape.path.parse(file), true)
   }
 
-  async readBlob(commit: string, file: string): Promise<Buffer | null> {
-    const hash = await this.blobId(commit, file)
+  async readBlob(commit: string, file: string, regularOnly = false): Promise<Buffer | null> {
+    const hash = await this.blobId(commit, file, regularOnly)
     return hash ? this.run(['cat-file', 'blob', hash]) : null
   }
 

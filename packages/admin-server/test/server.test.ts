@@ -558,6 +558,30 @@ describe('local admin HTTP API', () => {
     expect(link).not.toContain('ignored content')
   })
 
+  it('paginates file history by path and reads historical text without restoring to disk', async () => {
+    initGit()
+    const file = path.join(data, 'notes/.gitignore')
+    const log = '/git/file/log?path=notes/.gitignore&limit=1'
+    const version = '/git/file/version?path=notes/.gitignore&hash='
+    await fs.writeFile(file, 'old\r\n')
+    git(data, 'add', 'notes/.gitignore')
+    git(data, 'commit', '-qm', 'Add rules')
+    const initial = git(data, 'rev-parse', 'HEAD')
+    await fs.writeFile(path.join(data, '.gitignore'), '*.tmp\n')
+    git(data, 'add', '.gitignore')
+    git(data, 'commit', '-qm', 'Other directory')
+    git(data, 'rm', 'notes/.gitignore')
+    git(data, 'commit', '-qm', 'Delete rules')
+    const latest = (await request(log)).body
+    expect(latest).toMatchObject({ nextCursor: initial, commits: [{ subject: 'Delete rules' }] })
+    expect((await request(log + '&cursor=' + latest.nextCursor)).body).toMatchObject({ nextCursor: null, commits: [{ subject: 'Add rules' }] })
+    expect((await request(version + initial)).body).toMatchObject({ text: 'old\r\n', patch: expect.stringContaining('+old') })
+    expect((await request(version + latest.commits[0].hash)).body.text).toBeNull()
+    expect((await request(version + 'HEAD')).status).toBe(400)
+    expect((await request('/git/file/log?path=notes/hello.md')).status).toBe(400)
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('previews ignore rules with Git including parent rules, exceptions and tracked files without writes', async () => {
     git(root, 'init', '-q', '-b', 'main')
     await fs.writeFile(path.join(root, '.gitignore'), '*.log\n')
