@@ -11,15 +11,13 @@ import { logger, viteLogger } from './logger'
 import { createRuntimeConfig, createRuntimeConfigMiddleware } from './runtime'
 import { isDir } from './utils'
 import { serveTypst } from './typst'
-import { TYPST_ARTIFACT_DIR } from '@albaz/schema'
-
-export type DataMode = 'proxy' | 'static' | 'direct'
+import { TYPST_ARTIFACT_DIR, type DataMode } from '@albaz/schema'
 
 export interface ServeOptions {
   port: number
   host: string
   dataDir?: string
-  dataMode: DataMode
+  dataMode?: DataMode
 }
 
 export type ServeType = 'dev' | 'preview'
@@ -37,17 +35,17 @@ export interface ServeResult {
 }
 
 export async function serve<Type extends ServeType>(type: Type, options: ServeInternalOptions<Type>): Promise<ServeResult> {
-  const { host, port, dataMode, configLoader } = options
+  const { host, port, configLoader } = options
   const address = `http://${host}:${port}`
 
   const app = Connect()
   const config = await configLoader.load()
-  const servedDataEndpoint = dataMode === 'direct' ? config.data.endpoint : '/data/'
+  const dataMode = options.dataMode ?? config.data[type] ?? (type === 'dev' ? 'static' : 'direct')
 
   app.use(createRuntimeConfigMiddleware(async () => {
     const currentConfig = await configLoader.load({ refresh: true })
     return createRuntimeConfig({
-      dataEndpoint: dataMode === 'direct' ? currentConfig.data.endpoint : servedDataEndpoint,
+      dataEndpoint: dataMode === 'direct' ? currentConfig.data.endpoint : '/data/',
       typst: currentConfig.typst,
     })
   }))

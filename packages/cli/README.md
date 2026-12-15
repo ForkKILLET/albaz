@@ -47,13 +47,22 @@ eval "$(albaz completion bash)"
 
 升级 Albaz 后，已经运行的 shell 仍保留旧函数；重新执行上述 `eval` 或重启 shell 才会启用新版展示。隐藏候选协议采用版本化命令，旧函数在这段过渡期只会退化为无描述候选，不会把协议字段误当成补全文本。
 
-最小配置示例：
+本地开发和预览、线上独立发布数据的配置示例：
 
 ```yaml
 data:
   endpoint: /data
   localDir: ./data
+  dev: static
+  preview: static
+  build: remote
+typst:
+  render: browser
 ```
+
+- `data.dev` 默认 `static`，`data.preview` 默认 `direct`。两者都可选 `static`（提供本地目录）、`direct`（浏览器直连端点）或 `proxy`（由本机服务代理端点）。`--data-mode` 可临时覆盖，修改模式后需重启服务。
+- `data.build` 同时控制 `build` 和 `export`。`local` 需要 `localDir`，检查正文同步并按需编译 Typst；`remote` 不读取本地数据，也不生成 Typst 产物，有 Typst 文章时请使用浏览器渲染。省略时，有 `localDir` 用 `local`，否则用 `remote`。
+- 两种构建方式都把 `data.endpoint` 和 Typst 设置写入站点，不复制数据目录。
 
 `--data-dir` 和 `-c, --config <file>` 是根级共享选项，仍可写在已有子命令之后，例如 `albaz dev --config ./config/custom.yaml`。CLI 默认只在当前工作目录发现 `albaz.config.{ts,mts,cts,js,mjs,cjs,json,yaml,yml}`，不向父目录查找；显式配置文件路径及配置中的相对路径同样以当前工作目录为基准。dev static 模式和管理命令未显式指定数据目录时会使用 `data.localDir`，管理命令仍未取得该字段时回退到当前目录。direct 模式由浏览器访问 `data.endpoint`，远程数据源需要自行满足 CORS 等条件。博客标题属于 manifest 的 `blog.title`，不再属于 CLI 项目配置。
 
@@ -73,7 +82,7 @@ bare `post` 的文本列表默认包含 title、summary、route、content、upda
 
 正文可以直接用任意编辑器修改。之后运行 `albaz status` 查看未确认变化，使用 `albaz sync` 确认全部文章，或用 `albaz post sync <route-path>` / `--id` 只确认一篇。首次初始化 `content.revision` 不修改文章时间；真实正文变化会在同步时更新 `updatedAt`。命令幂等，完整 hash 可通过 `--json` 查看。
 
-配置了 `data.localDir` 时，`build` 和 `export` 会在产生或替换构建产物之前要求所有正文处于 clean 状态，并提示先运行 `albaz sync`；纯远程数据源没有本地文件可检查，因此跳过该门禁。`dev` 对同一问题只输出 warning，不阻止开发服务器启动。
+本地构建会在产生或替换构建产物之前要求所有正文处于 clean 状态，并提示先运行 `albaz sync`。`dev` 对同一问题只输出 warning，不阻止开发服务器启动。
 
 `post get/edit/update/remove/sync` 的位置参数只接受当前 `route.path`；稳定 ID 必须显式写成 `--id <id>`。两种形式不能混用，位置参数也不会回退为裸 ID。route 修改后应使用新 route，稳定 ID 不受影响。文章 ID 由 create 自动生成，默认的人类可读输出会隐藏它，`--json` 仍保留完整值。
 
@@ -104,7 +113,6 @@ dev 的 Connect 请求、Vite HMR 和 WebSocket proxy 复用同一个 HTTP serve
 ## 当前边界
 
 - `export` 会替换 `dist` 中的普通内容并写入 runtime config，但不会复制博客数据，顶层隐藏文件也不在当前清理范围内；
-- 本地数据一致性门禁依赖项目配置中的 `data.localDir`；只配置远程 endpoint 时不会下载或检查数据；
 - prebuilt 模式从项目根解析 `@albaz/frontend/prebuilt`，因此 renderer 必须是消费项目的直接依赖；
 - 当前默认 renderer 包名仍是 `@albaz/frontend`，尚未开放配置项。
 

@@ -1,5 +1,6 @@
 import { openFileSystemAdmin } from '@albaz/admin-core'
 import type { ContentStatusReport } from '@albaz/admin-core'
+import type { ProjectConfig } from '@albaz/schema'
 
 import { logger } from './logger'
 
@@ -20,10 +21,9 @@ const pendingMessage = (
   ].join('\n')
 }
 
-export const assertContentSynchronized = async (
-  dataDir: string | undefined,
-): Promise<void> => {
-  if (! dataDir) return
+export const prepareBuildData = async ({ data, typst }: ProjectConfig) => {
+  if (data.build === 'remote' || ! data.localDir) return
+  const dataDir = data.localDir
   const report = await (await openFileSystemAdmin({ dataDir }))
     .getContentStatus()
   if (! report.clean) {
@@ -32,6 +32,7 @@ export const assertContentSynchronized = async (
       'run `albaz sync` before building',
     ))
   }
+  return typst?.render === 'browser' ? undefined : dataDir
 }
 
 export const warnIfContentUnsynchronized = async (

@@ -8,7 +8,7 @@ import { getDistDir } from '../utils/distDir'
 import { safeStat } from '../utils/utils'
 import { logger } from '../utils/logger'
 import { createRuntimeConfig, writeRuntimeConfig } from '../utils/runtime'
-import { assertContentSynchronized } from '../utils/content'
+import { prepareBuildData } from '../utils/content'
 import { compileTypstArtifacts, writeTypstArtifacts } from '../utils/typst'
 
 export interface ExportOptions {
@@ -18,9 +18,9 @@ export interface ExportOptions {
 export const exportSite = async ({ configFile }: ExportOptions = {}) => {
   const configLoader = createProjectConfigLoader({ configFile })
   const config = await configLoader.load()
-  await assertContentSynchronized(config.data.localDir)
+  const typstDir = await prepareBuildData(config)
   const distDir = await getDistDir({ distMode: 'prebuilt' })
-  const typst = await compileTypstArtifacts(config.typst?.render === 'browser' ? undefined : config.data.localDir)
+  const typst = await compileTypstArtifacts(typstDir)
 
   const stat = await safeStat('./dist')
   if (stat.ty === 'err') {

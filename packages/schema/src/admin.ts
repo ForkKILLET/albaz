@@ -90,8 +90,15 @@ export const DeploymentSettings = z.union([
 ])
 export type DeploymentSettings = z.infer<typeof DeploymentSettings>
 
+export const DataMode = z.enum(['static', 'direct', 'proxy'])
+export type DataMode = z.infer<typeof DataMode>
 export const ProjectDataConfig = z.strictObject({
   endpoint: z.string().min(1).default('./data'), localDir: z.string().min(1).optional(),
+  dev: DataMode.optional(),
+  preview: DataMode.optional(),
+  build: z.enum(['local', 'remote']).optional(),
+}).refine(data => data.build !== 'local' || !! data.localDir, {
+  path: ['localDir'], message: 'data.build: local requires data.localDir',
 })
 export type ProjectDataConfig = z.infer<typeof ProjectDataConfig>
 export const ProjectGitConfig = z.strictObject({ autoCommit: z.boolean().optional() })

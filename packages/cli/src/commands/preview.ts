@@ -4,19 +4,15 @@ import * as Vite from 'vite'
 
 import { createProjectConfigLoader } from '../config/loader'
 import { serve } from '../utils/serve'
-import type { DataMode } from '../utils/serve'
+import type { ServeOptions } from '../utils/serve'
 import { getDistDir } from '../utils/distDir'
 import type { DistMode } from '../utils/distDir'
 import { viteLogger } from '../utils/logger'
 import { waitForServerShutdown } from '../utils/shutdown'
 
-export interface Options {
-  port: number
-  host: string
-  dataDir?: string
+export interface Options extends ServeOptions {
   configFile?: string
   distMode: DistMode | 'auto'
-  dataMode: DataMode
 }
 
 export async function startPreviewServer(options: Options) {

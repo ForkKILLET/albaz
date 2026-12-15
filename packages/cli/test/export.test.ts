@@ -72,6 +72,25 @@ describe('export runtime config', () => {
     })
   })
 
+  it('exports browser Typst settings without the local data checkout in remote mode', async () => {
+    await fs.writeFile('albaz.config.yaml', `data:
+  endpoint: https://example.test/blog
+  localDir: ./missing
+  dev: static
+  preview: static
+  build: remote
+typst:
+  render: browser
+  fonts: [fonts/text.otf]
+`)
+    await exportSite()
+    expect(JSON.parse(await fs.readFile(path.join('dist', RUNTIME_CONFIG_PATH), 'utf8'))).toEqual({
+      version: 1,
+      dataEndpoint: 'https://example.test/blog',
+      typst: { render: 'browser', fonts: ['fonts/text.otf'] },
+    })
+  })
+
   it('checks local content before replacing an existing dist', async () => {
     await fs.mkdir(path.join(tempDir, 'data/@albaz'), { recursive: true })
     await fs.writeFile(

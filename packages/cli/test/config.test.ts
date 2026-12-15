@@ -14,6 +14,14 @@ const configYaml = (endpoint: string, localDir = './data') => `data:
 `
 
 describe('ProjectConfig', () => {
+  it('validates serving and build modes independently', () => {
+    const data = { dev: 'proxy', preview: 'direct', build: 'local', localDir: './data' }
+    expect(ProjectConfig.parse({ data }).data).toMatchObject(data)
+    expect(() => ProjectConfig.parse({ data: { build: 'local' } })).toThrow(/data.localDir/)
+    expect(() => ProjectConfig.parse({ data: { build: 'static' } })).toThrow()
+    expect(() => ProjectConfig.parse({ data: { preview: 'remote' } })).toThrow()
+  })
+
   it('configures publication by deployment method and keeps read-only deployment configuration valid', () => {
     expect(ProjectConfig.parse({ deployment: { site: 'https://example.test/blog/' } }).deployment).toEqual({ site: 'https://example.test/blog/' })
     expect(ProjectConfig.parse({ deployment: { using: 'git', remote: 'origin', branch: 'main' } }).deployment).toEqual({ using: 'git', remote: 'origin', branch: 'main' })

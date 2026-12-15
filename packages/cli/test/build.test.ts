@@ -55,6 +55,8 @@ describe('build runtime config', () => {
       [
         'data:',
         '  endpoint: https://custom.example/data/',
+        '  localDir: ./missing',
+        '  build: remote',
       ].join('\n'),
     )
 

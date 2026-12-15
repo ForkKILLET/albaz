@@ -44,13 +44,12 @@ describe('preview server', () => {
   })
 
   it('serves the built frontend without starting Vite preview', async () => {
+    await fs.writeFile('albaz.config.yaml', 'data: { dev: direct, preview: static, localDir: ./data }')
     const sigintListeners = process.listenerCount('SIGINT')
     const sigtermListeners = process.listenerCount('SIGTERM')
     const service = await startPreviewServer({
       host: '127.0.0.1',
       port: 0,
-      dataMode: 'static',
-      dataDir: path.join(tempDir, 'data'),
       distMode: 'local',
     })
     const { server } = service
@@ -63,6 +62,7 @@ describe('preview server', () => {
       if (! address || typeof address === 'string') throw new Error('Missing preview server address')
 
       const origin = `http://127.0.0.1:${address.port}`
+      expect(await fetch(`${origin}/data/@albaz/index.json`).then(res => res.json())).toEqual({ posts: [] })
       const [indexResponse, assetResponse, runtimeResponse] = await Promise.all([
         fetch(`${origin}/`),
         fetch(`${origin}/assets/app.js`),
@@ -119,6 +119,7 @@ describe('preview server', () => {
     const configPath = path.join(tempDir, 'albaz.config.yaml')
     await fs.writeFile(configPath, `data:
   endpoint: https://before.example/data
+  preview: static
 `)
 
     const service = await startPreviewServer({

@@ -63,10 +63,10 @@ describe('dev server', () => {
   })
 
   it('shares one HTTP server between Connect and Vite HMR', async () => {
+    await fs.appendFile('albaz.config.yaml', '  dev: direct\n  preview: static\n')
     const service = await startDevServer({
       host: '127.0.0.1',
       port: 0,
-      dataMode: 'direct',
     })
     const viteClose = vi.spyOn(service.viteServer, 'close')
 
@@ -75,6 +75,8 @@ describe('dev server', () => {
       if (! address || typeof address === 'string') throw new Error('Missing dev server address')
 
       const response = await fetch(`http://127.0.0.1:${address.port}/@vite/client`)
+      const runtime = await fetch(`http://127.0.0.1:${address.port}/@albaz/runtime.json`)
+      expect(await runtime.json()).toMatchObject({ dataEndpoint: 'https://example.test/data/' })
       const client = await response.text()
       const hmrResponse = await connectToHmr(address.port)
       const hmr = service.viteServer.config.server.hmr

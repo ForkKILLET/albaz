@@ -6,6 +6,7 @@ import {
   registerAdminCommands,
 } from '@albaz/admin-cli'
 import { discoverDataEndpoint } from '@albaz/admin-core'
+import { DataMode } from '@albaz/schema'
 import type { RegisterAdminCommandsOptions } from '@albaz/admin-cli'
 
 import { version } from '../package.json'
@@ -213,9 +214,8 @@ const portOption = (defaultPort: number) => new Option('-p, --port <port>', 'por
   .argParser(str => parseInt(str))
   .default(defaultPort)
 
-const dataModeOption = (defaultMode: 'static' | 'direct') => new Option('--data-mode <mode>', 'data serving mode')
-  .choices(['static', 'direct', 'proxy'])
-  .default(defaultMode)
+const dataModeOption = () => new Option('--data-mode <mode>', 'override the configured data serving mode')
+  .choices(DataMode.options)
 
 const dataDirOption = () => new Option('-D, --data-dir <path>', 'data directory')
 
@@ -250,7 +250,7 @@ export const createCli = ({
     .description('start dev server')
     .addOption(hostOption())
     .addOption(portOption(1800))
-    .addOption(dataModeOption('static'))
+    .addOption(dataModeOption())
     .option('--vite-root <dir>', 'Vite renderer directory (defaults to the current directory)')
     .action(runDev)
 
@@ -264,7 +264,7 @@ export const createCli = ({
     .description('locally preview production build')
     .addOption(hostOption())
     .addOption(portOption(1801))
-    .addOption(dataModeOption('direct'))
+    .addOption(dataModeOption())
     .addOption(distModeOption())
     .action(runPreview)
 

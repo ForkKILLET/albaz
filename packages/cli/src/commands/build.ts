@@ -4,7 +4,7 @@ import { createProjectConfigLoader } from '../config/loader'
 import { createRuntimeConfig, runtimeConfigBuildAsset } from '../utils/runtime'
 import { resolveViteConfigPath } from '../utils/utils'
 import { logger, viteLogger } from '../utils/logger'
-import { assertContentSynchronized } from '../utils/content'
+import { prepareBuildData } from '../utils/content'
 import { typstBuildAssets } from '../utils/typst'
 
 export interface BuildOptions {
@@ -18,12 +18,12 @@ export const build = async ({ configFile }: BuildOptions = {}) => {
 
   const configLoader = createProjectConfigLoader({ configFile })
   const config = await configLoader.load()
-  await assertContentSynchronized(config.data.localDir)
+  const typstDir = await prepareBuildData(config)
 
   logger.info('building app...')
   await Vite.build({
     plugins: [
-      ...(config.typst?.render === 'browser' ? [] : [typstBuildAssets(config.data.localDir)]),
+      ...(typstDir ? [typstBuildAssets(typstDir)] : []),
       runtimeConfigBuildAsset(createRuntimeConfig({
         dataEndpoint: config.data.endpoint,
         typst: config.typst,
