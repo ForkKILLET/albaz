@@ -88,6 +88,7 @@ export const CommitScope = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('all') }),
   z.strictObject({ type: z.literal('blog'), favicon: BlogFavicon.or(z.literal('')).optional() }),
   z.strictObject({ type: z.literal('post'), id }),
+  z.strictObject({ type: z.literal('repository'), path: ManifestRelativePath }),
   z.strictObject({ type: z.literal('asset'), path: ContentDependency.shape.path, post: id.optional() }),
 ])
 export type CommitScope = z.infer<typeof CommitScope>

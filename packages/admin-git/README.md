@@ -11,6 +11,8 @@ const reader = await git.reader('HEAD')
 
 错误使用 `GitAdapterError`，包含稳定的 `code`。Git 凭证、用户身份和 hooks 沿用本机 Git 配置。
 
+工作区提交计划还包含数据目录各层的 `.gitignore`。可用 `commitRepositoryFile` 单独提交已审阅的规则文件。单篇文章和博客设置的提交不会附带这些更改。
+
 `withGitCommit(repository, git, message, sync?)` 包装 repository 的写入事务，在实际写入前检查受影响的 Git 路径，写入后核对 revision 并只提交相应文件。CLI 与 HTTP 管理服务共用此实现；Git 提交失败由 `GitCommitError` 报告已完成的数据修改，不回滚事务。
 
 `prepareBlogCommit` 和 `preparePostCommit` 从 HEAD 和暂存区各生成一份清单，仅替换 `blog` 或指定 ID 的文章。另行暂存的冲突版本以及单独提交后会产生重复路径的修改会被拒绝。其他文章和设置的已暂存、未暂存修改互不影响。

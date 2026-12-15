@@ -192,7 +192,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (icon) paths.add(icon)
       for (const post of [...manifest.posts, ...(before?.posts ?? [])]) for (const file of filesFor(post)) paths.add(file)
     }
-    const plan = await adapter.pendingCommit(status, new Set([...paths, ...shared]), options.commitMessage ?? defaultMessage, postId === undefined)
+    const plan = await adapter.pendingCommit(status, new Set([...paths, ...shared]), options.commitMessage ?? defaultMessage, postId === undefined ? 'workspace' : 'post')
     if (postId !== undefined) {
       plan.assets = plan.files.flatMap(file => assets.has(file.path) && file.revision
         ? [{ path: file.path, revision: file.revision, shared: shared.has(file.path) }] : [])
@@ -345,7 +345,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const scope = commitScope(url)
         const adapter = await openGit()
         if (scope.type === 'blog') return (await prepareBlogCommit(adapter, await admin.getSnapshot(), scope.favicon)).plan
-        if (scope.type === 'asset') throw new HttpError(400, 'invalid_request', 'Review the asset in its blog or post plan')
+        if (scope.type === 'asset' || scope.type === 'repository') throw new HttpError(400, 'invalid_request', 'Review the file in its parent plan')
         return (await pendingCommit(adapter, scope.type === 'post' ? scope.id : undefined)).plan
       }
       case 'POST /api/v1/git/commit': {
@@ -361,6 +361,9 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           if (scope.type === 'blog') return prepared.commit(snapshot, message ?? options.commitMessage)
           if (! prepared.plan.faviconChanged) throw stale()
           return prepared.commitFavicon(message ?? options.commitMessage)
+        }
+        if (scope.type === 'repository') {
+          return adapter.commitRepositoryFile(scope.path, expectedRevision, message ?? options.commitMessage)
         }
         if (scope.type === 'asset') {
           const review = async () => {

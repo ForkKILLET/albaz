@@ -11,7 +11,7 @@ import type { ManifestPostV1 } from '@albaz/schema'
 import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
 import { GitAdapterError } from './errors'
 import { suggestCommitMessage } from './mutation'
-import { localFavicon } from './blog-files'
+import { assetMessage, isRepositoryFile, localFavicon } from './blog-files'
 
 const execute = promisify(execFile)
 
@@ -274,19 +274,37 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
-  async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string, includePatches = true): Promise<PendingVersionCommit> {
+  async commitRepositoryFile(path: string, expectedRevision: string, message = assetMessage(path, false)): Promise<GitCommitResult> {
+    if (! isRepositoryFile(path)) throw new GitAdapterError('git_path_invalid', 'Not a managed repository file')
+    const review = async () => {
+      const status = await this.status()
+      const files = status.files.filter(file => file.path === path)
+      const plan = await this.pendingCommit({ ...status, files }, new Set(), message)
+      if (! status.branch || plan.files[0]?.revision !== expectedRevision) {
+        throw new GitAdapterError('git_commit_plan_stale', 'Repository file changed after review')
+      }
+      return status
+    }
+    return this.commit([path], message, await review(), async () => { await review() })
+  }
+
+  async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string, scope: 'workspace' | 'post' = 'workspace'): Promise<PendingVersionCommit> {
+    const includePatches = scope === 'workspace'
     const files: PendingVersionFile[] = []
     const revisions: Array<string | null> = []
     const excluded: GitFileStatus[] = []
     for (const file of status.files) {
-      if (! managedPaths.has(file.path)) { excluded.push(file); continue }
+      const repositoryFile = scope === 'workspace' && isRepositoryFile(file.path)
+      if (! repositoryFile && ! managedPaths.has(file.path)) { excluded.push(file); continue }
       if (staged(file)) { files.push({ ...file, blocked: 'staged' }); continue }
       try {
         await this.assertFilePath(file.path)
         const revision = await this.worktreeRevision(file.path)
         const patch = includePatches ? await this.worktreePatch(status, file) : undefined
         if (includePatches && revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
-        files.push({ ...file, patch, ...(! includePatches && revision ? { revision: revisionOf(JSON.stringify([status.branch, status.head, file, revision])) } : {}) })
+        // A repository file can be committed independently, including a reviewed deletion.
+        const standalone = repositoryFile || (! includePatches && revision !== null)
+        files.push({ ...file, patch, ...(standalone ? { revision: revisionOf(JSON.stringify([status.branch, status.head, file, revision])) } : {}) })
         revisions.push(revision)
       }
       catch (cause) {
@@ -421,7 +439,7 @@ export class GitAdapter implements VersionControlAdapter {
     if (after && otherFiles.length === 1) {
       const path = this.dataPath(otherFiles[0].path)
       const favicon = localFavicon(after.blog.favicon) === path
-      if (favicon || (after.posts.some(post => postDependencyPaths(post).includes(path))
+      if (isRepositoryFile(path) || favicon || (after.posts.some(post => postDependencyPaths(post).includes(path))
         && ! after.posts.some(post => post.content.path === path))) result.singleAsset = { path, favicon }
     }
     return result

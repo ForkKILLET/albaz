@@ -8,7 +8,7 @@ import { MANIFEST_PATH } from '@albaz/schema'
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
-import { assetMessage, blogSettingsMessage } from './blog-files'
+import { assetMessage, blogSettingsMessage, isRepositoryFile } from './blog-files'
 import { preparePostCommit } from './manifest'
 
 export class GitCommitError extends GitAdapterError {
@@ -37,7 +37,7 @@ export const suggestCommitMessage = (changes: CommitChanges): string | null => {
   if (! changes.manifest && asset) return assetMessage(asset.path, asset.favicon)
   if (changes.blog && ! changes.posts.some(post => post.metadataChanged)
     && (asset?.favicon || (! changes.posts.length && ! changes.otherFiles.length))) return blogSettingsMessage
-  if (! changes.blog && ! changes.manifest && ! changes.posts.length) return null
+  if (! changes.blog && ! changes.manifest && ! changes.posts.length && ! changes.otherFiles.some(file => isRepositoryFile(file.path))) return null
   if (changes.blog || changes.posts.length !== 1 || changes.otherFiles.length) {
     const actions = changes.posts.map(post => `- ${articleCommitAction(post.before, post.after)}`)
     if (changes.blog) actions.push('- update blog settings')

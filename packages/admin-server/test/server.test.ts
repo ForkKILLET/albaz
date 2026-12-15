@@ -546,7 +546,9 @@ describe('local admin HTTP API', () => {
     await fs.symlink('.env', path.join(data, 'alias'))
     const patch = (file: string) => request('/git/workspace/patch?' + new URLSearchParams({ file }))
     const plan = (await request('/git/commit/plan')).body
-    expect(plan.excluded.map((file: { path: string }) => file.path).sort()).toEqual(['.gitignore', '.tracked', '@albaz/other#1', 'alias'])
+    expect(plan.files).toMatchObject([{ path: '.gitignore', patch: expect.stringContaining('+.env') }])
+    expect(plan.message).toBe('albaz: update .gitignore')
+    expect(plan.excluded.map((file: { path: string }) => file.path).sort()).toEqual(['.tracked', '@albaz/other#1', 'alias'])
     expect((await patch('.gitignore')).body.patch).toContain('+.env')
     expect((await patch('.tracked')).body.patch).toContain('+changed')
     expect((await patch('@albaz/other#1')).body.patch).toContain('+extra')
@@ -554,6 +556,45 @@ describe('local admin HTTP API', () => {
     const link = (await patch('alias')).body.patch
     expect(link).toContain('+.env')
     expect(link).not.toContain('ignored content')
+  })
+
+  it('reviews repository files separately from articles and commits only the selected ignore file', { timeout: 15_000 }, async () => {
+    initGit()
+    await fs.writeFile(path.join(data, '.gitignore'), 'cache/\n')
+    await fs.writeFile(path.join(data, 'notes/.gitignore'), 'draft/\n')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), 'new body')
+    await fs.writeFile(path.join(data, 'extra.txt'), 'extra')
+    git(data, 'add', 'extra.txt')
+    const plan = async () => (await request('/git/commit/plan')).body
+    const commit = (file: string, expectedRevision: string) => request('/git/commit?' +
+      new URLSearchParams({ type: 'repository', path: file }), 'POST', { expectedRevision })
+    const reviewed = await plan()
+    const nested = (plan: typeof reviewed) => plan.files.find((file: { path: string }) => file.path === 'notes/.gitignore')
+    expect(reviewed.files).toHaveLength(3)
+    expect(reviewed.files).toContainEqual(expect.objectContaining({ path: '.gitignore', revision: expect.any(String) }))
+    expect(nested(reviewed).revision).toEqual(expect.any(String))
+    expect(reviewed.excluded).toMatchObject([{ path: 'extra.txt' }])
+    expect(reviewed.message).toContain('- create notes/.gitignore')
+    const article = (await request('/git/commit/plan?type=post&id=' + encodeURIComponent(id))).body
+    expect(article.files).toMatchObject([{ path: 'notes/hello.md' }])
+    const revision = nested(reviewed).revision
+    expect((await commit('extra.txt', revision)).status).toBe(409)
+    expect((await commit('.gitignore', revision)).status).toBe(409)
+    await fs.writeFile(path.join(data, 'notes/.gitignore'), 'changed/\n')
+    expect(await commit('notes/.gitignore', revision)).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    expect(await commit('notes/.gitignore', nested(await plan()).revision)).toMatchObject({
+      status: 200, body: { paths: ['notes/.gitignore'], message: 'albaz: update notes/.gitignore' },
+    })
+    expect(git(data, 'diff', '--name-only', 'HEAD^', 'HEAD')).toBe('notes/.gitignore')
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe('extra.txt')
+    await fs.unlink(path.join(data, 'notes/.gitignore'))
+    const removal = nested(await plan())
+    expect((await commit(removal.path, removal.revision)).status).toBe(200)
+    const all = await plan()
+    const result = await request('/git/commit', 'POST', { expectedRevision: all.revision })
+    expect(result.status).toBe(200)
+    expect(result.body.paths.sort()).toEqual(['.gitignore', 'notes/hello.md'])
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe('extra.txt')
   })
 
   it('commits a reviewed set of blog files and leaves unrelated staged changes alone', async () => {
