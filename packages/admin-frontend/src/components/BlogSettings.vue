@@ -11,9 +11,10 @@ import ContentPreview from './ContentPreview.vue'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
 import SaveActions from './SaveActions.vue'
+import CommitDialog from './CommitDialog.vue'
 
 const emit = defineEmits<{ dirty: [value: boolean] }>()
-const { client, snapshot, toast, capabilities, commitOnSave } = useAdmin()
+const { client, snapshot, toast, capabilities, commitOnSave, customCommitMessage } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
 const title = ref('')
@@ -83,6 +84,8 @@ const plan = shallowRef<BlogCommitPlan>()
 const planError = shallowRef<UiMessage>()
 const faviconWarning = shallowRef<UiMessage>()
 const committing = ref(false)
+const confirmingIcon = ref(false)
+const committingIcon = ref(false)
 const commitOnly = computed(() => ! dirty.value && !! (plan.value?.settingsChanged || plan.value?.faviconChanged))
 const disabled = computed(() => busy.value || stale.value || (! dirty.value && ! commitOnly.value) || ! title.value.trim() || invalidFavicon.value)
 const commitDisabled = computed(() => !! capabilities.value?.git && (commitOnSave.value || commitOnly.value) && ! plan.value?.branch)
@@ -186,10 +189,27 @@ const save = async (commit: boolean, summary?: string) => {
   }
   finally { busy.value = committing.value = false }
 }
+const commitIcon = async (summary?: string) => {
+  confirmingIcon.value = false
+  if (busy.value || ! plan.value?.branch || ! plan.value.faviconChanged) return
+  busy.value = committingIcon.value = true
+  error.value = toast.value = undefined
+  try {
+    const result = await client.commitFavicon({ favicon: favicon.value, expectedRevision: plan.value.revision, message: summary })
+    toast.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
+  }
+  catch (cause) {
+    error.value = cause instanceof ApiError && cause.code === 'git_commit_plan_stale' ? message('pendingChanged') : describeError(cause)
+  }
+  finally {
+    busy.value = committingIcon.value = false
+    refreshKey.value++
+  }
+}
 const shortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (dirty.value && ! actions.value?.confirming) void save(false)
+    if (dirty.value && ! actions.value?.confirming && ! confirmingIcon.value) void save(false)
   }
 }
 onMounted(() => window.addEventListener('keydown', shortcut))
@@ -202,14 +222,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
       <Teleport to="#blog-actions">
         <IconButton v-if="dirty && ! stale" icon="x" :label="t('resetChanges')" :disabled="busy" @click="reset(original)" />
         <IconButton v-else icon="sync" :label="t(stale ? 'discardAndReload' : 'reload')" :disabled="busy" @click="reload" />
-        <SaveActions ref="actions" :busy="busy" :committing="committing" :disabled="disabled" :commit-disabled="commitDisabled"
+        <SaveActions ref="actions" :busy="busy && ! committingIcon" :committing="committing" :disabled="disabled" :commit-disabled="commitDisabled"
           :commit-only="commitOnly" @save="save" @commit="save(true, $event)" />
       </Teleport>
       <button type="submit" hidden></button>
       <p v-if="error || planError" class="error" role="alert">{{ error?.() ?? planError?.() }}</p>
       <label>{{ t('blogTitle') }}<input v-model="title" required :disabled="busy" /></label>
       <div>
-        <label :for="faviconId">{{ t('blogFavicon') }}</label>
+        <div class="field-heading">
+          <label :for="faviconId">{{ t('blogFavicon') }}</label>
+          <button v-if="plan?.faviconChanged" type="button" class="field-action icon-pending" :title="t('commitFaviconHint')"
+            :disabled="busy || ! plan.branch" @click="customCommitMessage ? confirmingIcon = true : commitIcon()">
+            <AppIcon name="git-commit" />{{ t(committingIcon ? 'committing' : 'commitFavicon') }}
+          </button>
+        </div>
         <div class="favicon-field">
           <input :id="faviconId" v-model.trim="favicon" placeholder="images/favicon.svg" spellcheck="false" :disabled="busy"
             :aria-invalid="invalidFavicon || undefined" :aria-describedby="faviconHelp" />
@@ -219,16 +245,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
               @error="iconError = 'faviconUnavailable'" />
             <AppIcon v-else name="ellipsis" :label="t('loading')" />
           </span>
-          <span v-if="plan?.faviconChanged" class="icon-pending">{{ t('pendingChanges') }}</span>
         </div>
         <p :id="faviconHelp" :class="invalidFavicon || faviconWarning ? 'error' : 'muted'" aria-live="polite">
           {{ invalidFavicon ? t('invalidFavicon') : faviconWarning?.() ?? t(iconError ?? 'faviconHelp') }}
         </p>
       </div>
       <div class="footer-field">
-        <div class="footer-heading">
+        <div class="field-heading">
           <label :for="footerId">{{ t('footerHtml') }}</label>
-          <button type="button" class="preview-toggle" :disabled="! html.trim()" :aria-expanded="showPreview" @click="preview = ! preview">
+          <button type="button" class="field-action" :disabled="! html.trim()" :aria-expanded="showPreview" @click="preview = ! preview">
             <AppIcon name="eye" />{{ t('preview') }}
           </button>
         </div>
@@ -236,26 +261,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         <ContentPreview v-if="showPreview" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       </div>
     </form>
+    <CommitDialog v-if="confirmingIcon" :title="t('commitFavicon')" custom @confirm="commitIcon" @cancel="confirmingIcon = false">
+      <code>{{ favicon }}</code>
+    </CommitDialog>
   </section>
 </template>
 
 <style scoped>
-.favicon-field { display: flex; gap: .5rem; margin-top: .3rem; font-size: .875rem; }
+.favicon-field { display: flex; gap: .5rem; font-size: .875rem; }
 .favicon-field input { min-width: 0; flex: 1; }
-.icon-pending { align-self: center; color: var(--warning); }
 .favicon-preview {
   display: grid; place-items: center; width: var(--control-height); height: var(--control-height);
   border: 1px solid var(--border); border-radius: .3rem; background: var(--input); color: var(--muted);
 }
 .favicon-preview img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
 .footer-field { display: flex; flex-direction: column; font-size: .875rem; }
-.footer-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; }
-.preview-toggle {
-  display: inline-flex; align-items: center; gap: .35rem; min-height: 1.875rem;
+.field-heading { display: flex; align-items: center; justify-content: space-between; min-height: 1.875rem; margin-bottom: .3rem; font-size: .875rem; }
+.field-action {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: inherit;
   padding: .2rem .5rem; border: 0; background: transparent; color: var(--link);
 }
-.preview-toggle:hover:not(:disabled), .preview-toggle[aria-expanded="true"] { background: var(--accent-soft); }
-@media (pointer: coarse) { .preview-toggle { min-height: 2.75rem; } }
+.icon-pending { color: var(--warning); }
+.field-action:hover:not(:disabled), .field-action[aria-expanded="true"] { background: var(--accent-soft); }
+@media (pointer: coarse) { .field-heading { min-height: 2.75rem; } }
 .footer-preview { --pane-height: 10rem; margin-top: .5rem; }
 textarea { font-family: ui-monospace, monospace; }
 </style>

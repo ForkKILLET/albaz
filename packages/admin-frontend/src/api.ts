@@ -4,7 +4,7 @@ import type {
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
-import type { BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
+import type { AdminCommitFavicon, BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -114,6 +114,11 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),
     blogCommitPlan: (favicon: string, signal: AbortSignal) =>
       json<BlogCommitPlan>('/blog/commit-plan?' + new URLSearchParams({ favicon }), 'GET', undefined, signal),
+    commitFavicon: async (body: AdminCommitFavicon) => {
+      const result = await json<VersionCommitResult>('/blog/favicon/commit', 'POST', body)
+      refreshCommittedHistory(result)
+      return result
+    },
     updateBlog: async (body: AdminUpdateBlog) => {
       const result = await json<MutationResult>('/blog', 'PATCH', body)
       refreshCommittedHistory(result.gitCommit)

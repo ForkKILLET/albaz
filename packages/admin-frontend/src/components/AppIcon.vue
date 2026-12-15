@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 16px icons; for GitHub Primer Octicons see public/octicons-LICENSE.txt.
 const paths = {
+  'git-commit': 'M.75 7.25h3.32a4 4 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5h-3.32a4 4 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5ZM8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z',
   expand: 'M2 2h5v1.5H3.5V7H2V2Zm12 0v5h-1.5V3.5H9V2h5ZM2 9h1.5v3.5H7V14H2V9Zm10.5 0H14v5H9v-1.5h3.5V9Z',
   collapse: 'M7 2v5H2V5.5h3.5V2H7Zm2 0h1.5v3.5H14V7H9V2ZM2 9h5v5H5.5v-3.5H2V9Zm7 0h5v1.5h-3.5V14H9V9Z',
   plus: 'M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z',

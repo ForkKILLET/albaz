@@ -93,6 +93,8 @@
   "blogTitle": "博客标题",
   "blogFavicon": "网站图标（Favicon）",
   "faviconPreview": "网站图标预览",
+  "commitFavicon": "提交图标",
+  "commitFaviconHint": "仅提交图标文件，不保存或提交博客设置",
   "faviconMissing": "找不到本地图标。请补齐文件后重试，或仅保存设置。",
   "faviconIgnored": "Git 已忽略此图标。请调整忽略规则，或仅保存设置。",
   "faviconUnavailable": "无法加载图标，请检查文件或地址。仍可保存此路径。",

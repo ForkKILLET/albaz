@@ -93,6 +93,8 @@
   "blogTitle": "Blog title",
   "blogFavicon": "Favicon",
   "faviconPreview": "Favicon preview",
+  "commitFavicon": "Commit icon",
+  "commitFaviconHint": "Commit only the icon file, without saving or committing blog settings",
   "faviconMissing": "Local icon not found. Add the file and retry, or save the settings without committing.",
   "faviconIgnored": "Git ignores this icon. Update the ignore rules or save the settings without committing.",
   "faviconUnavailable": "Could not load the icon. Check the file or URL. You can still save this path.",
