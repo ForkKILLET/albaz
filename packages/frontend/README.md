@@ -42,6 +42,8 @@ runtime config 必须符合 `RuntimeConfigV1`。配置加载完成后 frontend �
 
 Typst 默认从站点同源的 `@albaz/typst/<content.path>.json` 读取预编译 HTML；若索引声明了正文 revision，产物必须与其一致。浏览器模式改为按需启动 Worker，从 `dataEndpoint` 读取源码、导入文件和额外字体，编译成分页 SVG。不需要跨源隔离响应头；远程数据仍须允许 CORS。两种模式不会自动互相回退，参见[项目配置](../../README.md#typst-文章)。
 
+文章上方的 A− / A+ 可调节正文字号，点击百分比恢复默认，浏览器会记住字号。Typst SVG 按默认 11pt 对应站点 1em 显示，窄屏可横向滚动或选择「适宽」。首次加载时会显示引擎、字体、正文和依赖的加载状态；百分比仅代表当前下载，不是整个编译流程。
+
 ## 仓库开发
 
 frontend 使用标准 Vite build；CLI 只用于带本地数据的 dev/preview：

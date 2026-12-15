@@ -1,5 +1,16 @@
 {
-  "loading": "Loading...",
+  "loading": {
+    "index": "Loading post index…",
+    "content": "Loading post…",
+    "artifact": "Loading precompiled Typst post…",
+    "worker": "Starting Typst…",
+    "engine": "Loading Typst engine…",
+    "fonts": "Loading Typst fonts…",
+    "dependency": "Loading Typst dependency…",
+    "compile": "Compiling Typst post…",
+    "renderer": "Loading Typst renderer…",
+    "render": "Rendering post…"
+  },
   "readingSize": "Text size",
   "smaller": "Decrease text size",
   "larger": "Increase text size",

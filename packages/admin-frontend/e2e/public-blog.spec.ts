@@ -135,7 +135,7 @@ for (const mode of ['build', 'browser'] as const) {
         const mime = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.wasm') ? 'application/wasm' : file.endsWith('.html') ? 'text/html' : 'application/octet-stream'
         try {
           const body = await readFile(path.join(dist, file))
-          return response.writeHead(200, { 'Content-Type': mime }).end(body)
+          return response.writeHead(200, { 'Content-Type': mime, 'Content-Length': body.length }).end(body)
         }
         catch { /* Not a built asset. */ }
       }
@@ -149,6 +149,16 @@ for (const mode of ['build', 'browser'] as const) {
       await expectAlbazFavicon(page)
       expect(requests.some(url => /typst.*\.(?:wasm|js)$/.test(url))).toBe(false)
       expect(requests).not.toContain(`/site/data/${fontPath}`)
+      // Capture short-lived stages even on a fast localhost connection.
+      await page.evaluate(() => {
+        const stages = new Set<string>()
+        new MutationObserver(() => {
+          const bar = document.querySelector('[role=progressbar]')
+          if (! bar) return
+          stages.add([bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), document.querySelector('.loading code')?.textContent].join(' '))
+          document.body.dataset.stages = [...stages].join('\n')
+        }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-valuenow', 'aria-label'] })
+      })
       await link.click()
       if (mode === 'build') {
         await expect(page.getByText('Rendered by Typst')).toBeVisible()
@@ -162,6 +172,17 @@ for (const mode of ['build', 'browser'] as const) {
         expect(requests).toContain(`/site/data/${fontPath}`)
         expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
       }
+      const stages = await page.locator('body').getAttribute('data-stages')
+      if (mode === 'browser') {
+        expect(stages).toContain('Loading Typst engine… 100')
+        expect(stages).toContain('Loading Typst fonts…')
+        expect(stages).toContain('Loading post…  ' + pathname)
+        expect(stages).toContain('Loading Typst dependency…  fmt.typ')
+        expect(stages).toContain('Compiling Typst post…')
+        expect(stages).toContain('Rendering post…')
+      }
+      else expect(stages).toContain('Loading precompiled Typst post…')
+      await expect(page.getByRole('progressbar')).toHaveCount(0)
       const bodySize = () => page.locator('.typst').evaluate(el => {
         const svg = el.querySelector('svg.typst-doc')
         return svg instanceof SVGSVGElement ? svg.getScreenCTM()!.a * 11 : parseFloat(getComputedStyle(el).fontSize)

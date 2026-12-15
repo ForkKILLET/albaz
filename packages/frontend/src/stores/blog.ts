@@ -11,6 +11,10 @@ import { Bound } from '#util/decorators'
 import { joinDataUrl, type Fetcher } from '#store/fetcher'
 import { PostNotFoundError } from '#util/errors'
 import type { MarkdownLinkKind } from '@albaz/frontend-shared'
+import type { TypstProgress } from '@albaz/frontend-shared/typst'
+import { shallowReactive } from 'vue'
+
+export type PostProgress = TypstProgress | { stage: 'artifact', path: string } | { stage: 'index' | 'worker' }
 
 type PostRouteHref = (routePath: string, suffix: string) => string
 
@@ -30,6 +34,7 @@ export class PostStore {
   readonly postMetasByContentPath = new Map<string, PostMeta>()
   readonly postContentsById = new Map<string, PostContent>()
   readonly postContentPromisesById = new Map<string, Promise<PostContent>>()
+  readonly progress = shallowReactive(new Map<string, PostProgress>())
 
   constructor(fetcher: Fetcher, typst?: RuntimeConfigV1['typst']) {
     this.fetcher = fetcher
@@ -47,13 +52,17 @@ export class PostStore {
   }
 
   async fetchPostContent(post: PostMeta): Promise<PostContent> {
+    const report = (progress: PostProgress) => this.progress.set(post.route.path, progress)
     if (post.content.mediaType === 'text/typst') {
-      const text = this.typst?.render === 'browser'
-        ? await (await import('@albaz/frontend-shared/typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts)
+      const browser = this.typst?.render === 'browser'
+      report(browser ? { stage: 'worker' } : { stage: 'artifact', path: post.content.path })
+      const text = browser
+        ? await (await import('@albaz/frontend-shared/typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts, report)
         : await this.fetchTypstArtifact(post)
       return { text, mediaType: 'text/typst', post }
     }
     const path = encodeContentPath(post.content.path)
+    report({ stage: 'content', path: post.content.path })
     const text = await this.fetcher.fetchText(`/${path}`)
     return { text, mediaType: post.content.mediaType, post }
   }
@@ -140,6 +149,7 @@ export class PostStore {
     }
     finally {
       this.postContentPromisesById.delete(post.id)
+      this.progress.delete(post.route.path)
     }
   }
 }

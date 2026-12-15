@@ -1,5 +1,16 @@
 {
-  "loading": "加载中…",
+  "loading": {
+    "index": "正在加载文章索引…",
+    "content": "正在加载正文…",
+    "artifact": "正在加载已编译的 Typst 正文…",
+    "worker": "正在启动 Typst…",
+    "engine": "正在加载 Typst 引擎…",
+    "fonts": "正在加载 Typst 字体…",
+    "dependency": "正在加载 Typst 依赖…",
+    "compile": "正在编译 Typst 正文…",
+    "renderer": "正在加载 Typst 渲染器…",
+    "render": "正在渲染正文…"
+  },
   "readingSize": "正文字号",
   "smaller": "减小字号",
   "larger": "增大字号",

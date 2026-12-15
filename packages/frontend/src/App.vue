@@ -115,5 +115,5 @@ header {
 
 main { width: min(100%, max(50vw, 36rem)); }
 /* Allow a default A4 Typst page at reading size plus the main gutters. */
-main:has(.typst-doc) { width: min(100%, max(50vw, 59rem)); }
+main:has(.typst-doc, .typst-loading) { width: min(100%, max(50vw, 59rem)); }
 </style>

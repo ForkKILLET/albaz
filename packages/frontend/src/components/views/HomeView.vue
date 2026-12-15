@@ -21,8 +21,10 @@ const params = computed(() => Params.parse(route.params))
 <template>
   <BaseView>
     <template #header>
-      <Await :promise="manifest" #="{ data }">
-        <h1>{{ data.blog.title }}</h1>
+      <Await :promise="manifest">
+        <template #default="{ data }"><h1>{{ data.blog.title }}</h1></template>
+        <template #fallback></template>
+        <template #catch></template>
       </Await>
     </template>
 
