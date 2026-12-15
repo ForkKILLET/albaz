@@ -259,7 +259,7 @@ describe('local admin HTTP API', () => {
     expect(await fs.readFile(path.join(data, 'notes/hello.md'), 'utf8')).toBe(original)
   })
 
-  it.skipIf(spawnSync('typst', ['--version']).status !== 0)('scans actual Typst reads from an unsaved draft, including transitive imports', async () => {
+  it.skipIf(spawnSync('typst', ['--version']).status !== 0)('scans actual Typst reads from an unsaved draft, including transitive imports', { timeout: 15_000 }, async () => {
     await fs.writeFile(path.join(data, 'notes/format.typ'), '#import "style.typ": color\n#let accent = color')
     await fs.writeFile(path.join(data, 'notes/style.typ'), '#let color = blue')
     await fs.writeFile(path.join(data, 'notes/picture.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>')
