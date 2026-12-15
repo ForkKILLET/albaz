@@ -67,7 +67,7 @@ summary {
   cursor: pointer;
 }
 summary::-webkit-details-marker { display: none; }
-summary::before {
+summary::before, .disclosure::before {
   content: '';
   display: inline-block;
   inline-size: .45em;
@@ -80,7 +80,7 @@ summary::before {
   color: var(--link);
   flex: none;
 }
-details[open] > summary::before { transform: translateY(-.1em) rotate(45deg); }
+details[open] > summary::before, .disclosure[aria-expanded="true"]::before { transform: translateY(-.1em) rotate(45deg); }
 
 .search-field, .tag-editor label { display: flex; flex-direction: column; gap: .3rem; font-size: .875rem; min-width: 0; }
 .filter-input, .filter-button {

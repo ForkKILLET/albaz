@@ -619,6 +619,7 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   await fs.rename(path.join(root, 'posts/welcome.md'), path.join(root, 'posts/moved.md'))
   first.route.path = 'moved/welcome'
   first.content.path = 'posts/moved.md'
+  manifest.blog.title = 'Updated blog'
   second.summary = 'New summary in the same commit'
   second.tags = ['shared', 'new-tag']
   await fs.writeFile(manifestPath, JSON.stringify(manifest))
@@ -658,6 +659,16 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   await expect(batch.getByRole('region', { name: 'Second article' })).toBeVisible()
   const secondGroup = batch.getByRole('region', { name: 'Second article' })
   const metadata = secondGroup.getByRole('region', { name: 'Metadata diff', exact: true })
+  const blog = batch.getByRole('region', { name: 'Blog', exact: true })
+  const blogToggle = blog.getByRole('button', { name: 'Blog', exact: true })
+  await expect(blog.getByRole('table')).toBeVisible()
+  await blogToggle.click()
+  await expect(blogToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(blog.getByRole('table')).toBeHidden()
+  await expect(blog.getByRole('group')).toBeHidden()
+  await expect(metadata.getByRole('table')).toBeVisible()
+  await blogToggle.press('Enter')
+  await expect(blog.getByRole('table')).toBeVisible()
   const fields = metadata.getByRole('button', { name: 'Fields', exact: true })
   const json = metadata.getByRole('button', { name: 'JSON', exact: true })
   await expect(secondGroup.getByRole('row', { name: /Summary.*New summary in the same commit/ })).toBeVisible()
@@ -678,6 +689,13 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   await expect(json).toHaveAttribute('aria-pressed', 'true')
   await expect(metadata.getByRole('region', { name: 'Metadata JSON diff' })).toBeVisible()
   await expect(metadata.getByRole('table')).toHaveCount(0)
+  const toggle = metadata.getByRole('button', { name: 'Metadata diff', exact: true })
+  await toggle.press('Space')
+  await expect(metadata.getByRole('region', { name: 'Metadata JSON diff' })).toBeHidden()
+  await expect(json).toBeHidden()
+  await toggle.click()
+  await expect(json).toHaveAttribute('aria-pressed', 'true')
+  await expect(metadata.getByRole('region', { name: 'Metadata JSON diff' })).toBeVisible()
   await fields.click()
   await expect(metadata.getByRole('table')).toBeVisible()
   await expect(metadata.getByRole('region', { name: 'Metadata JSON diff' })).toHaveCount(0)
