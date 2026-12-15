@@ -87,8 +87,11 @@ Settings commits through `/blog` or `type=blog` include only the manifest's `blo
 
 Use `GET /git/commit/plan` and `POST /git/commit` with a scope in the query string. POST requires `expectedRevision` and accepts a custom `message`. The server rechecks the scope and file versions before committing. No commit pushes to a remote.
 
+Fully staged files commit normally. For each `staging.state: "partial"` in the selected scope, send exactly one entry in `versions`: `{ path, version: "staged" | "worktree" }`. The former keeps later edits on disk; the latter commits the disk version. Workspace plans provide staged and unstaged patches in addition to the combined patch. For a blog settings commit, use `@albaz/index.json` for the settings choice and the icon path for the favicon choice.
+
 - `type=all` (default): review all managed files, including the current local icon and Git-visible `.gitignore` files throughout the data directory. Staged managed files block this operation.
 - `type=repository&path=…` (POST): commit one adapter-managed repository file using its `files[].revision` from the workspace plan. This does not include settings, articles or unrelated staged changes.
+- `type=workspace-file&path=…` (POST): commit one partially staged managed file using the workspace plan revision and one version choice. Excluded paths are not eligible.
 - `type=blog`: review saved settings and the favicon. GET accepts a proposed `favicon` (empty to clear); use the plan revision for `PATCH /blog` when saving edits.
 - `type=post&id=…`: review one saved post, its body and exclusive dependencies. Metadata commits isolate the post by ID, preserving unrelated staged and unstaged fields. Shared assets appear in `assets` but not in `files`.
 - `type=asset&post=…&path=…` (POST): commit one dependency declared by that saved post using its entry's `assets[].revision`. Omit `post` for the reviewed favicon and use the blog plan revision. No settings or drafts are saved.

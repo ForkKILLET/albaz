@@ -369,7 +369,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const scope = commitScope(url)
         const adapter = await openGit()
         if (scope.type === 'blog') return (await prepareBlogCommit(adapter, await admin.getSnapshot(), scope.favicon)).plan
-        if (scope.type === 'asset' || scope.type === 'repository') throw new HttpError(400, 'invalid_request', 'Review the file in its parent plan')
+        if (scope.type === 'asset' || scope.type === 'repository' || scope.type === 'workspace-file') throw new HttpError(400, 'invalid_request', 'Review the file in its parent plan')
         return (await pendingCommit(adapter, scope.type === 'post' ? scope.id : undefined)).plan
       }
       case 'POST /api/v1/git/commit': {
@@ -408,6 +408,12 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           return current
         }
         const { plan, status, partial, snapshot } = await reviewed()
+        if (scope.type === 'workspace-file') {
+          const file = plan.files.find(item => item.path === scope.path)
+          if (! plan.branch || ! file || file.blocked || file.staging?.state !== 'partial') throw stale()
+          const summary = message ?? options.commitMessage ?? assetMessage(file.path, localFavicon(snapshot.manifest.blog.favicon) === file.path)
+          return adapter.commitReviewed([file], summary, status, async () => { await reviewed() }, versions)
+        }
         if (! plan.files.length) throw new HttpError(409, 'git_no_changes', 'There are no pending blog changes')
         if (! plan.branch || plan.files.some(file => file.blocked)) throw new HttpError(409, 'git_pending_blocked', 'Check out a branch and resolve blocked blog files before committing')
         const files = plan.files.map(file => file.path)

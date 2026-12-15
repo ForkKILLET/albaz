@@ -15,7 +15,7 @@ const reader = await git.reader('HEAD')
 
 `withGitCommit(repository, git, message, sync?)` 包装 repository 的写入事务，在实际写入前检查受影响的 Git 路径，写入后核对 revision 并只提交相应文件。CLI 与 HTTP 管理服务共用此实现；Git 提交失败由 `GitCommitError` 报告已完成的数据修改，不回滚事务。
 
-`prepareBlogCommit` 和 `preparePostCommit` 从 HEAD 和暂存区各生成一份清单，仅替换 `blog` 或指定 ID 的文章。另行暂存的冲突版本以及单独提交后会产生重复路径的修改会被拒绝。其他文章和设置的已暂存、未暂存修改互不影响。
+`prepareBlogCommit` 和 `preparePostCommit` 从 HEAD 和暂存区各生成一份清单，仅替换 `blog` 或指定 ID 的文章。审阅时可明确选择该部分的暂存版或磁盘版；未选择版本、单独提交后会产生重复路径等情况会拒绝提交。其他文章和设置的已暂存、未暂存修改互不影响。
 
 `GitPublishAdapter` 实现独立的 `PublishAdapter<GitPublishPlan>` 能力：
 

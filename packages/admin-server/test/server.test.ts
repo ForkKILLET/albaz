@@ -807,6 +807,26 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'for-each-ref', 'refs/albaz')).toBe('')
   })
 
+  it('limits individual workspace choices to partially staged managed files', async () => {
+    initGit()
+    const body = 'notes/hello.md'
+    const extra = 'notes/extra.txt'
+    for (const file of [body, extra]) {
+      await fs.writeFile(path.join(data, file), 'staged')
+      git(data, 'add', file)
+      await fs.writeFile(path.join(data, file), 'local')
+    }
+    const plan = (await request('/git/commit/plan')).body
+    const commit = (file: string) => request('/git/commit?type=workspace-file&path=' + file, 'POST', {
+      expectedRevision: plan.revision, versions: [{ path: file, version: 'staged' }],
+    })
+    expect((await commit(extra)).status).toBe(409)
+    expect((await commit(body)).status).toBe(200)
+    expect(git(data, 'show', 'HEAD:' + body)).toBe('staged')
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe(extra)
+    expect(await fs.readFile(path.join(data, body), 'utf8')).toBe('local')
+  })
+
   it('reviews both sides of staged files, rejects stale choices and commits only selected versions', async () => {
     initGit()
     const file = '.gitignore'

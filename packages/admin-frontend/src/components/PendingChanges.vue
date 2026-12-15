@@ -56,6 +56,9 @@ const load = async () => {
 }
 
 const { run, activeFile, requestFile, confirmFile, confirmingFile } = useCommitFlow(submitting, error, load)
+const commitVersion = (path: string, version: CommitVersions[number]['version']) => {
+  if (plan.value && ! submitting.value) requestFile({ type: 'workspace-file', path }, plan.value.revision, undefined, version)
+}
 const commit = (message?: string, versions?: CommitVersions) => {
   confirming.value = false
   if (! plan.value?.files.length || blocked.value) return
@@ -95,12 +98,12 @@ onMounted(load)
             <template v-if="file.path === MANIFEST_PATH && plan.manifestDiff">
               <MetadataDiff :before="plan.manifestDiff.before?.blog" :after="plan.manifestDiff.after.blog" :label="t('settingsBlog')" />
               <MetadataDiff v-for="post in manifestPosts" :key="post.id" :before="post.before" :after="post.after" :label="post.title" />
-              <FileDiff :title="t('indexDiff')" :file="diffFile(file)" :patch="file.patch" :staging="file.staging" />
+              <FileDiff :title="t('indexDiff')" :file="diffFile(file)" :patch="file.patch" :staging="file.staging"
+                standalone :disabled="submitting || ! plan.branch" @commit="commitVersion(file.path, $event)" />
             </template>
             <template v-else>
               <FileDiff :file="diffFile(file)" :patch="file.patch" :blocked="file.blocked" :staging="file.staging"
-                :standalone="!! file.revision" :disabled="submitting || ! plan.branch"
-                @commit="requestFile({ type: 'repository', path: file.path }, file.revision!, file.staging, $event)" />
+                standalone :disabled="submitting || ! plan.branch" @commit="commitVersion(file.path, $event)" />
               <div v-if="file.revision" class="file-actions">
                 <IconButton icon="pencil" :label="t('editFile', { path: file.path })" :disabled="submitting"
                   @click="router.push({ name: 'file', params: { path: file.path.split('/') }, query: { from: 'workspace' } })" />

@@ -21,7 +21,7 @@ export const useCommitFlow = (busy: Ref<boolean>, error: Ref<UiMessage | undefin
   const { message, describeError } = useAdminI18n()
   const committing = ref(false)
   const activeFile = ref('')
-  type FileScope = Extract<CommitScope, { type: 'asset' | 'repository' }>
+  type FileScope = Extract<CommitScope, { type: 'asset' | 'repository' | 'workspace-file' }>
   const confirmingFile = shallowRef<{ scope: FileScope, revision: string, choices?: VersionChoice[], versions?: CommitVersions }>()
   const run = async (scope: CommitScope, expectedRevision: string, summary?: string, versions?: CommitVersions) => {
     if (busy.value) return
