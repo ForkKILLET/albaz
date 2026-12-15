@@ -740,7 +740,7 @@ test('remembers one project across restarts and tabs and revokes the browser cre
   await expect(tab.getByRole('link', { name: 'Welcome to Albaz' })).toBeVisible()
   tab.once('dialog', dialog => dialog.accept())
   await tab.getByRole('button', { name: 'Forget this browser' }).click()
-  await expect(tab.getByRole('status')).toContainText('browser was disconnected')
+  await expect(tab.getByRole('status').filter({ hasText: 'browser was disconnected' })).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('Session token')).toBeVisible()
 })
@@ -1013,9 +1013,9 @@ test('paginates blog and article histories and stays on one remote-head check un
 for (const width of [1360, 375]) {
   test(`only scrolls overflowing pages and keeps navigation reachable at ${width}px`, async ({ page }) => {
     seedGit()
-    // On narrow screens the four filter fields are stacked, so the compact
-    // fixture needs a taller viewport to exercise the no-overflow case.
-    await page.setViewportSize({ width, height: 960 })
+    // Leave room for stacked filters and extra lines when system fonts wrap
+    // the actions and summary on narrow screens.
+    await page.setViewportSize({ width, height: width === 375 ? 1100 : 960 })
     await page.goto(launchUrl)
     const nav = page.getByRole('navigation', { name: 'Admin navigation' })
     const header = page.getByRole('banner')
