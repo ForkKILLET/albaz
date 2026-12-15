@@ -84,6 +84,9 @@ export const AdminCommit = z.strictObject({
 })
 export type AdminCommit = z.infer<typeof AdminCommit>
 
+export const AdminCommitFavicon = AdminCommit.extend({ favicon: BlogFavicon })
+export type AdminCommitFavicon = z.infer<typeof AdminCommitFavicon>
+
 export const AdminReword = z.strictObject({
   branch: z.string().min(1),
   head: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),

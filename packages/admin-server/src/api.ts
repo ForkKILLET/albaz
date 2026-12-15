@@ -13,7 +13,7 @@ import {
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
+  AdminCommit, AdminCommitFavicon, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
   AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, BlogFavicon, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
@@ -241,6 +241,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const favicon = url.searchParams.get('favicon')
         if (favicon && ! BlogFavicon.safeParse(favicon).success) throw new HttpError(400, 'invalid_request', 'Invalid favicon path')
         return (await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon ?? undefined)).plan
+      }
+      case 'POST /api/v1/blog/favicon/commit': {
+        const { favicon, expectedRevision, message } = await readJson(request, AdminCommitFavicon)
+        const prepared = await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon)
+        if (expectedRevision !== prepared.plan.revision) throw new HttpError(409, 'git_commit_plan_stale', 'The branch or favicon changed')
+        if (! prepared.plan.faviconChanged) throw new HttpError(409, 'git_no_changes', 'No pending local favicon')
+        return prepared.commitFavicon(message ?? options.commitMessage ?? 'albaz: update blog favicon')
       }
       case 'PATCH /api/v1/blog': {
         const { commit, message, expectedCommitRevision, ...command } = await readJson(request, AdminUpdateBlog)

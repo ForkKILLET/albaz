@@ -55,6 +55,16 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
     faviconChanged: !! icon?.changed,
   }
 
+  const commitFiles = async (message: string, files: PartialFile[], saved?: BlogSnapshot): Promise<VersionCommitResult> => {
+    if (file && icon?.changed) files.push({ path: file, mode: icon.current.mode, commit: icon.bytes })
+    const paths = files.map(entry => entry.path)
+    if (! paths.length) return { state: 'unchanged', message, paths }
+    const hash = await commitPartial(adapter, { head, branch }, message, files, async () => {
+      if (saved && revisionOf(await fs.readFile(path.join(adapter.dataRoot, MANIFEST_PATH))) !== saved.revision) throw stale()
+      if ((await prepareBlogCommit(adapter, snapshot, favicon)).plan.revision !== revision) throw stale()
+    })
+    return { state: 'committed', hash, message, paths }
+  }
   const commit = async (saved: BlogSnapshot, message: string): Promise<VersionCommitResult> => {
     const { blog } = saved.manifest
     if (localFavicon(blog.favicon) !== file) throw stale()
@@ -75,14 +85,7 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
         staged: isDeepStrictEqual({ ...index, blog }, committed) ? bytes : serializeManifest({ ...index, blog }),
       })
     }
-    if (file && icon?.changed) files.push({ path: file, mode: icon.current.mode, commit: icon.bytes })
-    const paths = files.map(entry => entry.path)
-    if (! paths.length) return { state: 'unchanged', message, paths }
-    const hash = await commitPartial(adapter, { head, branch }, message, files, async () => {
-      if (revisionOf(await fs.readFile(path.join(adapter.dataRoot, MANIFEST_PATH))) !== saved.revision
-        || (await prepareBlogCommit(adapter, saved)).plan.revision !== revision) throw stale()
-    })
-    return { state: 'committed', hash, message, paths }
+    return commitFiles(message, files, saved)
   }
-  return { plan, commit }
+  return { plan, commit, commitFavicon: (message: string) => commitFiles(message, []) }
 }

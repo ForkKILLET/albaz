@@ -31,6 +31,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/validate` | `ValidationReport` |
 | GET | `/status` | `ContentStatusReport` |
 | GET | `/blog/commit-plan` | Pending settings and favicon flags, branch and revision. Pass `favicon` to check a proposed data-relative icon (empty to clear). |
+| POST | `/blog/favicon/commit` | Commit only the reviewed icon file. Pass `favicon`, `expectedRevision` from the plan, and an optional `message`. Does not save or commit settings. |
 | PATCH | `/blog` | `AdminUpdateBlog` → mutation result. With `commit: true`, optionally pass the plan's `expectedCommitRevision`. Omit edits to commit saved settings or a replaced favicon. |
 | POST | `/posts` | `AdminCreatePost` → mutation result and new ID |
 | PATCH | `/posts/:id` | `AdminUpdatePost` → mutation result |

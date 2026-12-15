@@ -415,6 +415,28 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
   })
 
+  it('commits only the reviewed icon without saving its path or including staged settings', async () => {
+    initGit()
+    const index = '@albaz/index.json'
+    await request('/blog', 'PATCH', { expectedManifestRevision: (await snapshot()).revision, title: 'Staged' })
+    git(data, 'add', index)
+    const staged = git(data, 'show', ':' + index)
+    const current = await snapshot()
+    const favicon = 'new.svg'
+    const file = path.join(data, favicon)
+    const plan = async () => (await request('/blog/commit-plan?favicon=' + favicon)).body
+    const commit = (expectedRevision: string) => request('/blog/favicon/commit', 'POST', { favicon, expectedRevision, message: 'New icon' })
+    await fs.writeFile(file, 'one')
+    const reviewed = await plan()
+    await fs.writeFile(file, 'two')
+    expect(await commit(reviewed.revision)).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    expect(await commit((await plan()).revision)).toMatchObject({ status: 200, body: { message: 'New icon', paths: [favicon] } })
+    expect(git(data, 'diff', '--name-only', 'HEAD^', 'HEAD')).toBe(favicon)
+    expect(git(data, 'show', ':' + index)).toBe(staged)
+    expect(await snapshot()).toEqual(current)
+    expect(await plan()).toMatchObject({ settingsChanged: true, faviconChanged: false })
+  })
+
   it('allows saving locally when Git cannot include the favicon', async () => {
     initGit()
     const expectedManifestRevision = (await snapshot()).revision
