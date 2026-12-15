@@ -53,6 +53,8 @@ JSON 始终不含 ANSI 颜色，日期继续使用 manifest 中的 ISO 字符串
 
 ```sh
 albaz -D ./data blog set title 'New title'
+albaz -D ./data blog set favicon images/favicon.svg
+albaz -D ./data blog unset favicon
 albaz -D ./data blog set footer '<p>© Example · ICP 123</p>'
 albaz -D ./data blog unset footer
 
@@ -132,7 +134,7 @@ pager: less -FRX
 
 编辑器优先级为 `--editor`、`ALBAZ_EDITOR`、用户配置、`VISUAL`、`EDITOR`、平台默认值。pager 优先级为 `--pager` / `--no-pager`、`ALBAZ_PAGER`、用户配置、`PAGER`、平台默认值（Windows 为 `more`，其他平台为 `less -FRX`）。
 
-workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 目前通过 `blog set title`、`blog set footer` 和 `blog unset footer` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。普通 update 不移动 `content.path`；CLI 不支持修改稳定 `id` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
+workflow 只封装 revision 获取，admin-core 仍在写入前检查 revision。博客 metadata 通过 `blog set` 和 `blog unset` 管理；可用的 post metadata update 选项包括 `--title`、`--summary`、`--route-path`、`--tag <tag...>` 和 `--clear-tags`。普通 update 不移动 `content.path`；CLI 不支持修改稳定 `id` 或永久删除正文；`post remove` 的输出会给出保留的正文路径。
 
 `post move <route-path> --to <content-path>` 移动正文并自动维护 Markdown 引用，保留公开路由与 ID。`--dry-run` 预览 change set 和 diff，不写文件；支持 `--id`、`--pager`、`--no-pager`。目标不能存在，受影响正文须先同步。HTML 只允许同目录改名。
 

@@ -36,8 +36,10 @@ export const ContentRevision = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 export const TypstArtifact = z.object({ html: z.string(), revision: ContentRevision })
 export type ContentRevision = z.infer<typeof ContentRevision>
 
+const publicFilePath = ManifestRelativePath.refine(file => ! file.split('/').some(segment => segment.startsWith('.') || segment === '@albaz'), 'must reference a public data file')
+
 export const ContentDependency = z.strictObject({
-  path: ManifestRelativePath.refine(file => ! file.split('/').some(segment => segment.startsWith('.') || segment === '@albaz'), 'must reference a public data file'),
+  path: publicFilePath,
   source: z.enum(['auto', 'manual']),
 })
 export type ContentDependency = z.infer<typeof ContentDependency>
@@ -65,8 +67,17 @@ export const BlogFooter = z.object({
 }).passthrough()
 export type BlogFooter = z.infer<typeof BlogFooter>
 
+const httpUrl = z.url({ protocol: /^https?$/ })
+
+export const BlogFavicon = z.string().refine(value => {
+  if (value !== value.trim() || /[\\\p{Cc}]/u.test(value)) return false
+  if (/^https?:\/\//i.test(value)) return httpUrl.safeParse(value).success
+  return ! /^[a-z][a-z\d+.-]*:/i.test(value) && publicFilePath.safeParse(value.replace(/^\//, '')).success
+}, 'must be a public data path, site-root path or HTTP(S) URL')
+
 export const BlogInfo = z.object({
   title: z.string().min(1),
+  favicon: BlogFavicon.optional(),
   footer: BlogFooter.optional(),
 }).passthrough()
 export type BlogInfo = z.infer<typeof BlogInfo>

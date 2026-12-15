@@ -23,7 +23,7 @@ pnpm add -D @albaz/cli @albaz/frontend vite
 frontend 会：
 
 1. 请求并校验 `./@albaz/runtime.json`；
-2. 请求并解析 `{dataEndpoint}/@albaz/index.json`；
+2. 请求并解析 `{dataEndpoint}/@albaz/index.json`，按可选的 `blog.favicon` 设置浏览器标签页图标；
 3. 把 `post.route.path` 接在 `/post` 后生成文章路由；
 4. 按 manifest 声明的 `post.content.mediaType` 加载并渲染 Markdown、HTML 或 Typst 正文；
 5. 在每个页面内容下方渲染可选的 `blog.footer.html`。

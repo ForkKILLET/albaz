@@ -97,6 +97,12 @@ export class PostStore {
     ) + resolved.suffix
   }
 
+  resolveFavicon(favicon: string): string {
+    if (/^https?:\/\//i.test(favicon)) return favicon
+    const path = encodeContentPath(favicon)
+    return path.startsWith('/') ? path : joinDataUrl(this.fetcher.endpoint, path)
+  }
+
   async getManifest(): Promise<BlogManifest> {
     if (this.manifest) return this.manifest
     this.manifestPromise ??= this.fetchManifest()

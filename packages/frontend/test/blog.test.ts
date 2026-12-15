@@ -14,6 +14,13 @@ describe('PostStore', () => {
     vi.unstubAllGlobals()
   })
 
+  it('resolves only data-relative favicons against the data endpoint', () => {
+    const store = new PostStore(new Fetcher('https://example.test/data/'))
+    expect(store.resolveFavicon('icons/my icon.svg')).toBe('https://example.test/data/icons/my%20icon.svg')
+    expect(store.resolveFavicon('/favicon.ico')).toBe('/favicon.ico')
+    expect(store.resolveFavicon('https://cdn.test/icon.png?v=2')).toBe('https://cdn.test/icon.png?v=2')
+  })
+
   it('resolves a v1 route path to its independent content path and caches by id', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({

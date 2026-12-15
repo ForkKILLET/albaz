@@ -14,7 +14,7 @@ test('public blog keeps filters collapsed and combines search with tags within t
     createdAt: '2026-07-23T00:00:00.000Z', updatedAt: '2026-07-23T00:00:00.000Z',
     content: { path: `${route}.md`, mediaType: 'text/markdown' },
   })
-  const manifest = { version: 1, blog: { title: 'Example blog', footer: { html: '<p>Site notice</p>' } }, posts: [
+  const manifest = { version: 1, blog: { title: 'Example blog', favicon: 'my icon.svg', footer: { html: '<p>Site notice</p>' } }, posts: [
     post('Getting started', 'notes/start', 'A short guide', ['vue', 'guide']),
     post('Release notes', 'notes/release', 'Vue release', ['vue']),
     post('Elsewhere', 'news/other', '', ['news']),
@@ -23,6 +23,11 @@ test('public blog keeps filters collapsed and combines search with tags within t
   const server = createServer(async (request, response) => {
     const url = request.url ?? '/'
     requests.push(url)
+    if (url === '/data/my%20icon.svg') {
+      response.setHeader('Content-Type', 'image/svg+xml')
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
+      return
+    }
     if (url === '/@albaz/runtime.json' || url === '/data/@albaz/index.json') {
       response.setHeader('Content-Type', 'application/json')
       response.end(JSON.stringify(url === '/@albaz/runtime.json' ? { version: 1, dataEndpoint: '/data/' } : manifest))
@@ -53,6 +58,7 @@ test('public blog keeps filters collapsed and combines search with tags within t
     const toggleBox = (await toggle.boundingBox())!
     expect(toggleBox.x).toBeGreaterThan(countBox.x + countBox.width)
     expect(toggleBox.y + toggleBox.height / 2).toBeCloseTo(countBox.y + countBox.height / 2, 0)
+    await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/data/my%20icon.svg')
     const footer = page.locator('footer')
     await expect(footer.getByText('Site notice')).toBeVisible()
     await expect(footer).toHaveCSS('border-top-width', '0px')
@@ -85,7 +91,7 @@ test('public blog keeps filters collapsed and combines search with tags within t
     await toggle.click()
     await tags.fill('news')
     await expect(page.getByText('No matching tags')).toBeVisible()
-    expect(requests.filter(url => url.startsWith('/data/'))).toEqual(['/data/@albaz/index.json'])
+    expect(requests.filter(url => url.startsWith('/data/') && url !== '/data/my%20icon.svg')).toEqual(['/data/@albaz/index.json'])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   }
   finally { await new Promise<void>(resolve => server.close(() => resolve())) }

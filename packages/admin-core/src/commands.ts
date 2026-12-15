@@ -5,6 +5,7 @@ import type { Revision } from './models'
 export interface UpdateBlogCommand {
   expectedManifestRevision: Revision
   title?: string
+  favicon?: string | null
   footer?: BlogFooter | null
 }
 

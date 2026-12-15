@@ -151,6 +151,7 @@ export const formatBlogOverview = (
   const colors = colorsFor(options)
   return [
     field(colors, 'Blog', colors.bold(oneLine(overview.blog.title))),
+    ...(overview.blog.favicon ? [field(colors, 'Favicon', oneLine(overview.blog.favicon))] : []),
     field(
       colors,
       'Footer',

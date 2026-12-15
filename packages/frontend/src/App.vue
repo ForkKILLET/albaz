@@ -51,6 +51,9 @@ provide(kHeaderEl, header)
 
       <Await :promise="manifest">
         <template #default="{ data }">
+          <Teleport v-if="data.blog.favicon" to="head">
+            <link rel="icon" :href="blogStore.resolveFavicon(data.blog.favicon)" />
+          </Teleport>
           <footer
             v-if="data.blog.footer?.html"
             class="blog-footer"

@@ -49,6 +49,8 @@ const firstPost: PostMeta | undefined = manifest.posts[0]
 
 每篇文章具有独立的稳定 `id`、`route.path` 与 `content.path`。`route.path` 是相对于 frontend `/post` 路由的路径，`content.path` 是相对于 runtime config `dataEndpoint` 的正文路径。`content.revision` 是可选的 `sha256:<64 hex>`，记录管理端最后确认的正文原始字节；缺失表示尚未初始化。`id`、`route.path` 和 `content.path` 在整个 manifest 内必须各自唯一；两个 path 都必须是安全的相对 POSIX 分段路径，不能包含空段、`.`、`..`、反斜杠、首尾斜杠、query、hash 或控制字符。正文类型目前为 `text/markdown` 或 `text/html`。
 
+`blog.favicon` 是可选的网站图标地址，支持数据目录相对路径（`images/favicon.svg`）、站点根路径（`/favicon.ico`）或完整的 HTTP(S) URL。文件路径使用原始文件名，不需要 URL 编码。
+
 `blog.footer` 可选；存在时必须包含字符串 `html`，用于全站声明、备案信息等可信 HTML。schema 只验证结构，不清理 HTML。
 
 正文链接使用普通相对 URL，并以来源文章所在的 `content.path` 目录为基准。`resolveContentLink()` 会规范化 `.`、`..` 与 percent-encoding，并通过调用者传入的 `content.path` 索引识别目标文章；它只返回协议无关的解析结果，frontend 决定生成 route URL 还是静态资源 URL，管理端则可用同一结果做校验。外部 URL、根相对 URL 和同页 fragment 会被单独分类。

@@ -263,6 +263,8 @@ export class AdminService {
 
     const blog = { ...snapshot.manifest.blog }
     if (command.title !== undefined) blog.title = command.title
+    if (command.favicon === null) delete blog.favicon
+    else if (command.favicon !== undefined) blog.favicon = command.favicon
     if (command.footer === null) {
       delete blog.footer
     }

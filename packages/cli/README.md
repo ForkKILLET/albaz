@@ -65,6 +65,8 @@ CLI 诊断写入 stderr，命令结果保留在 stdout，因此 `--json` 可以�
 
 管理命令默认输出适合终端阅读的文本：支持时自动使用 ANSI 颜色，日期按当前 locale 与时区显示。自动化调用时使用根级 `--json`，例如 `albaz --json post`；成功结果和 admin 错误都会切换为无颜色、保留 ISO 日期的结构化 JSON。
 
+网站图标使用 `albaz blog set favicon images/favicon.svg` 设置，使用 `albaz blog unset favicon` 清除。相对路径从数据目录读取，也可填站点根路径（如 `/favicon.ico`）或 HTTP(S) 地址。命令只修改索引，请自行发布图片文件。
+
 博客标题使用 `blog set title` 管理；可信 HTML 页脚使用 `blog set footer '<p>…</p>'` 设置，并可通过 `blog unset footer` 移除。bare `blog` 的文本概览只报告页脚是否配置，`--json` 返回完整 metadata。
 
 bare `post` 的文本列表默认包含 title、summary、route、content、updatedAt 和 tags；`post get` 默认显示除 ID 外的全部 metadata，包括 summary。两者都可通过 `-f, --fields title,summary,tags` 选择字段；显式选择同样会裁剪 JSON 中的文章 metadata，列表 count/revision 以及 get 的 revision/正文不受影响，未指定时 JSON 保持完整。字段值支持按逗号分段补全。

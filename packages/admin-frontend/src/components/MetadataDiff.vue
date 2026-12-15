@@ -14,7 +14,7 @@ const labels = {
   id: 'postId', title: 'title', summary: 'summary', tags: 'tags', 'route.path': 'routePath',
   createdAt: 'created', updatedAt: 'updated', 'content.path': 'contentPath', 'content.mediaType': 'mediaType',
   'content.dependencies': 'contentDependencies',
-  'content.revision': 'metadataContentRevision', 'footer.html': 'footerHtml',
+  'content.revision': 'metadataContentRevision', favicon: 'blogFavicon', 'footer.html': 'footerHtml',
 } as const
 const fields = (object?: Metadata, prefix = ''): [string, unknown][] => Object.entries(object ?? {}).flatMap(([key, value]) => {
   const path = prefix + key

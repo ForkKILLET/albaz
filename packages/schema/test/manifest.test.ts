@@ -50,6 +50,15 @@ const createManifestV1 = (
 })
 
 describe('ManifestV1', () => {
+  it.each(['icons/图 标.svg', '/favicon.ico', 'https://example.org/icon.png?v=2', 'http://localhost:3000/icon.svg'])('preserves favicon %s', favicon => {
+    const blog = { title: 'Blog', favicon }
+    expect(parseManifest({ ...createManifestV1(), blog }).manifest.blog).toEqual(blog)
+  })
+
+  it.each(['', '../icon.png', '/.git/config', '//other.test/icon.svg', 'https://', 'javascript:alert(1)', 'file:///icon.png'])('rejects invalid favicon %s', favicon => {
+    expect(ManifestV1.safeParse({ ...createManifestV1(), blog: { title: 'Blog', favicon } }).success).toBe(false)
+  })
+
   it('exports the current protocol identifiers', () => {
     expect(MANIFEST_PATH).toBe('@albaz/index.json')
     expect(MANIFEST_VERSION).toBe(1)

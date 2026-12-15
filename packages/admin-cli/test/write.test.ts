@@ -92,6 +92,14 @@ describe('admin CLI write commands', () => {
     })
   })
 
+  it('sets and removes the favicon without changing other blog metadata', async () => {
+    await run('blog', 'set', 'favicon', 'icons/my icon.svg')
+    await run('blog', 'set', 'title', 'After')
+    await expect(blog()).resolves.toMatchObject({ blog: { title: 'After', favicon: 'icons/my icon.svg', extension: true } })
+    await run('blog', 'unset', 'favicon')
+    expect((await blog()).blog).toEqual({ title: 'After', extension: true })
+  })
+
   it('sets and removes trusted HTML footer metadata', async () => {
     const html = '<p>© Example · <a href="/legal">Legal</a></p>'
     const added = await run('blog', 'set', 'footer', html)

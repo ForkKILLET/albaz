@@ -181,6 +181,17 @@ const runSetBlogTitle = async (
   title,
 )
 
+const runSetBlogFavicon = async (
+  favicon: string | null,
+  command: AdminOptionReader,
+  io: AdminCliIo,
+  resolveDataDir?: DataDirResolver,
+  resolveCommit?: CommitResolver,
+) => (await import('./commands/write')).setBlogFavicon(
+  await contextFor(command, io, resolveDataDir, resolveCommit),
+  favicon,
+)
+
 const runSetBlogFooter = async (
   html: string,
   command: AdminOptionReader,
@@ -380,6 +391,13 @@ export const registerAdminCommands = <
       runSetBlogTitle(title, command, io, resolveDataDir, resolveCommit))
 
   blogSet
+    .command('favicon')
+    .description('set the blog favicon')
+    .argument('<path-or-url>', 'data-relative path, site-root path or HTTP(S) URL')
+    .action((favicon, _options, command) =>
+      runSetBlogFavicon(favicon, command, io, resolveDataDir, resolveCommit))
+
+  blogSet
     .command('footer')
     .description('set the trusted HTML blog footer')
     .argument('<html>', 'trusted footer HTML')
@@ -389,6 +407,12 @@ export const registerAdminCommands = <
   const blogUnset = blog
     .command('unset')
     .description('remove optional blog metadata')
+
+  blogUnset
+    .command('favicon')
+    .description('remove the blog favicon')
+    .action((_options, command) =>
+      runSetBlogFavicon(null, command, io, resolveDataDir, resolveCommit))
 
   blogUnset
     .command('footer')

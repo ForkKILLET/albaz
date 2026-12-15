@@ -29,6 +29,7 @@ export interface AdminCliWorkflow {
   syncContent(reference?: PostReference): Promise<ContentSyncResult>
   getPost(reference: PostReference): ReturnType<AdminService['getPost']>
   setBlogTitle(title: string): Promise<MutationResult>
+  setBlogFavicon(favicon: string | null): Promise<MutationResult>
   setBlogFooter(html: string): Promise<MutationResult>
   unsetBlogFooter(): Promise<MutationResult>
   createPost(intent: CreatePostIntent): Promise<MutationResult & { id: string }>
@@ -83,6 +84,11 @@ export const createAdminCliWorkflow = (
       expectedManifestRevision: snapshot.revision,
       title,
     })
+  },
+
+  async setBlogFavicon(favicon) {
+    const snapshot = await admin.getSnapshot()
+    return admin.updateBlog({ expectedManifestRevision: snapshot.revision, favicon })
   },
 
   async setBlogFooter(html) {

@@ -1,5 +1,5 @@
 import z from 'zod'
-import { BlogFooter, ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
+import { BlogFavicon, BlogFooter, ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
 import { TypstConfig } from './runtime'
 
 const id = z.string().min(1)
@@ -9,6 +9,7 @@ const commit = { commit: z.boolean().optional(), message: z.string().trim().min(
 export const AdminUpdateBlog = z.strictObject({
   ...revision, ...commit,
   title: z.string().min(1).optional(),
+  favicon: BlogFavicon.nullable().optional(),
   footer: BlogFooter.nullable().optional(),
 })
 export type AdminUpdateBlog = z.infer<typeof AdminUpdateBlog>

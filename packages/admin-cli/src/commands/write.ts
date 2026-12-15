@@ -23,6 +23,12 @@ export const setBlogTitle = async (
   )
 }
 
+export const setBlogFavicon = async (context: CommandContext, favicon: string | null): Promise<void> => {
+  const admin = await openMutationAdmin(context, favicon === null ? 'albaz: remove blog favicon' : 'albaz: set blog favicon')
+  const result = await createAdminCliWorkflow(admin).setBlogFavicon(favicon)
+  context.write(result, formatMutation(favicon === null ? 'Blog favicon removed' : 'Blog favicon updated', result, { color: context.color }))
+}
+
 export const setBlogFooter = async (
   context: CommandContext,
   html: string,
