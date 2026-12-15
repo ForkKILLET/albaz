@@ -16,16 +16,14 @@ const state = computed(() => promiseWrapped.value.state)
 
 <template>
   <template v-if="state.status === 'pending'">
-    <slot name="fallback">
-      <Loading />
-    </slot>
+    <slot v-if="$slots.fallback" name="fallback" />
+    <Loading v-else />
   </template>
   <template v-else-if="state.status === 'fulfilled'">
     <slot name="default" :data="state.data" />
   </template>
   <template v-else-if="state.status === 'rejected'">
-    <slot name="catch" :error="state.err">
-      <Error :err="state.err" />
-    </slot>
+    <slot v-if="$slots.catch" name="catch" :error="state.err" />
+    <Error v-else :err="state.err" />
   </template>
 </template>
