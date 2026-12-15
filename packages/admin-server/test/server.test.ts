@@ -382,6 +382,54 @@ describe('local admin HTTP API', () => {
     expect(await fs.readFile(path.join(data, 'notes/other.md'), 'utf8')).toBe('[Hello](../moved/hello.md)\n')
   })
 
+  it('commits settings and the local icon independently of saved and staged article edits', { timeout: 15_000 }, async () => {
+    initGit()
+    const index = '@albaz/index.json'
+    const patch = async (body: Record<string, unknown>) => request('/blog', 'PATCH', {
+      expectedManifestRevision: (await snapshot()).revision, commit: true, ...body,
+    })
+    await request(postPath, 'PATCH', { expected: { manifestRevision: (await snapshot()).revision }, patch: { title: 'Staged' } })
+    git(data, 'add', index)
+    await request(postPath, 'PATCH', { expected: { manifestRevision: (await snapshot()).revision }, patch: { title: 'Local' } })
+    const icon = 'notes/图 标.svg'
+    await fs.writeFile(path.join(data, icon), 'one')
+    const plan = (await request('/blog/commit-plan?favicon=' + encodeURIComponent(icon))).body
+    expect(plan).toMatchObject({ settingsChanged: false, faviconChanged: true })
+    expect(await patch({ title: 'New', favicon: icon, expectedCommitRevision: plan.revision })).toMatchObject({
+      status: 200, body: { gitCommit: { message: 'albaz: update blog settings', paths: [index, icon] } },
+    })
+    expect(JSON.parse(git(data, 'show', 'HEAD:' + index))).toMatchObject({ blog: { title: 'New', favicon: icon }, posts: manifest.posts })
+    expect(JSON.parse(git(data, 'show', ':' + index)).posts[0].title).toBe('Staged')
+    expect((await snapshot()).manifest.posts[0].title).toBe('Local')
+    await fs.writeFile(path.join(data, icon), 'two')
+    const pending = (await request('/blog/commit-plan')).body
+    expect(pending).toMatchObject({ settingsChanged: false, faviconChanged: true })
+    expect((await request('/git/commit/plan')).body.files).toContainEqual(expect.objectContaining({ path: icon }))
+    await fs.writeFile(path.join(data, icon), 'three')
+    expect(await patch({ expectedCommitRevision: pending.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
+    expect(await patch({ message: 'New logo' })).toMatchObject({ body: { gitCommit: { message: 'New logo', paths: [icon] } } })
+    expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
+    expect(await patch({ commit: false, favicon: '/site.ico' })).toMatchObject({ status: 200 })
+    expect((await request('/blog/commit-plan')).body).toMatchObject({ settingsChanged: true, faviconChanged: false })
+    expect(await patch({})).toMatchObject({ body: { gitCommit: { paths: [index] } } })
+    expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
+  })
+
+  it('allows saving locally when Git cannot include the favicon', async () => {
+    initGit()
+    const expectedManifestRevision = (await snapshot()).revision
+    const patch = (favicon: string, commit = true) => request('/blog', 'PATCH', { expectedManifestRevision, favicon, commit })
+    await fs.writeFile(path.join(data, '.gitignore'), 'ignored.png\n')
+    await fs.writeFile(path.join(data, 'ignored.png'), 'ignored')
+    await fs.symlink('ignored.png', path.join(data, 'alias.png'))
+    for (const [file, code] of [['missing.svg', 'git_favicon_missing'], ['ignored.png', 'git_ignored_path'],
+      ['alias.png', 'git_path_alias'], ['notes/hello.md', 'git_favicon_unsupported']]) {
+      expect(await patch(file)).toMatchObject({ status: 409, body: { error: { code } } })
+    }
+    expect(await patch('ignored.png', false)).toMatchObject({ status: 200 })
+    expect((await snapshot()).manifest.blog.favicon).toBe('ignored.png')
+  })
+
   it('reuses Git auto-commit, history and comparison', async () => {
     initGit()
     await start({ autoCommit: true })

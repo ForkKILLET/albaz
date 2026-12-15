@@ -8,11 +8,19 @@ const commit = { commit: z.boolean().optional(), message: z.string().trim().min(
 
 export const AdminUpdateBlog = z.strictObject({
   ...revision, ...commit,
+  expectedCommitRevision: ContentRevision.optional(),
   title: z.string().min(1).optional(),
   favicon: BlogFavicon.nullable().optional(),
   footer: BlogFooter.nullable().optional(),
 })
 export type AdminUpdateBlog = z.infer<typeof AdminUpdateBlog>
+
+export interface BlogCommitPlan {
+  revision: string
+  branch: string | null
+  settingsChanged: boolean
+  faviconChanged: boolean
+}
 
 const newPost = {
   ...revision, ...commit,

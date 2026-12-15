@@ -7,11 +7,14 @@ import {
   draftWorkspaceId, openDraftStore, openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
-import { addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitPublishAdapter, planCommitReword, postUpdateCommitMessage, rewordCommit, withGitCommit } from '@albaz/admin-git'
+import {
+  addDeploymentDirections, blogDataCommitMessage, blogSettingsMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
+  localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, rewordCommit, withGitCommit,
+} from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
   AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
-  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
+  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, BlogFavicon, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -64,8 +67,10 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     return { commits: commits.slice(0, limit), nextCursor: commits[limit]?.hash ?? null }
   }
   const autoCommit = (settings?: AdminProjectSettings) => options.autoCommit ?? settings?.config.git?.autoCommit ?? false
+  const shouldCommit = async (request: { commit?: boolean, message?: string }) =>
+    request.commit ?? (request.message !== undefined || autoCommit(await options.projectEditor?.read()))
   const mutation = async (request: { commit?: boolean, message?: string }, message: GitCommitMessage, sync = false) => {
-    if (! (request.commit ?? (request.message !== undefined || autoCommit(await options.projectEditor?.read())))) return admin
+    if (! await shouldCommit(request)) return admin
     return createAdminService({
       repository: withGitCommit(admin.repository, await openGit(), request.message ?? options.commitMessage ?? message, sync),
     })
@@ -159,6 +164,8 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     }
     else {
       paths.add(MANIFEST_PATH)
+      const icon = localFavicon(manifest.blog.favicon)
+      if (icon) paths.add(icon)
       for (const post of [...manifest.posts, ...(before?.posts ?? [])]) for (const file of filesFor(post)) paths.add(file)
     }
     const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? defaultMessage, postId === undefined)
@@ -230,9 +237,34 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
         finally { request.socket.off('close', cancel) }
       }
+      case 'GET /api/v1/blog/commit-plan': {
+        const favicon = url.searchParams.get('favicon')
+        if (favicon && ! BlogFavicon.safeParse(favicon).success) throw new HttpError(400, 'invalid_request', 'Invalid favicon path')
+        return (await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon ?? undefined)).plan
+      }
       case 'PATCH /api/v1/blog': {
-        const { commit, message, ...command } = await readJson(request, AdminUpdateBlog)
-        return (await mutation({ commit, message }, 'albaz: update blog')).updateBlog(command)
+        const { commit, message, expectedCommitRevision, ...command } = await readJson(request, AdminUpdateBlog)
+        if (! await shouldCommit({ commit, message })) return admin.updateBlog(command)
+        const adapter = await openGit()
+        const current = await admin.getSnapshot()
+        const favicon = command.favicon === undefined ? current.manifest.blog.favicon : command.favicon ?? ''
+        const prepared = await prepareBlogCommit(adapter, current, favicon)
+        if (! prepared.plan.branch) throw new HttpError(409, 'git_detached_head', 'Check out a branch before committing')
+        if (expectedCommitRevision && expectedCommitRevision !== prepared.plan.revision) {
+          throw new HttpError(409, 'git_commit_plan_stale', 'The branch, settings or favicon changed')
+        }
+        const result = await admin.updateBlog(command)
+        try {
+          const saved = await admin.getSnapshot()
+          if (saved.revision !== result.manifestRevision) throw new HttpError(409, 'git_commit_plan_stale', 'The index changed after saving')
+          const gitCommit = await prepared.commit(saved, message ?? options.commitMessage ?? blogSettingsMessage)
+          return { ...result, gitCommit }
+        }
+        catch (cause) {
+          if (! result.changes.length) throw cause
+          const icon = localFavicon(favicon)
+          throw new GitCommitError(result, [MANIFEST_PATH, ...(icon && prepared.plan.faviconChanged ? [icon] : [])], cause)
+        }
       }
       case 'POST /api/v1/posts': {
         const { commit, message, ...command } = await readJson(request, AdminCreatePost)
