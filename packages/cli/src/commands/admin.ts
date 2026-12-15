@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import serveStatic from 'serve-static'
+import { version as cliVersion } from '../../package.json'
 import { CliError } from '../errors'
 import { createProjectConfigLoader } from '../config/loader'
 import { projectConfigEditor } from '../config/editor'
@@ -53,6 +54,7 @@ export async function startProjectAdminServer(options: Options, createFrontend?:
   const config = await loader.load()
   const stateHome = process.env.XDG_STATE_HOME
   return startAdminServer({
+    cliVersion,
     dataDir: options.dataDir ?? config.data.localDir ?? '.',
     draftDirectory: config.drafts?.directory,
     port: options.port,

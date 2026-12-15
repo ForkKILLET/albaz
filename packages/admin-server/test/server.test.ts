@@ -9,6 +9,7 @@ import { revisionOf } from '@albaz/admin-core'
 import { ManifestV1 } from '@albaz/schema'
 import { startAdminServer } from '../src'
 import type { AdminServer, StartAdminServerOptions } from '../src'
+import { version as serverVersion } from '../package.json'
 
 const now = '2026-07-30T00:00:00Z'
 const id = 'old/post-id'
@@ -89,7 +90,7 @@ describe('local admin HTTP API', () => {
     expect((await fetch(ipv4Url, { headers: { Authorization: `Bearer ${service.token}` } })).status).toBe(403)
     expect((await request('/snapshot', 'GET', undefined, { Origin: ipv4Url.origin })).status).toBe(403)
     expect(await request('/snapshot', 'GET', undefined, { Origin: service.url })).toMatchObject({ status: 200, body: { manifest } })
-    expect((await request('/capabilities')).body).toEqual({ workspaceId: expect.any(String), git: false, autoCommit: false, deployment: false, publish: false })
+    expect((await request('/capabilities')).body).toEqual({ workspaceId: expect.any(String), serverVersion, git: false, autoCommit: false, deployment: false, publish: false })
     expect((await request('/deployment')).body.error.code).toBe('deployment_not_configured')
   })
 

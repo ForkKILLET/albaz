@@ -137,6 +137,8 @@ export type AdminPublish = z.input<typeof AdminPublish>
 
 export interface AdminCapabilities {
   workspaceId: string
+  serverVersion?: string
+  cliVersion?: string
   autoCommit: boolean
   git: boolean
   deployment: boolean

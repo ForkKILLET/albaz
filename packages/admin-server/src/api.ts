@@ -15,11 +15,13 @@ import {
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
+import { version as serverVersion } from '../package.json'
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
 
 export interface AdminApiOptions {
   dataDir: string
+  cliVersion?: string
   draftDirectory?: string
   autoCommit?: boolean
   commitMessage?: string
@@ -99,7 +101,8 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
   const capabilities = async (): Promise<AdminCapabilities> => {
     const git = !! await optionalGit()
     const current = await deployment()
-    return { workspaceId, autoCommit: autoCommit(current.settings), git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
+    return { workspaceId, serverVersion, cliVersion: options.cliVersion,
+      autoCommit: autoCommit(current.settings), git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
       typstFonts: current.settings?.config.typst?.fonts,
       ...(options.projectEditor ? { projectSettings: true } : {}) }
   }
