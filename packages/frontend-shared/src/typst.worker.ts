@@ -11,11 +11,11 @@ import italic from '@typst-wasm/fonts/LibertinusSerif-Italic.otf?url'
 import math from '@typst-wasm/fonts/NewCMMath-Regular.otf?url'
 import mono from '@typst-wasm/fonts/DejaVuSansMono.ttf?url'
 import cjk from '@fontpkg/noto-sans-cjk-sc/NotoSansCJKsc-Regular.otf?url'
-import type { TypstDraft, TypstProgress } from './typst'
+import type { TypstProgress, TypstRequest, TypstResources } from './typst'
 
 // Count the decoded bytes passing through to Wasm streaming compilation.
 // Compressed Content-Length describes the wire size, not the decoded stream.
-const trackDownload = (stage: 'engine' | 'renderer' | 'fonts', report: (progress: TypstProgress) => void): typeof fetch => {
+const trackDownload = (stage: 'engine' | 'renderer' | 'fonts', resources: TypstResources, update: () => void): typeof fetch => {
   let bytes = 0
   let last = 0
   return async (input, init) => {
@@ -24,7 +24,10 @@ const trackDownload = (stage: 'engine' | 'renderer' | 'fonts', report: (progress
     if (! response.body) return response
     const total = stage !== 'fonts' && ! response.headers.has('content-encoding')
       ? Number(response.headers.get('content-length')) || undefined : undefined
-    const notify = () => report({ stage, bytes, total })
+    const notify = () => {
+      Object.assign(resources[stage], { bytes, total })
+      update()
+    }
     const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         bytes += chunk.length
@@ -46,6 +49,23 @@ class BlogFiles extends FetchAccessModel {
   main = ''
   report?: (progress: TypstProgress) => void
   reads = new Map<string, boolean>()
+
+  async preload(path: string): Promise<boolean> {
+    if (this.authorization || path.startsWith('@memory/') || ! ManifestRelativePath.safeParse(path).success) return false
+    const file = '/' + path
+    if (this.mData.get(file)) return true
+    this.removeFile(file)
+    try {
+      const response = await fetch(this.resolvePath(file))
+      if (! response.ok) return false
+      this.insertFile(file, new Uint8Array(await response.arrayBuffer()), new Date(0))
+      return true
+    }
+    catch {
+      // A prefetch miss is not a compilation error. Retry only if Typst reads it.
+      return false
+    }
+  }
 
   override resolvePath(file: string): string {
     if (this.authorization) return super.resolvePath('?path=' + encodeURIComponent(file.slice(1)))
@@ -93,66 +113,115 @@ class BlogPackages extends FetchPackageRegistry {
   }
 }
 
-let state: Awaited<ReturnType<typeof open>> | undefined
+let state: ReturnType<typeof open> | undefined
 let queue = Promise.resolve()
-const open = async (endpoint: string, fonts: string[], authorization?: string) => {
+const open = (key: string, files: BlogFiles, fonts: string[], resources: TypstResources, update: () => void) => {
   const instance = new TypstSnippet()
-  const files = new BlogFiles(endpoint, { fullyCached: true })
-  files.authorization = authorization
-  const extraFonts = authorization ? await Promise.all(fonts.map(async path => {
-    const response = await fetch(files.resolvePath('/' + path), { headers: { Authorization: authorization } })
-    if (! response.ok) throw new Error(`Cannot load Typst font: ${path}`)
+  const engine = trackDownload('engine', resources, update)(compilerWasm)
+  const renderer = trackDownload('renderer', resources, update)(rendererWasm)
+  const fetchFont = trackDownload('fonts', resources, update)
+  const { authorization } = files
+  const downloadFont = async (url: string, token?: string) => {
+    const response = await fetchFont(url, token ? { headers: { Authorization: token } } : undefined)
     return new Uint8Array(await response.arrayBuffer())
-  })) : fonts.map(file => files.resolvePath('/' + file))
-  const report = (progress: TypstProgress) => files.report?.(progress)
+  }
+  // Download immediately, then register in fallback order once the compiler is ready.
+  const fontData: Uint8Array[] = []
+  const fontsReady = Promise.all([
+    ...[serif, bold, italic, math, mono].map(url => downloadFont(url)),
+    ...fonts.map(path => downloadFont(files.resolvePath('/' + path), authorization)),
+    downloadFont(cjk),
+  ]).then(data => {
+    fontData.push(...data)
+    resources.fonts.ready = true
+    update()
+  })
+
   instance.setCompilerInitOptions({
-    getModule: () => authorization ? compilerWasm : trackDownload('engine', report)(compilerWasm),
+    getModule: () => engine,
     beforeBuild: [
-      async () => report({ stage: 'fonts' }),
-      loadFonts([serif, bold, italic, math, mono, ...extraFonts, cjk], {
-        assets: false, fetcher: authorization ? undefined : trackDownload('fonts', report),
-      }),
+      async () => {
+        resources.engine.ready = true
+        update()
+        await fontsReady
+      },
+      loadFonts(fontData, { assets: false }),
+      async () => { fontData.length = 0 },
     ],
   })
-  instance.setRendererInitOptions({
-    getModule: () => authorization ? rendererWasm : trackDownload('renderer', report)(rendererWasm),
-  })
+  instance.setRendererInitOptions({ getModule: () => renderer })
   instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.withPackageRegistry(new BlogPackages(files)))
-  return { instance, files, key: JSON.stringify([endpoint, fonts, authorization]) }
+  const compilerReady = Promise.all([instance.getCompiler(), engine, fontsReady]).then(([compiler]) => compiler)
+  const rendererReady = Promise.all([instance.getRenderer(), renderer]).then(() => {
+    resources.renderer.ready = true
+    update()
+  })
+  return { instance, files, key, compilerReady, rendererReady }
 }
 
-self.onmessage = ({ data }: MessageEvent<{ id: number, endpoint: string, path: string, fonts?: string[], draft?: TypstDraft }>) => {
-  const { id, endpoint, path, fonts = [], draft } = data
+const preload = async (files: BlogFiles, dependencies: string[], resources: TypstResources, update: () => void) => {
+  await Promise.all([files.main, ...dependencies].map(async path => {
+    const loaded = await files.preload(path)
+    if (path === files.main) {
+      resources.content.ready = loaded
+      resources.content.failed = ! loaded
+    }
+    else if (loaded) resources.dependencies.loaded++
+    else resources.dependencies.failed++
+    update()
+  }))
+}
+
+self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
+  const { id, endpoint, path, fonts = [], dependencies = [], draft } = data
   queue = queue.then(async () => {
     const authorization = draft?.authorization
     if (authorization && new URL(endpoint).origin !== self.location.origin) throw new Error('Expected a same-origin Typst preview endpoint')
-    const report = (progress: TypstProgress) => self.postMessage({ id, progress })
-    if (state?.key !== JSON.stringify([endpoint, fonts, authorization])) {
-      if (! draft) report({ stage: 'engine' })
-      state = await open(endpoint, fonts, authorization)
-    }
-    const { instance, files } = state
+    const key = JSON.stringify([endpoint, fonts, authorization])
+    const cached = state?.key === key ? state : undefined
+    const files = cached?.files ?? new BlogFiles(endpoint, { fullyCached: true })
     files.main = path
-    files.report = draft ? undefined : report
-    const compiler = await instance.getCompiler()
-    if (draft) {
-      files.reads.clear()
-      for (const file of files.mData.keys()) if (! file.startsWith('/@memory/')) files.removeFile(file)
-      await compiler.reset()
-      compiler.resetShadow()
-      compiler.addSource('/' + path, draft.text)
+    files.authorization = authorization
+    files.report = draft ? undefined : progress => self.postMessage({ id, progress })
+    const resources: TypstResources = {
+      engine: { ready: !! cached }, renderer: { ready: !! cached }, fonts: { ready: !! cached },
+      content: { path, ready: false },
+      dependencies: { loaded: 0, total: dependencies.length, failed: 0 },
     }
-    files.report?.({ stage: 'compile' })
-    const result = await compiler.compile({ mainFilePath: '/' + path, root: '/', diagnostics: 'unix' })
+    let preparing = true
+    const update = () => {
+      if (preparing) files.report?.({ stage: 'prepare', resources })
+    }
+    update()
+    const session = cached ?? open(key, files, fonts, resources, update)
+    const compile = async () => {
+      const [compiler] = await Promise.all([session.compilerReady, draft ? undefined : preload(files, dependencies, resources, update)])
+      preparing = false
+      if (draft) {
+        files.reads.clear()
+        for (const file of files.mData.keys()) if (! file.startsWith('/@memory/')) files.removeFile(file)
+        await compiler.reset()
+        compiler.resetShadow()
+        compiler.addSource('/' + path, draft.text)
+      }
+      files.report?.({ stage: 'compile' })
+      const result = await compiler.compile({ mainFilePath: '/' + path, root: '/', diagnostics: 'unix' })
+      if (! resources.renderer.ready) {
+        preparing = true
+        update()
+      }
+      return result
+    }
+    // Rendering needs both results, but compiling never has to wait for the renderer.
+    const [result] = await Promise.all([compile(), session.rendererReady])
+    state = session
     const reads = [...files.reads].map(([path, available]) => ({ path, available }))
     if (! result.result) {
       self.postMessage({ id, error: result.diagnostics?.join('\n') || 'Typst compilation failed', reads })
       return
     }
-    files.report?.({ stage: 'renderer' })
-    await instance.getRenderer()
     files.report?.({ stage: 'render' })
-    const svg = await instance.svg({ vectorData: result.result, data_selection: { body: true, defs: true, css: true, js: false } })
+    const svg = await session.instance.svg({ vectorData: result.result, data_selection: { body: true, defs: true, css: true, js: false } })
     self.postMessage({ id, svg, reads })
   }).catch((error: unknown) => self.postMessage({ id, error: error instanceof Error ? error.message : String(error), reads: [] }))
 }

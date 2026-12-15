@@ -57,7 +57,10 @@ export class PostStore {
       const browser = this.typst?.render === 'browser'
       report(browser ? { stage: 'worker' } : { stage: 'artifact', path: post.content.path })
       const text = browser
-        ? await (await import('@albaz/frontend-shared/typst')).renderTypstInBrowser(post.content.path, this.fetcher.endpoint, this.typst.fonts, report)
+        ? await (await import('@albaz/frontend-shared/typst')).renderTypstInBrowser(
+            post.content.path, this.fetcher.endpoint, this.typst.fonts, report,
+            post.content.dependencies?.map(file => file.path),
+          )
         : await this.fetchTypstArtifact(post)
       return { text, mediaType: 'text/typst', post }
     }

@@ -115,16 +115,27 @@ for (const mode of ['build', 'browser'] as const) {
     const fontPath = 'fonts/自定义.ttf'
     const bundledFont = (await readdir(path.join(dist, 'assets'))).find(file => /^DejaVuSansMono-.*\.ttf$/.test(file))
     const article = '#import "../fmt.typ": greeting\n= Sample\n#greeting\n\n$x^2$'
-    const files = new Map([[pathname, article], ['fmt.typ', '#let greeting = [Rendered by Typst]']])
+    const files = new Map([
+      [pathname, article],
+      ['fmt.typ', '#include "retry.typ"\n#include "nested.typ"\n#let greeting = [Rendered by Typst]'],
+      ['retry.typ', 'Retry'], ['nested.typ', 'Nested'],
+    ])
     await mkdir(path.join(root, 'notes'))
     await Promise.all([...files].map(([file, body]) => writeFile(path.join(root, file), body)))
     const html = mode === 'build' ? execFileSync('typst', ['compile', '--features', 'html', '--format', 'html', '--root', root, path.join(root, pathname), '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) : ''
     const post = { id: 'typst', title: 'Typst article', summary: '', tags: [], route: { path: 'typst' },
-      createdAt: '2026-07-23T00:00:00.000Z', updatedAt: '2026-07-23T00:00:00.000Z', content: { mediaType: 'text/typst', path: pathname } }
+      createdAt: '2026-07-23T00:00:00.000Z', updatedAt: '2026-07-23T00:00:00.000Z',
+      content: { mediaType: 'text/typst', path: pathname, dependencies: [
+        { path: 'fmt.typ', source: 'auto' }, { path: 'retry.typ', source: 'manual' },
+      ] } }
     const requests: string[] = []
+    let releaseCompiler!: () => void
+    const compilerGate = new Promise<void>(resolve => { releaseCompiler = resolve })
     const server = createServer(async (request, response) => {
       const url = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
       requests.push(url)
+      if (url.includes('web_compiler') && url.endsWith('.wasm')) await compilerGate
+      if (url === '/site/data/retry.typ' && requests.filter(item => item === url).length === 1) return response.writeHead(503).end()
       const json = (value: unknown) => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
       if (url === '/site/@albaz/runtime.json') return json({ version: 1, dataEndpoint: './data/', typst: { render: mode, fonts: [fontPath] } })
       if (url === '/site/data/@albaz/index.json') return json({ version: 1, blog: { title: 'Typst blog' }, posts: [post] })
@@ -154,9 +165,9 @@ for (const mode of ['build', 'browser'] as const) {
       await page.evaluate(() => {
         const stages = new Set<string>()
         new MutationObserver(() => {
-          const bar = document.querySelector('[role=progressbar]')
-          if (! bar) return
-          stages.add([bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), document.querySelector('.loading code')?.textContent].join(' '))
+          document.querySelectorAll('[role=progressbar]').forEach(bar => {
+            stages.add([bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), document.querySelector('.loading code')?.textContent].join(' '))
+          })
           document.body.dataset.stages = [...stages].join('\n')
         }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['aria-valuenow', 'aria-label'] })
       })
@@ -167,18 +178,26 @@ for (const mode of ['build', 'browser'] as const) {
         expect(requests).not.toContain(`/site/data/${pathname}`)
       }
       else {
-        await expect(page.locator('.typst svg.typst-doc')).toBeVisible({ timeout: 20_000 })
-        expect(requests).toContain(`/site/data/${pathname}`)
-        expect(requests).toContain('/site/data/fmt.typ')
+        // Hold the compiler response to prove that the other resources load independently.
+        for (const name of ['Renderer', 'Fonts', 'Post']) {
+          await expect(page.getByRole('progressbar', { name, exact: true })).toHaveAttribute('aria-valuenow', '100')
+        }
+        await expect(page.getByText('On demand')).toBeVisible()
+        expect(requests).not.toContain('/site/data/nested.typ')
         expect(requests).toContain(`/site/data/${fontPath}`)
+        releaseCompiler()
+        await expect(page.locator('.typst svg.typst-doc')).toBeVisible({ timeout: 20_000 })
+        for (const file of [pathname, 'fmt.typ', 'nested.typ', fontPath]) {
+          expect(requests.filter(url => url === '/site/data/' + file)).toHaveLength(1)
+        }
+        expect(requests.filter(url => url === '/site/data/retry.typ')).toHaveLength(2)
         expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
       }
       const stages = await page.locator('body').getAttribute('data-stages')
       if (mode === 'browser') {
-        expect(stages).toContain('Loading Typst engine… 100')
-        expect(stages).toContain('Loading Typst fonts…')
-        expect(stages).toContain('Loading post…  ' + pathname)
-        expect(stages).toContain('Loading Typst dependency…  fmt.typ')
+        expect(stages).toContain('Compiler 100')
+        expect(stages).toContain('Loading Typst dependency…  retry.typ')
+        expect(stages).toContain('Loading Typst dependency…  nested.typ')
         expect(stages).toContain('Compiling Typst post…')
         expect(stages).toContain('Rendering post…')
       }
@@ -205,6 +224,7 @@ for (const mode of ['build', 'browser'] as const) {
       expect(await bodySize()).toBeCloseTo(14.4, 1)
     }
     finally {
+      releaseCompiler()
       await new Promise<void>(resolve => server.close(() => resolve()))
       await rm(root, { recursive: true, force: true })
     }

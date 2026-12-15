@@ -11,8 +11,20 @@ export interface TypstBrowserResult {
   reads: { path: string, available: boolean }[]
 }
 
+export interface TypstDownload {
+  ready: boolean
+  bytes?: number
+  total?: number
+}
+export interface TypstResources {
+  engine: TypstDownload
+  renderer: TypstDownload
+  fonts: TypstDownload
+  content: { ready: boolean, path: string, failed?: boolean }
+  dependencies: { loaded: number, total: number, failed: number }
+}
 export type TypstProgress =
-  | { stage: 'engine' | 'renderer' | 'fonts', bytes?: number, total?: number }
+  | { stage: 'prepare', resources: TypstResources }
   | { stage: 'content' | 'dependency', path: string }
   | { stage: 'compile' | 'render' }
 type ProgressHandler = (progress: TypstProgress) => void
@@ -21,7 +33,15 @@ const pending = new Map<number, {
   resolve: (result: TypstBrowserResult) => void, reject: (error: Error) => void, report?: ProgressHandler
 }>()
 
-export const compileTypstInBrowser = (path: string, endpoint: string, fonts?: string[], draft?: TypstDraft, report?: ProgressHandler): Promise<TypstBrowserResult> => {
+export interface TypstRequest {
+  path: string
+  endpoint: string
+  fonts?: string[]
+  dependencies?: string[]
+  draft?: TypstDraft
+}
+
+const run = (input: TypstRequest, report?: ProgressHandler): Promise<TypstBrowserResult> => {
   if (! worker) {
     worker = new Worker(new URL('./typst.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
@@ -40,12 +60,15 @@ export const compileTypstInBrowser = (path: string, endpoint: string, fonts?: st
   const id = nextId++
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject, report })
-    worker!.postMessage({ id, path, endpoint: new URL(endpoint, location.href).href, fonts, draft })
+    worker!.postMessage({ ...input, id, endpoint: new URL(input.endpoint, location.href).href })
   })
 }
 
-export const renderTypstInBrowser = async (path: string, endpoint: string, fonts?: string[], report?: ProgressHandler): Promise<string> => {
-  const { svg, error } = await compileTypstInBrowser(path, endpoint, fonts, undefined, report)
+export const compileTypstInBrowser = (path: string, endpoint: string, fonts?: string[], draft?: TypstDraft, report?: ProgressHandler) =>
+  run({ path, endpoint, fonts, draft }, report)
+
+export const renderTypstInBrowser = async (path: string, endpoint: string, fonts?: string[], report?: ProgressHandler, dependencies?: string[]): Promise<string> => {
+  const { svg, error } = await run({ path, endpoint, fonts, dependencies }, report)
   if (svg === undefined) throw new Error(error ?? 'Typst compilation failed')
   return svg
 }
