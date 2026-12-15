@@ -80,7 +80,7 @@ describe('Git adapter', () => {
     await fs.writeFile(icon, 'v1')
     const snapshot = await repository.readManifest()
     const attempt = async () => (await prepareBlogCommit(adapter, snapshot)).commit(snapshot, 'Update')
-    await expect(attempt()).rejects.toMatchObject({ code: 'git_blog_staged' })
+    await expect(attempt()).rejects.toMatchObject({ code: 'git_version_required' })
     expect(JSON.parse(git('show', ':' + MANIFEST_PATH)).blog.title).toBe('Staged')
     git('restore', '--staged', MANIFEST_PATH)
     const reviewed = await prepareBlogCommit(adapter, snapshot)

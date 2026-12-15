@@ -282,7 +282,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         finally { request.socket.off('close', cancel) }
       }
       case 'PATCH /api/v1/blog': {
-        const { commit, message, expectedCommitRevision, ...command } = await readJson(request, AdminUpdateBlog)
+        const { commit, message, expectedCommitRevision, versions, ...command } = await readJson(request, AdminUpdateBlog)
         if (! await shouldCommit({ commit, message })) return admin.updateBlog(command)
         const adapter = await openGit()
         const current = await admin.getSnapshot()
@@ -292,11 +292,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         if (expectedCommitRevision && expectedCommitRevision !== prepared.plan.revision) {
           throw new HttpError(409, 'git_commit_plan_stale', 'The branch, settings or favicon changed')
         }
+        const editing = command.title !== undefined || command.favicon !== undefined || command.footer !== undefined
+        prepared.choices(versions, false, editing)
         const result = await admin.updateBlog(command)
         try {
           const saved = await admin.getSnapshot()
           if (saved.revision !== result.manifestRevision) throw new HttpError(409, 'git_commit_plan_stale', 'The index changed after saving')
-          const gitCommit = await prepared.commit(saved, message ?? options.commitMessage)
+          const gitCommit = await prepared.commit(saved, message ?? options.commitMessage, versions)
           return { ...result, gitCommit }
         }
         catch (cause) {
@@ -380,9 +382,9 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           const prepared = await prepareBlogCommit(adapter, snapshot, scope.type === 'asset' ? scope.path : undefined)
           if (expectedRevision !== prepared.plan.revision) throw stale()
           if (! prepared.plan.branch) throw new HttpError(409, 'git_detached_head', 'Check out a branch before committing')
-          if (scope.type === 'blog') return prepared.commit(snapshot, message ?? options.commitMessage)
+          if (scope.type === 'blog') return prepared.commit(snapshot, message ?? options.commitMessage, versions)
           if (! prepared.plan.faviconChanged) throw stale()
-          return prepared.commitFavicon(message ?? options.commitMessage)
+          return prepared.commitFavicon(message ?? options.commitMessage, versions)
         }
         if (scope.type === 'repository') {
           return adapter.commitRepositoryFile(scope.path, expectedRevision, message ?? options.commitMessage, versions)

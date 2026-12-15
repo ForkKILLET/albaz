@@ -416,6 +416,32 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
   })
 
+  it('handles partially staged blog settings and icon independently', async () => {
+    initGit()
+    const icon = 'logo.svg'
+    const index = '@albaz/index.json'
+    const patch = async (title: string) => request('/blog', 'PATCH', { expectedManifestRevision: (await snapshot()).revision, title, favicon: icon })
+    await patch('Staged')
+    await fs.writeFile(path.join(data, icon), 'staged')
+    git(data, 'add', index, icon)
+    await patch('Saved')
+    await fs.writeFile(path.join(data, icon), 'saved')
+    const plan = async () => (await request('/git/commit/plan?type=blog')).body
+    const reviewed = await plan()
+    expect(reviewed).toMatchObject({ settingsStaging: { state: 'partial' }, faviconStaging: { state: 'partial' } })
+    const commit = (versions: object[]) => request('/git/commit?type=blog', 'POST', { expectedRevision: reviewed.revision, versions })
+    expect((await commit([])).body.error.code).toBe('git_version_required')
+    expect((await commit([{ path: icon, version: 'staged' }, { path: index, version: 'worktree' }])).status).toBe(200)
+    expect(JSON.parse(git(data, 'show', 'HEAD:' + index)).blog.title).toBe('Saved')
+    expect(git(data, 'show', 'HEAD:' + icon)).toBe('staged')
+    expect(git(data, 'diff', '--name-only')).toBe(icon)
+    git(data, 'add', icon)
+    expect((await plan()).faviconStaging).toEqual({ state: 'staged' })
+    const queued = await request('/git/commit?type=asset&path=logo.svg', 'POST', { expectedRevision: (await plan()).revision })
+    expect(queued.status).toBe(200)
+    expect(git(data, 'show', 'HEAD:' + icon)).toBe('saved')
+  })
+
   it('commits only the reviewed icon without saving its path or including staged settings', async () => {
     initGit()
     const index = '@albaz/index.json'
