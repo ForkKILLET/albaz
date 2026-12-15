@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { PendingVersionCommit } from '@albaz/admin-core/models'
 import { MANIFEST_PATH } from '@albaz/schema'
@@ -16,6 +16,8 @@ const { client, customCommitMessage } = useAdmin()
 const { t, n, describeError } = useAdminI18n()
 const plan = shallowRef<PendingVersionCommit>()
 const rawManifest = ref(false)
+const excludedId = useId()
+const showExcluded = ref(false)
 const error = shallowRef<UiMessage>()
 const loading = ref(true)
 const submitting = ref(false)
@@ -43,6 +45,7 @@ const load = async () => {
   error.value = undefined
   plan.value = undefined
   rawManifest.value = false
+  showExcluded.value = false
   try { plan.value = await client.pendingCommit() }
   catch (cause) { error.value = describeError(cause) }
   finally { loading.value = false }
@@ -74,8 +77,18 @@ onMounted(load)
     <p v-if="error" class="error" role="alert">{{ error() }}</p>
     <p v-if="loading" role="status">{{ t('loading') }}</p>
     <template v-if="plan">
-      <p v-if="! plan.branch" class="error">{{ t('checkoutBranch') }}</p>
-      <p v-else class="muted">{{ t('currentBranch') }}: <code>{{ plan.branch }}</code></p>
+      <div class="commit-scope muted">
+        <p v-if="! plan.branch" class="error">{{ t('checkoutBranch') }}</p>
+        <p v-else>{{ t('currentBranch') }}: <code>{{ plan.branch }}</code></p>
+        <template v-if="plan.excluded.length">
+          <button type="button" class="disclosure" :aria-expanded="showExcluded" :aria-controls="excludedId" @click="showExcluded = ! showExcluded">
+            {{ t('excludedFiles', { count: n(plan.excluded.length) }) }}
+          </button>
+          <ul v-show="showExcluded" :id="excludedId" class="excluded">
+            <li v-for="file in showExcluded ? plan.excluded : []" :key="file.path"><code>{{ file.path }}</code></li>
+          </ul>
+        </template>
+      </div>
       <p v-if="! plan.files.length" class="muted">{{ t('noPendingChanges') }}</p>
       <ul v-else class="diff-stack pending-list">
         <li v-for="file in plan.files" :key="file.path" class="diff-stack">
@@ -99,10 +112,6 @@ onMounted(load)
           </details>
         </li>
       </ul>
-      <details v-if="plan.excluded.length" class="excluded">
-        <summary>{{ t('excludedFiles', { count: n(plan.excluded.length) }, plan.excluded.length) }}</summary>
-        <ul><li v-for="file in plan.excluded" :key="file.path"><code>{{ file.path }}</code></li></ul>
-      </details>
     </template>
     <CommitDialog v-if="confirming && plan" :title="t('commitChanges')" :custom="customCommitMessage" :default-message="plan.message"
       @cancel="confirming = false" @confirm="commit">
@@ -113,12 +122,18 @@ onMounted(load)
 
 <style scoped>
 .pending-heading { justify-content: space-between; }
+.commit-scope { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; overflow-wrap: anywhere; }
+.commit-scope .disclosure { border: 0; background: transparent; padding-block: 0; padding-inline-end: 0; min-height: 1.5rem; font-size: .875rem; }
+.commit-scope .disclosure:is(:hover, :focus-visible) { color: var(--color-fg); }
+.excluded {
+  flex-basis: 100%; min-width: 0; max-height: 12rem; overflow: auto; padding: .5rem .75rem;
+  list-style: none; background: var(--input); border-radius: .3rem; font-size: .875rem;
+}
 .pending-list { list-style: none; padding: .75rem 0 0; border-block-start: 1px solid var(--border); }
 .pending-list summary .small { margin-inline-start: .65rem; font-size: .85rem; }
 .file-kind { margin-inline: .25rem; vertical-align: -.15em; }
 .file-kind.added { color: var(--success); }
 .file-kind.modified { color: var(--warning); }
 .file-kind.removed { color: var(--danger); }
-.pending-list details p, .pending-diff, .excluded ul { margin-block-start: .5rem; }
-.excluded ul { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
+.pending-list details p, .pending-diff { margin-block-start: .5rem; }
 </style>

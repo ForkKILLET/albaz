@@ -312,7 +312,7 @@
   "fileAdded": "已新增",
   "fileModified": "已修改",
   "fileDeleted": "已删除",
-  "excludedFiles": "另外 {count} 个文件不纳入提交",
+  "excludedFiles": "不纳入提交（{count}）",
   "confirmPending": "将 {count} 个已保存的博客文件提交到 {branch}？",
   "commitCreated": "已创建本地提交 {hash}。",
   "pendingChanged": "文件或分支已变化，请检查更新后的差异再提交。",

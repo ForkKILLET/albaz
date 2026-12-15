@@ -312,7 +312,7 @@
   "fileAdded": "Added",
   "fileModified": "Modified",
   "fileDeleted": "Deleted",
-  "excludedFiles": "{count} other file excluded | {count} other files excluded",
+  "excludedFiles": "Excluded from commit ({count})",
   "confirmPending": "Commit {count} saved blog file to {branch}? | Commit {count} saved blog files to {branch}?",
   "commitCreated": "Created local commit {hash}.",
   "pendingChanged": "The files or branch changed. Review the updated changes before committing again.",
