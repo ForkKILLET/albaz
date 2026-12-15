@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import BlogSettings from '../components/BlogSettings.vue'
 import DeploymentSettings from '../components/DeploymentSettings.vue'
@@ -20,19 +20,30 @@ const projectTabs = [
   { view: 'deployment', label: 'settingsDeployment', panel: DeploymentSettings },
 ] as const
 const tabs = computed(() => [
-  { view: 'blog', label: 'settingsBlog', panel: BlogSettings },
+  { view: 'blog', label: 'settingsBlog' },
   ...(capabilities.value?.projectSettings ? projectTabs : []),
   { view: 'session', label: 'settingsSession', panel: SessionSettings },
 ] as const)
 const selected = computed(() => tabs.value.find(tab => tab.view === route.query.view) ?? tabs.value[0])
+const dirty = ref(false)
 </script>
 
 <template>
-  <div class="page-heading"><h1>{{ t('settings') }}</h1></div>
+  <div class="page-heading">
+    <h1><span v-if="dirty" class="unsaved-dot" :title="t('unsaved')"></span>{{ t('settings') }}</h1>
+    <div v-if="selected.view === 'blog'" id="blog-actions" class="actions"></div>
+  </div>
   <nav :aria-label="t('settings')" class="section-tabs">
     <RouterLink v-for="tab in tabs" :key="tab.view" :to="{ name: 'settings', query: tab.view === 'blog' ? {} : { view: tab.view } }" custom v-slot="{ href, navigate }">
-      <a :href="href" class="section-tab" :aria-current="selected.view === tab.view ? 'page' : undefined" @click="navigate">{{ t(tab.label) }}</a>
+      <a :href="href" class="section-tab" :aria-current="selected.view === tab.view ? 'page' : undefined" @click="navigate">
+        <span v-if="tab.view === 'blog' && dirty" class="unsaved-dot unsaved-dot-corner" :title="t('unsaved')"></span>{{ t(tab.label) }}
+      </a>
     </RouterLink>
   </nav>
-  <component :is="selected.panel" />
+  <BlogSettings v-if="selected.view === 'blog'" @dirty="dirty = $event" />
+  <component v-else :is="selected.panel" />
 </template>
+
+<style scoped>
+.page-heading { position: relative; }
+</style>

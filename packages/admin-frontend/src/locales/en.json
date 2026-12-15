@@ -93,6 +93,8 @@
   "blogTitle": "Blog title",
   "blogFavicon": "Favicon",
   "faviconPreview": "Favicon preview",
+  "faviconMissing": "Local icon not found. Add the file and retry, or save the settings without committing.",
+  "faviconIgnored": "Git ignores this icon. Update the ignore rules or save the settings without committing.",
   "faviconUnavailable": "Could not load the icon. Check the file or URL. You can still save this path.",
   "faviconNeedsSite": "Set a site URL in Deployment to preview paths starting with /.",
   "faviconHelp": "Use a data-relative path, a site path starting with /, or an HTTP(S) URL. Leave blank for the default.",

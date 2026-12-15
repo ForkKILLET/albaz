@@ -4,7 +4,7 @@ import type {
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
-import type { DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
+import type { BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -112,7 +112,14 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     status: () => json<ContentStatusReport>('/status'),
     validate: () => json<ValidationReport>('/validate'),
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),
-    updateBlog: (body: AdminUpdateBlog) => json<MutationResult>('/blog', 'PATCH', body),
+    blogCommitPlan: (favicon: string, signal: AbortSignal) =>
+      json<BlogCommitPlan>('/blog/commit-plan?' + new URLSearchParams({ favicon }), 'GET', undefined, signal),
+    updateBlog: async (body: AdminUpdateBlog) => {
+      const result = await json<MutationResult>('/blog', 'PATCH', body)
+      refreshCommittedHistory(result.gitCommit)
+      invalidateDeployment()
+      return result
+    },
     deployment: (refresh?: boolean) => cachedGet<DeploymentReport>('/deployment', refresh),
     projectSettings: () => json<AdminProjectSettings>('/settings'),
     updateProjectSettings: async (body: AdminUpdateProject) => {

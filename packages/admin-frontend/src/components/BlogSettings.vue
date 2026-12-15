@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
-import { BlogFavicon } from '@albaz/schema'
+import { BlogFavicon, type BlogCommitPlan } from '@albaz/schema'
 import defaultIcon from '@albaz/frontend-shared/albaz.svg'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import ContentPreview from './ContentPreview.vue'
 import AppIcon from './AppIcon.vue'
+import IconButton from './IconButton.vue'
+import SaveActions from './SaveActions.vue'
 
-const { client, snapshot, notice, capabilities } = useAdmin()
+const emit = defineEmits<{ dirty: [value: boolean] }>()
+const { client, snapshot, toast, capabilities, commitOnSave } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
 const title = ref('')
@@ -21,7 +24,8 @@ const invalidFavicon = computed(() => !! favicon.value && ! BlogFavicon.safePars
 const iconSrc = ref('')
 const iconError = ref<'faviconUnavailable' | 'faviconNeedsSite'>()
 let site: Promise<string | undefined> | undefined
-watch(favicon, (value, _, onCleanup) => {
+const refreshKey = ref(0)
+watch([favicon, refreshKey], ([value], _, onCleanup) => {
   iconSrc.value = value ? '' : defaultIcon
   iconError.value = undefined
   if (! value || invalidFavicon.value) return
@@ -72,7 +76,40 @@ const dirty = computed(() => {
   const blog = original.value?.manifest.blog
   return !! blog && (title.value !== blog.title || favicon.value !== (blog.favicon ?? '') || html.value !== (blog.footer?.html ?? ''))
 })
-const canSave = computed(() => ! busy.value && ! stale.value && dirty.value && !! title.value.trim() && ! invalidFavicon.value)
+watch(dirty, value => emit('dirty', value))
+onBeforeUnmount(() => emit('dirty', false))
+const actions = useTemplateRef('actions')
+const plan = shallowRef<BlogCommitPlan>()
+const planError = shallowRef<UiMessage>()
+const faviconWarning = shallowRef<UiMessage>()
+const committing = ref(false)
+const commitOnly = computed(() => ! dirty.value && !! (plan.value?.settingsChanged || plan.value?.faviconChanged))
+const disabled = computed(() => busy.value || stale.value || (! dirty.value && ! commitOnly.value) || ! title.value.trim() || invalidFavicon.value)
+const commitDisabled = computed(() => !! capabilities.value?.git && (commitOnSave.value || commitOnly.value) && ! plan.value?.branch)
+watch([favicon, refreshKey, () => capabilities.value?.git], ([value, , git], old, onCleanup) => {
+  plan.value = undefined
+  planError.value = undefined
+  faviconWarning.value = undefined
+  if (! git || invalidFavicon.value) return
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const result = await client.blogCommitPlan(value, controller.signal)
+      if (controller.signal.aborted) return
+      plan.value = result
+      if (! result.branch) planError.value = message('checkoutBranch')
+    }
+    catch (cause) {
+      if (controller.signal.aborted) return
+      const code = cause instanceof ApiError ? cause.code : ''
+      if (code === 'git_ignored_path') faviconWarning.value = message('faviconIgnored')
+      else if (code === 'git_favicon_missing') faviconWarning.value = message('faviconMissing')
+      else if (code === 'git_favicon_staged') faviconWarning.value = message('stagedFileHelp')
+      else planError.value = describeError(cause)
+    }
+  }, old.length && old[0] !== value ? 300 : 0)
+  onCleanup(() => { clearTimeout(timer); controller.abort() })
+}, { immediate: true })
 const canDiscard = () => ! dirty.value || window.confirm(t('confirmDiscard'))
 const leave = () => ! busy.value && canDiscard()
 onBeforeRouteLeave(leave)
@@ -96,20 +133,24 @@ const reload = async () => {
     const current = await client.snapshot()
     snapshot.value = current
     reset(current)
+    refreshKey.value++
   }
   catch (cause) { error.value = describeError(cause) }
   finally { busy.value = false }
 }
 
-const save = async () => {
-  if (! original.value || ! canSave.value) return
+const save = async (commit: boolean, summary?: string) => {
+  if (! original.value || disabled.value || (commit && commitDisabled.value)) return
   const before = original.value.manifest.blog
+  committing.value = commitOnly.value
   busy.value = true
   error.value = undefined
+  toast.value = undefined
   try {
     const footer = html.value.trim() ? { ...before.footer, html: html.value } : null
     const result = await client.updateBlog({
-      expectedManifestRevision: original.value.revision, commit: false,
+      expectedManifestRevision: original.value.revision, commit, message: summary,
+      expectedCommitRevision: commit ? plan.value?.revision : undefined,
       ...(title.value !== before.title ? { title: title.value } : {}),
       ...(favicon.value !== (before.favicon ?? '') ? { favicon: favicon.value || null } : {}),
       ...(html.value !== (before.footer?.html ?? '') ? { footer } : {}),
@@ -123,19 +164,49 @@ const save = async () => {
     }
     const saved = { manifest: { ...original.value.manifest, blog }, revision: result.manifestRevision }
     snapshot.value = original.value = saved
-    notice.value = message('blogSettingsSaved')
+    toast.value = result.gitCommit?.state === 'committed'
+      ? committing.value ? message('commitCreated', { hash: result.gitCommit.hash?.slice(0, 8) ?? '' }) : message('savedAndCommitted')
+      : message('blogSettingsSaved')
+    refreshKey.value++
   }
   catch (cause) {
     stale.value = cause instanceof ApiError && cause.code === 'revision_conflict'
-    error.value = stale.value ? message('blogSettingsConflict') : describeError(cause)
+    if (cause instanceof ApiError && cause.code === 'git_commit_failed') {
+      try {
+        const current = await client.snapshot()
+        snapshot.value = current
+        reset(current)
+        error.value = message('commitFailed', {}, cause.message)
+      }
+      catch { stale.value = true; error.value = message('savedReloadFailed') }
+    }
+    else if (cause instanceof ApiError && cause.code === 'git_commit_plan_stale') error.value = message('pendingChanged')
+    else error.value = stale.value ? message('blogSettingsConflict') : describeError(cause)
+    if (commit) refreshKey.value++
   }
-  finally { busy.value = false }
+  finally { busy.value = committing.value = false }
 }
+const shortcut = (event: KeyboardEvent) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault()
+    if (dirty.value && ! actions.value?.confirming) void save(false)
+  }
+}
+onMounted(() => window.addEventListener('keydown', shortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 </script>
 
 <template>
   <section class="fields settings-panel" :aria-label="t('settingsBlog')">
-    <form v-if="original" class="fields" @submit.prevent="save">
+    <form v-if="original" class="fields" @submit.prevent="dirty && actions?.request()">
+      <Teleport to="#blog-actions">
+        <IconButton v-if="dirty && ! stale" icon="x" :label="t('resetChanges')" :disabled="busy" @click="reset(original)" />
+        <IconButton v-else icon="sync" :label="t(stale ? 'discardAndReload' : 'reload')" :disabled="busy" @click="reload" />
+        <SaveActions ref="actions" :busy="busy" :committing="committing" :disabled="disabled" :commit-disabled="commitDisabled"
+          :commit-only="commitOnly" @save="save" @commit="save(true, $event)" />
+      </Teleport>
+      <button type="submit" hidden></button>
+      <p v-if="error || planError" class="error" role="alert">{{ error?.() ?? planError?.() }}</p>
       <label>{{ t('blogTitle') }}<input v-model="title" required :disabled="busy" /></label>
       <div>
         <label :for="faviconId">{{ t('blogFavicon') }}</label>
@@ -148,8 +219,11 @@ const save = async () => {
               @error="iconError = 'faviconUnavailable'" />
             <AppIcon v-else name="ellipsis" :label="t('loading')" />
           </span>
+          <span v-if="plan?.faviconChanged" class="icon-pending">{{ t('pendingChanges') }}</span>
         </div>
-        <p :id="faviconHelp" :class="invalidFavicon ? 'error' : 'muted'" aria-live="polite">{{ t(invalidFavicon ? 'invalidFavicon' : iconError ?? 'faviconHelp') }}</p>
+        <p :id="faviconHelp" :class="invalidFavicon || faviconWarning ? 'error' : 'muted'" aria-live="polite">
+          {{ invalidFavicon ? t('invalidFavicon') : faviconWarning?.() ?? t(iconError ?? 'faviconHelp') }}
+        </p>
       </div>
       <div class="footer-field">
         <div class="footer-heading">
@@ -161,12 +235,6 @@ const save = async () => {
         <textarea :id="footerId" v-model="html" rows="4" spellcheck="false" :disabled="busy" />
         <ContentPreview v-if="showPreview" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       </div>
-      <p v-if="error" class="error" role="alert">{{ error() }}</p>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="! canSave">{{ t(busy ? 'saving' : 'save') }}</button>
-        <button v-if="stale" type="button" :disabled="busy" @click="reload">{{ t('discardAndReload') }}</button>
-        <button v-else type="button" :disabled="busy || ! dirty" @click="reset(original)">{{ t('resetChanges') }}</button>
-      </div>
     </form>
   </section>
 </template>
@@ -174,6 +242,7 @@ const save = async () => {
 <style scoped>
 .favicon-field { display: flex; gap: .5rem; margin-top: .3rem; font-size: .875rem; }
 .favicon-field input { min-width: 0; flex: 1; }
+.icon-pending { align-self: center; color: var(--warning); }
 .favicon-preview {
   display: grid; place-items: center; width: var(--control-height); height: var(--control-height);
   border: 1px solid var(--border); border-radius: .3rem; background: var(--input); color: var(--muted);

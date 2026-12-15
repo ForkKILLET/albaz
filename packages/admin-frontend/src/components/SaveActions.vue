@@ -9,6 +9,7 @@ const props = defineProps<{
   verb?: 'save' | 'createPost' | 'importPost'
   busy: boolean
   disabled: boolean
+  commitDisabled?: boolean
   commitOnly: boolean
   committing: boolean
   compact?: boolean
@@ -52,7 +53,7 @@ const submit = (summary?: string) => {
 }
 const request = () => {
   close()
-  if (props.disabled || confirming.value) return
+  if (props.disabled || props.commitDisabled || confirming.value) return
   if (! props.commitOnly && ! shouldCommit.value) return emit('save', false)
   if (props.checkCommit && ! props.checkCommit()) return
   confirming.value = props.commitOnly ? 'pending' : 'save'
@@ -64,7 +65,7 @@ defineExpose({ request, confirming })
 <template>
   <div ref="root" class="save-actions" :class="{ 'with-options': capabilities?.git && ! compact }"
     @keydown.esc="event => { if (open) { event.stopPropagation(); event.preventDefault(); close(true) } }">
-    <button type="button" class="primary stable-action" :disabled="disabled" @click="request">
+    <button type="button" class="primary stable-action" :disabled="disabled || commitDisabled" @click="request">
       <span v-for="size in sizing" :key="size" aria-hidden="true" class="action-sizer">{{ size }}</span>
       <span>{{ label }}</span>
     </button>
