@@ -11,6 +11,7 @@ import type { PostDraft } from '../editor'
 import { draftBase, draftConflicts, type ArticleDraft } from '../drafts'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
+import SaveActions from '../components/SaveActions.vue'
 import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
 import IconButton from '../components/IconButton.vue'
@@ -25,7 +26,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ routePath?: string, importPath?: string }>()
 const { t, d, n, locale, message, describeError } = useAdminI18n()
-const { client, snapshot, capabilities, commitOnSave, customCommitMessage, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget } = useAdmin()
+const { client, snapshot, capabilities, editorLayout, typstRenderer, drafts, refresh, notice, toast, toastTarget } = useAdmin()
 const router = useRouter()
 const draft = reactive(emptyDraft())
 const baseline = shallowRef<PostDraft>(emptyDraft())
@@ -71,11 +72,8 @@ const popularTags = computed(() => {
   }
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, locale.value))
 })
-const confirmCommit = ref<'save' | 'pending'>()
-const saveOptionsOpen = ref(false)
 const saveActions = useTemplateRef('saveActions')
-const saveOptionsTrigger = useTemplateRef('saveOptionsTrigger')
-const saveOptionsPanelId = `${editorId}-save-options`
+const immersiveSave = useTemplateRef('immersiveSave')
 const moreActionsOpen = ref(false)
 const moreActions = useTemplateRef('moreActions')
 const moreActionsTrigger = useTemplateRef('moreActionsTrigger')
@@ -102,21 +100,12 @@ const dirtyTab = computed<Record<EditorTab, boolean>>(() => ({
 const dirty = computed(() => dirtyTab.value.content || dirtyTab.value.metadata)
 const draftFeedback = computed(() => dirty.value && draftStatus.value ? t(draftStatus.value) : '')
 const editing = computed(() => activeTab.value !== 'history')
-const shouldCommit = computed(() => !! capabilities.value?.git && commitOnSave.value)
 const commitOnly = computed(() => !! capabilities.value?.git && ! dirty.value && !! pendingCommit.value?.files.length)
 const localSaveVerb = computed(() => importing.value ? 'importPost' : isNew.value ? 'createPost' : 'save')
-const saveLabel = computed(() => t(committing.value ? 'committing' : busy.value ? 'saving' : commitOnly.value ? 'commit'
-  : shouldCommit.value ? 'saveAndCommit' : localSaveVerb.value))
-const saveSizing = computed(() => [t(localSaveVerb.value), t('saving'), ...(capabilities.value?.git
-  ? [t('saveAndCommit'), ...(! isNew.value ? [t('commit'), t('committing')] : [])] : [])])
 const actionDisabled = computed(() => loading.value || busy.value || movingContent.value || savedButUnavailable.value || conflict.value || sharedDraftConflict.value)
 const saveDisabled = computed(() => actionDisabled.value || (isNew.value ? ! creationRevision.value : ! original.value || ! dirty.value))
 const primaryDisabled = computed(() => commitOnly.value ? actionDisabled.value : saveDisabled.value)
 const removeDisabled = computed(() => actionDisabled.value || dirty.value)
-const closeSaveOptions = (focus = false) => {
-  saveOptionsOpen.value = false
-  if (focus) saveOptionsTrigger.value?.$el.focus()
-}
 const closeMoreActions = (focus = false) => {
   moreActionsOpen.value = false
   if (focus) moreActionsTrigger.value?.$el.focus()
@@ -124,20 +113,15 @@ const closeMoreActions = (focus = false) => {
 // A label click can blur the trigger before the browser focuses and toggles its checkbox.
 const closePopoversFromOutside = (event: Event) => {
   const path = event.composedPath()
-  if (saveOptionsOpen.value && saveActions.value && ! path.includes(saveActions.value)) closeSaveOptions()
   if (moreActionsOpen.value && moreActions.value && ! path.includes(moreActions.value)) closeMoreActions()
 }
-watch(editing, current => { if (! current) { closeSaveOptions(); closeMoreActions() } })
-const requestSave = () => {
-  if (! editing.value || primaryDisabled.value) return
-  if (commitOnly.value) {
-    if (! pendingCommit.value?.branch) error.value = message('checkoutBranch')
-    else if (pendingCommit.value.files.some(file => file.blocked)) error.value = message('articleCommitBlocked')
-    else if (customCommitMessage.value) confirmCommit.value = 'pending'
-    else void commitSaved()
-  }
-  else if (shouldCommit.value && customCommitMessage.value) confirmCommit.value = 'save'
-  else void save(shouldCommit.value)
+watch(editing, current => { if (! current) closeMoreActions() })
+const checkCommit = () => {
+  if (! commitOnly.value) return true
+  if (! pendingCommit.value?.branch) error.value = message('checkoutBranch')
+  else if (pendingCommit.value.files.some(file => file.blocked)) error.value = message('articleCommitBlocked')
+  else return true
+  return false
 }
 const exitImmersive = (restoreFocus = true) => {
   if (! immersive.value || ! bodyDialog.value) return
@@ -176,7 +160,6 @@ const refreshPendingCommit = async () => {
 }
 
 const commitSaved = async (summary?: string) => {
-  confirmCommit.value = undefined
   const plan = pendingCommit.value
   if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! plan.branch || plan.files.some(file => file.blocked)) return
   busy.value = committing.value = true
@@ -428,7 +411,6 @@ const afterSave = async (createdId?: string, commitFailure?: UiMessage) => {
 }
 
 const save = async (commit = false, summary?: string) => {
-  confirmCommit.value = undefined
   if (saveDisabled.value) return
   addTag(tagInput.value)
   validation.value = {}
@@ -569,7 +551,7 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (editing.value && ! confirmCommit.value) void save()
+    if (editing.value && ! saveActions.value?.confirming && ! immersiveSave.value?.confirming) void save()
   }
 }
 onMounted(() => {
@@ -613,23 +595,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         :to="{ name: 'versions', query: { view: 'publish', post: id } }"
         @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
       <div v-if="editing" class="actions editor-save-actions">
-        <div ref="saveActions" class="save-actions" :class="{ 'with-options': capabilities?.git }"
-          @keydown.esc="event => { if (saveOptionsOpen) { event.stopPropagation(); event.preventDefault(); closeSaveOptions(true) } }">
-          <button type="button" class="primary stable-action" :disabled="primaryDisabled" @click="closeSaveOptions(); requestSave()">
-            <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
-            <span>{{ saveLabel }}</span>
-          </button>
-          <template v-if="capabilities?.git">
-            <IconButton ref="saveOptionsTrigger" class="save-options-trigger" icon="chevron-down" :label="t('saveOptions')"
-              :aria-expanded="saveOptionsOpen" :aria-controls="saveOptionsPanelId" @click="saveOptionsOpen = ! saveOptionsOpen" />
-            <div v-show="saveOptionsOpen" :id="saveOptionsPanelId" class="save-options-panel">
-              <p class="muted">{{ t('savePreferencesScope') }}</p>
-              <label class="checkbox-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /><span>{{ t('commitOnSave') }}</span></label>
-              <label class="checkbox-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /><span>{{ t('customCommitMessage') }}</span></label>
-              <button v-if="shouldCommit" :disabled="saveDisabled" @click="closeSaveOptions(true); save()">{{ t('saveOnly') }}</button>
-            </div>
-          </template>
-        </div>
+        <SaveActions ref="saveActions" :verb="localSaveVerb" :busy="busy" :committing="committing" :disabled="primaryDisabled"
+          :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
         <div v-if="id" ref="moreActions" class="more-actions"
           @keydown.esc="event => { if (moreActionsOpen) { event.stopPropagation(); event.preventDefault(); closeMoreActions(true) } }">
           <IconButton ref="moreActionsTrigger" class="more-actions-trigger" icon="ellipsis" :label="t('moreActions')"
@@ -642,8 +609,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </div>
     </div>
   </div>
-  <CommitDialog v-if="confirmCommit" :title="t(confirmCommit === 'pending' ? 'commit' : 'saveAndCommit')" custom
-    @confirm="confirmCommit === 'pending' ? commitSaved($event) : save(true, $event)" @cancel="confirmCommit = undefined" />
   <CommitDialog v-if="confirmDiscard" :title="t('discardDraft')" :custom="false" @confirm="discardDraft" @cancel="confirmDiscard = false">
     <p>{{ t('confirmDraftDiscard') }}</p>
   </CommitDialog>
@@ -663,7 +628,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         <MetadataDiff :before="draftMetadata(postDraft(latest))" :after="draftMetadata(draft)" />
       </div>
     </div>
-    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="! commitOnly && requestSave()">
+    <form v-if="isNew ? creationRevision : original" class="editor" @submit.prevent="! commitOnly && saveActions?.request()">
       <div class="section-tabs editor-tabs" role="tablist" :aria-label="t('editor')">
         <button v-for="tab in tabs" :id="tabId(tab)" :key="tab" type="button" role="tab" class="section-tab"
           :aria-selected="activeTab === tab" :aria-controls="panelId(tab)" :tabindex="activeTab === tab ? 0 : -1"
@@ -735,10 +700,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             <AppSelect v-if="draft.mediaType === 'text/typst' && mode !== 'source'" v-model="typstRenderer" :label="t('typstPreviewRenderer')" hide-label
               :options="[{ value: 'html', label: t('typstPreviewHtml') }, { value: 'svg', label: t('typstPreviewSvg') }]" />
             <span class="muted media-label">{{ draft.mediaType }}</span>
-            <button v-if="immersive" type="button" class="primary stable-action" :disabled="primaryDisabled" @click="requestSave">
-              <span v-for="label in saveSizing" :key="label" aria-hidden="true" class="action-sizer">{{ label }}</span>
-              <span>{{ saveLabel }}</span>
-            </button>
+            <SaveActions v-if="immersive" ref="immersiveSave" compact :verb="localSaveVerb" :busy="busy" :committing="committing"
+              :disabled="primaryDisabled" :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
             <IconButton ref="immersiveToggle" :icon="immersive ? 'collapse' : 'expand'"
               :label="t(immersive ? 'exitImmersive' : 'enterImmersive')" @click="toggleImmersive" />
           </div>
@@ -798,19 +761,11 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 .file-path dd { padding: .45rem 0; color: var(--muted); overflow-wrap: anywhere; }
 .readonly-path { font-size: .875rem; color: var(--muted); background: var(--surface); }
 .editor-save-actions { flex-wrap: nowrap; }
-.save-actions { position: relative; display: inline-flex; }
-.save-actions.with-options > .primary { border-start-end-radius: 0; border-end-end-radius: 0; }
-.save-options-trigger { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0; color: var(--link); }
-:is(.save-options-trigger, .more-actions-trigger)[aria-expanded="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--color-primary); }
-:is(.save-options-trigger, .more-actions-trigger)[aria-expanded="true"] :deep(.icon-tip) { display: none; }
+.more-actions-trigger[aria-expanded="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.more-actions-trigger[aria-expanded="true"] :deep(.icon-tip) { display: none; }
 .discard-action { color: var(--danger); }
-.stable-action { display: inline-grid; align-items: center; }
-.stable-action > span { grid-area: 1 / 1; }
-.stable-action .action-sizer { visibility: hidden; }
 .actions .button[aria-disabled="true"] { opacity: .5; cursor: default; }
-.save-options-panel, .more-actions-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
-.save-options-panel { width: min(19rem, calc(100vw - 2rem)); }
-.save-options-panel button { margin-top: .4rem; }
+.more-actions-panel { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); background: var(--surface); border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003; }
 .more-actions { position: relative; }
 .more-actions-panel { display: grid; gap: .35rem; width: min(15rem, calc(100vw - 2rem)); }
 .full-width { grid-column: 1 / -1; }
@@ -824,6 +779,6 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
 @media (max-width: 600px) {
   .metadata-fields, .file-fields, .content-path-control { grid-template-columns: minmax(0, 1fr); }
   .page-heading { position: relative; }
-  .save-actions, .more-actions { position: static; }
+  .more-actions { position: static; }
 }
 </style>
