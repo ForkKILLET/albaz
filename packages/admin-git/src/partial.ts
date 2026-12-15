@@ -34,6 +34,7 @@ export interface PartialFile {
 // contain different versions of a single file. Never rewrite the working tree.
 export const commitPartial = async (
   adapter: GitAdapter, expected: CommitPreparation, message: string, files: PartialFile[], recheck: () => Promise<void>,
+  worktree: string[] = [],
 ) => {
   const { root } = adapter
   const index = path.resolve(root, (await git(root, ['rev-parse', '--git-path', 'index'])).toString().trimEnd())
@@ -51,6 +52,19 @@ export const commitPartial = async (
   let installed = false
   try {
     await run(temporary, 'read-tree', expected.head)
+    if (worktree.length) {
+      for (const file of worktree) await adapter.assertFilePath(file)
+      const paths = worktree.map(file => adapter.repoPath(file))
+      if ((await git(root, ['diff', '--cached', '--name-only', '-z', expected.head, '--', ...paths])).length) {
+        throw new GitAdapterError('git_index_changed', 'Affected files were staged during the operation')
+      }
+      await run(temporary, 'add', '-A', '--', ...paths)
+      // Copy exactly the blobs selected for this commit, not a second read
+      // of the working tree. A missing entry represents a deletion.
+      const selected = await run(temporary, 'ls-files', '--stage', '-z', '--', ...paths)
+      await run(lock, 'update-index', '--force-remove', '--', ...paths)
+      await git(root, ['update-index', '-z', '--index-info'], undefined, selected, lock)
+    }
     for (const file of files) {
       await write(temporary, file.path, file.mode, file.commit)
       await write(lock, file.path, file.stagedMode ?? file.mode, file.staged ?? file.commit)

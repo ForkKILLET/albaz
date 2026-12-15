@@ -1,21 +1,15 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { revisionOf, serializeManifest, type BlogSnapshot, type VersionCommitResult } from '@albaz/admin-core'
-import { BlogFavicon, MANIFEST_PATH, ManifestV1 } from '@albaz/schema'
+import { revisionOf, type BlogSnapshot, type VersionCommitResult } from '@albaz/admin-core'
+import { BlogFavicon, MANIFEST_PATH } from '@albaz/schema'
 import { git, type GitAdapter } from './git'
 import { GitAdapterError } from './errors'
 import { commitPartial, indexEntry, type PartialFile } from './partial'
-
+import { manifestVersions } from './manifest'
 import { blogSettingsMessage, faviconMessage, localFavicon } from './blog-files'
 
 const stale = () => new GitAdapterError('git_commit_plan_stale', 'The branch, settings or favicon changed. Review them before committing.')
-
-const readIndexManifest = async (adapter: GitAdapter, hash: string) => {
-  const bytes = await git(adapter.root, ['cat-file', 'blob', hash])
-  try { return ManifestV1.parse(JSON.parse(bytes.toString())) }
-  catch { throw new GitAdapterError('git_manifest_invalid', 'Expected a valid manifest in HEAD and the Git staging area') }
-}
 
 const iconChange = async (adapter: GitAdapter, file: string, head: string) => {
   if (! /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i.test(file)) {
@@ -41,11 +35,7 @@ const iconChange = async (adapter: GitAdapter, file: string, head: string) => {
 export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnapshot, favicon = snapshot.manifest.blog.favicon ?? '') => {
   const { branch, head } = await adapter.status()
   if (! head) throw new GitAdapterError('git_manifest_invalid', 'Commit the initial manifest first')
-  await adapter.assertFilePath(MANIFEST_PATH)
-  const [base, staged] = await Promise.all([indexEntry(adapter, MANIFEST_PATH, head), indexEntry(adapter, MANIFEST_PATH)])
-  if (! base || ! staged) throw new GitAdapterError('git_manifest_invalid', 'The manifest must be tracked in HEAD and the Git staging area')
-  const before = await readIndexManifest(adapter, base.hash)
-  const index = base.hash === staged.hash ? before : await readIndexManifest(adapter, staged.hash)
+  const { before, index, staged, project } = await manifestVersions(adapter, head)
   const file = favicon ? localFavicon(BlogFavicon.parse(favicon)) : undefined
   const icon = file ? await iconChange(adapter, file, head) : undefined
   const revision = revisionOf(JSON.stringify([branch, head, staged, file, icon?.current, icon?.staged]))
@@ -73,17 +63,7 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
       if (! isDeepStrictEqual(index.blog, before.blog) && ! isDeepStrictEqual(index.blog, blog)) {
         throw new GitAdapterError('git_blog_staged', 'Review the separately staged blog settings before committing')
       }
-      const committed = { ...before, blog }
-      // A separately saved manifest need not use the repository's pretty printing.
-      const bytes = isDeepStrictEqual(committed, saved.manifest)
-        ? await fs.readFile(path.join(adapter.dataRoot, MANIFEST_PATH))
-        : serializeManifest(committed)
-      if (isDeepStrictEqual(committed, saved.manifest) && revisionOf(bytes) !== saved.revision) throw stale()
-      files.push({
-        path: MANIFEST_PATH, mode: base.mode, stagedMode: staged.mode,
-        commit: bytes,
-        staged: isDeepStrictEqual({ ...index, blog }, committed) ? bytes : serializeManifest({ ...index, blog }),
-      })
+      files.push(await project(saved, value => ({ ...value, blog })))
     }
     return commitFiles(message ?? (files.length ? blogSettingsMessage : faviconMessage), files, saved)
   }

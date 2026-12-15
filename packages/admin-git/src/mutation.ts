@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import { PostNotFoundError, RevisionConflictError, revisionOf } from '@albaz/admin-core'
 import type { BlogRepository, CommitChanges, MutationResult } from '@albaz/admin-core'
@@ -8,6 +9,7 @@ import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
 import { blogSettingsMessage, faviconMessage } from './blog-files'
+import { preparePostCommit } from './manifest'
 
 export class GitCommitError extends GitAdapterError {
   readonly result: MutationResult
@@ -68,15 +70,22 @@ export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, m
       ...(mutation.contentWrites ?? []).map(write => write.path),
       ...external,
     ])]
-    const expected = await adapter.prepare(paths, external)
-    let summary = message
-    if (typeof summary !== 'string') {
-      const before = await repository.readManifest()
-      if (before.revision !== mutation.expectedManifestRevision) {
-        throw new RevisionConflictError('manifest', MANIFEST_PATH, mutation.expectedManifestRevision, before.revision)
-      }
-      summary = summary(before.manifest, mutation.manifest)
+    const before = await repository.readManifest()
+    if (before.revision !== mutation.expectedManifestRevision) {
+      throw new RevisionConflictError('manifest', MANIFEST_PATH, mutation.expectedManifestRevision, before.revision)
     }
+    const previous = new Map(before.manifest.posts.map(post => [post.id, post]))
+    const modified = mutation.manifest.posts.filter(post => ! isDeepStrictEqual(previous.get(post.id), post))
+    const target = modified.length === 1 && ! mutation.contentWrites && (! sync || ! previous.has(modified[0].id))
+      && mutation.manifest.posts.length === previous.size + Number(! previous.has(modified[0].id))
+      && isDeepStrictEqual(before.manifest.blog, mutation.manifest.blog)
+      ? modified[0] : undefined
+    const expected = await adapter.prepare(target ? paths.filter(file => file !== MANIFEST_PATH) : paths, external)
+    const partial = target && expected.head ? await preparePostCommit(adapter, expected.head, mutation.manifest, target.id) : undefined
+    if (target && (! partial || ! isDeepStrictEqual(partial.before, previous.get(target.id)))) {
+      throw new GitAdapterError('git_dirty_paths', 'Commit existing changes to this article before saving and committing')
+    }
+    const summary = typeof message === 'string' ? message : message(before.manifest, mutation.manifest)
     const result = await repository.apply(mutation)
     const changed = [...new Set([...result.changes.map(change => change.path), ...external])]
     try {
@@ -86,16 +95,20 @@ export const withGitCommit = (repository: BlogRepository, adapter: GitAdapter, m
         revisions.set(write.path, write.text === null ? null : revisionOf(write.text))
       }
       if (sync) for (const check of mutation.contentChecks ?? []) revisions.set(check.path, check.expectedRevision)
-      for (const file of changed) {
-        let actual: string | null
-        try { actual = revisionOf(await fs.readFile(path.join(adapter.dataRoot, file))) }
-        catch (cause) {
-          if (typeof cause !== 'object' || cause === null || ! ('code' in cause) || cause.code !== 'ENOENT') throw cause
-          actual = null
+      const recheck = async () => {
+        for (const file of changed) {
+          let actual: string | null
+          try { actual = revisionOf(await fs.readFile(path.join(adapter.dataRoot, file))) }
+          catch (cause) {
+            if (typeof cause !== 'object' || cause === null || ! ('code' in cause) || cause.code !== 'ENOENT') throw cause
+            actual = null
+          }
+          if (! revisions.has(file) || revisions.get(file) !== actual) throw new GitAdapterError('git_content_changed', `File changed after saving: ${file}`)
         }
-        if (! revisions.has(file) || revisions.get(file) !== actual) throw new GitAdapterError('git_content_changed', `File changed after saving: ${file}`)
       }
-      const gitCommit = await adapter.commit(changed, summary, expected)
+      const gitCommit = partial
+        ? await partial.commit({ manifest: mutation.manifest, revision: result.manifestRevision }, expected.branch, changed, summary, recheck)
+        : await adapter.commit(changed, summary, expected, recheck)
       return { ...result, gitCommit }
     }
     catch (cause) {

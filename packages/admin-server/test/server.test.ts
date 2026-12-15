@@ -664,9 +664,11 @@ describe('local admin HTTP API', () => {
     expect((await request('/git/commit/plan' + query)).body.files).toEqual([])
   })
 
-  it('refuses an article-only commit when its index also contains other posts’ changes', async () => {
+  it('commits one saved article while preserving staged and unstaged edits in the same manifest', async () => {
     initGit()
-    const initial = git(data, 'rev-parse', 'HEAD')
+    const index = '@albaz/index.json'
+    await request('/blog', 'PATCH', { expectedManifestRevision: (await snapshot()).revision, title: 'Staged blog' })
+    git(data, 'add', index)
     const query = '?' + new URLSearchParams({ post: id })
     const updateTitle = async (route: string, title: string) => request(route, 'PATCH', {
       expected: { manifestRevision: (await snapshot()).revision }, patch: { title }, commit: false,
@@ -675,10 +677,53 @@ describe('local admin HTTP API', () => {
     const initialPlan = (await request('/git/commit/plan' + query)).body
     expect((await updateTitle('/posts/other-id', 'Other title')).status).toBe(200)
     const shared = (await request('/git/commit/plan' + query)).body
-    expect(shared.files).toMatchObject([{ path: '@albaz/index.json', blocked: 'shared-index' }])
+    expect(shared.files[0].blocked).toBeUndefined()
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: initialPlan.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
-    expect(await request('/git/commit' + query, 'POST', { expectedRevision: shared.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_pending_blocked' } } })
-    expect(git(data, 'rev-parse', 'HEAD')).toBe(initial)
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: shared.revision })).toMatchObject({ status: 200 })
+    const head = JSON.parse(git(data, 'show', 'HEAD:' + index))
+    expect(head.blog.title).toBe('Blog')
+    expect(head.posts[0].title).toBe('Saved title')
+    expect(head.posts[1].title).toBe('Other')
+    expect(JSON.parse(git(data, 'show', ':' + index))).toEqual({ ...head, blog: { title: 'Staged blog' } })
+    expect((await snapshot()).manifest.posts[1].title).toBe('Other title')
+    expect((await request('/git/commit/plan' + query)).body.files).toEqual([])
+  })
+
+  it('saves and commits new articles out of order without pulling in other articles', async () => {
+    initGit()
+    const create = async (name: string, commit: boolean) => request('/posts', 'POST', {
+      expectedManifestRevision: (await snapshot()).revision, title: name, summary: '', tags: [], routePath: name,
+      content: { path: name + '.md', mediaType: 'text/markdown', text: name }, commit,
+    })
+    const first = await create('first', false)
+    expect((await create('second', true)).status).toBe(200)
+    const head = () => JSON.parse(git(data, 'show', 'HEAD:@albaz/index.json'))
+    expect(head().posts.map((p: { title: string }) => p.title)).toEqual(['Hello', 'Other', 'second'])
+    expect(git(data, 'ls-tree', '--name-only', 'HEAD', '--', 'first.md')).toBe('')
+    const query = '?post=' + first.body.id
+    const plan = (await request('/git/commit/plan' + query)).body
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 200 })
+    expect(head()).toEqual((await snapshot()).manifest)
+    expect(git(data, 'status', '--porcelain')).toBe('')
+  })
+
+  it('blocks conflicting projected routes and separately staged versions of the same article', async () => {
+    initGit()
+    const index = '@albaz/index.json'
+    const update = async (route: string, patch: object, commit = false) => request(route, 'PATCH', {
+      expected: { manifestRevision: (await snapshot()).revision }, patch, commit,
+    })
+    await update('/posts/other-id', { routePath: 'new' })
+    expect(await update(postPath, { routePath: 'other' }, true)).toMatchObject({ status: 409, body: { error: { code: 'git_post_conflict' } } })
+    expect((await snapshot()).manifest.posts[0].route.path).toBe('hello')
+    await update(postPath, { title: 'Staged' })
+    git(data, 'add', index)
+    await update(postPath, { title: 'Local' })
+    const query = '?' + new URLSearchParams({ post: id })
+    const plan = (await request('/git/commit/plan' + query)).body
+    expect(plan.files[0].blocked).toBe('staged')
+    expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 409 })
+    expect(JSON.parse(git(data, 'show', ':' + index)).posts[0].title).toBe('Staged')
   })
 
   it('reviews exclusive dependencies with an article and shared dependencies with the blog', async () => {

@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 import {
-  compareBlogs, compareDependencies, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader,
+  compareBlogs, compareDependencies, comparePost, previewTypstDraft, TypstCompileError, createAdminService, createPublicationCheck, HttpBlogReader, revisionOf,
   draftWorkspaceId, openDraftStore, openFileSystemRepository, postDependencyPaths, preparePublication, scanMarkdownDependencies, scanTypstDependencies, waitForPublication, PostNotFoundError,
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import {
   addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
-  localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, rewordCommit, withGitCommit,
+  localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, preparePostCommit, rewordCommit, withGitCommit,
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
@@ -130,7 +130,8 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
   }
   const pendingCommit = async (adapter: GitAdapter, postId?: string) => {
     const status = await adapter.status()
-    const { manifest, revision } = await admin.getSnapshot()
+    const snapshot = await admin.getSnapshot()
+    const { manifest, revision } = snapshot
     const paths = new Set<string>()
     // Include old paths when a post was removed or its content moved.
     const previous = status.head && await adapter.readBlob(status.head, MANIFEST_PATH)
@@ -142,23 +143,29 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       const parsed = ManifestV1.safeParse(input)
       if (parsed.success) before = parsed.data
     }
-    let sharedIndex = false
+    let partial: Awaited<ReturnType<typeof preparePostCommit>> | undefined
+    let blockedIndex = false
     const filesFor = (post: ManifestV1['posts'][number]) => [post.content.path, ...postDependencyPaths(post)]
     let defaultMessage = blogDataCommitMessage
     if (postId !== undefined) {
       const post = manifest.posts.find(item => item.id === postId)
       if (! post) throw new PostNotFoundError(postId)
       const previousPost = before?.posts.find(item => item.id === postId)
-      const withoutPost = (value: ManifestV1) => ({ ...value, posts: value.posts.filter(item => item.id !== postId) })
       const otherFiles = new Set([...manifest.posts, ...(before?.posts ?? [])].filter(item => item.id !== postId).flatMap(filesFor))
       paths.add(post.content.path)
       for (const file of [...postDependencyPaths(post), ...(previousPost ? filesFor(previousPost) : [])]) {
         if (! otherFiles.has(file)) paths.add(file)
       }
       if (! isDeepStrictEqual(previousPost, post)) {
-        // The index is committed as a whole file, so it must only describe this post's changes.
         paths.add(MANIFEST_PATH)
-        sharedIndex = before ? ! isDeepStrictEqual(withoutPost(before), withoutPost(manifest)) : !! previous || manifest.posts.length > 1
+        if (before && status.head) {
+          try { partial = await preparePostCommit(adapter, status.head, manifest, postId) }
+          catch (cause) {
+            if (! (cause instanceof GitAdapterError)) throw cause
+            blockedIndex = true
+          }
+        }
+        else blockedIndex = !! previous || manifest.posts.length > 1
       }
       defaultMessage = before && previousPost ? postUpdateCommitMessage({ id: postId })(before, manifest) : `albaz: create ${post.route.path}`
     }
@@ -174,11 +181,16 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     }
     const index = plan.files.find(file => file.path === MANIFEST_PATH)
     if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
-    if (index && sharedIndex) index.blocked ??= 'shared-index'
+    if (partial) {
+      if (! index) throw new HttpError(409, 'git_commit_plan_stale', 'Index change is unavailable')
+      if (index.blocked === 'staged') delete index.blocked
+      plan.revision = revisionOf(JSON.stringify([postId, plan.revision, revision, partial.staged]))
+    }
+    if (index && blockedIndex) index.blocked ??= 'shared-index'
     if (postId === undefined && (! previous || before) && index && ! index.blocked) {
       plan.manifestDiff = { before, after: manifest }
     }
-    return { status, plan }
+    return { status, plan, partial, snapshot }
   }
 
   return async (request: IncomingMessage, url: URL): Promise<unknown> => {
@@ -323,10 +335,14 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           if (current.plan.revision !== expectedRevision) throw new HttpError(409, 'git_commit_plan_stale', 'Changes differ from the reviewed version')
           return current
         }
-        const { plan, status } = await reviewed()
+        const { plan, status, partial, snapshot } = await reviewed()
         if (! plan.files.length) throw new HttpError(409, 'git_no_changes', 'There are no pending blog changes')
         if (! plan.branch || plan.files.some(file => file.blocked)) throw new HttpError(409, 'git_pending_blocked', 'Check out a branch and resolve blocked blog files before committing')
-        return adapter.commit(plan.files.map(file => file.path), message ?? plan.message, status, async () => { await reviewed() })
+        const files = plan.files.map(file => file.path)
+        const recheck = async () => { await reviewed() }
+        return partial
+          ? partial.commit(snapshot, plan.branch, files, message ?? plan.message, recheck)
+          : adapter.commit(files, message ?? plan.message, status, recheck)
       }
       case 'GET /api/v1/deployment': {
         const current = await deployment()
