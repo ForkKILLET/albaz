@@ -64,6 +64,11 @@ export const commitPartial = async (
   catch (cause) { throw new GitAdapterError('git_index_changed', `Cannot lock Git index: ${messageOf(cause)}`, { cause }) }
   let installed = false
   try {
+    // A fresh copy looks newer than the cached file stats. Keep Git's
+    // same-timestamp checks active until it rewrites the temporary index.
+    const { mtimeMs } = await fs.stat(index)
+    const timestamp = Math.floor(mtimeMs / 1000)
+    await fs.utimes(lock, timestamp, timestamp)
     await run(temporary, 'read-tree', expected.head ?? '--empty')
     const stagedPaths = worktree.filter(file => reviewedStaged?.has(file)).map(file => adapter.repoPath(file))
     if (stagedPaths.length) {

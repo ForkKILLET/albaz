@@ -24,6 +24,29 @@ describe('Git adapter', () => {
   })
   afterEach(async () => fs.rm(root, { recursive: true, force: true }))
 
+  it('retains same-size unstaged edits with timestamps matching the original index', async () => {
+    const adapter = await GitAdapter.open(root)
+    const file = path.join(root, 'post.md')
+    const index = path.join(root, '.git/index')
+    const rules = path.join(root, '.gitignore')
+    git('config', 'core.trustctime', 'false')
+    const timestamp = Math.floor(Date.now() / 1000) - 5
+    await fs.writeFile(file, 'stage1')
+    await fs.utimes(file, timestamp, timestamp)
+    await fs.writeFile(rules, 'one')
+    git('add', '.')
+    await fs.utimes(index, timestamp, timestamp)
+    await fs.writeFile(file, 'stage2')
+    await fs.utimes(file, timestamp, timestamp)
+    const plan = await adapter.pendingCommit(await adapter.status(), new Set(), 'Rules')
+    expect(plan.excluded[0]).toMatchObject({ path: 'post.md', worktree: 'M' })
+    await adapter.commitRepositoryFile('.gitignore', plan.files[0].revision!)
+    expect(git('show', 'HEAD:post.md')).toBe('before')
+    expect(git('show', ':post.md')).toBe('stage1')
+    expect(await fs.readFile(file, 'utf8')).toBe('stage2')
+    expect(git('diff', '--name-only')).toBe('post.md')
+  })
+
   it('reads fixed commits independently of the current worktree', async () => {
     const adapter = await GitAdapter.open(root)
     const reader = await adapter.reader('HEAD')
