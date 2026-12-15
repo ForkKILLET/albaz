@@ -11,6 +11,8 @@ import type { PostDraft } from '../editor'
 import { draftBase, draftConflicts, type ArticleDraft } from '../drafts'
 import ContentPreview from '../components/ContentPreview.vue'
 import AppSelect from '../components/AppSelect.vue'
+import { useCommitFlow } from '../commit'
+import { MANIFEST_PATH } from '@albaz/schema'
 import SaveActions from '../components/SaveActions.vue'
 import CommitDialog from '../components/CommitDialog.vue'
 import CommitHistory from '../components/CommitHistory.vue'
@@ -80,7 +82,9 @@ const moreActionsTrigger = useTemplateRef('moreActionsTrigger')
 const moreActionsPanelId = `${editorId}-more-actions`
 const retainedId = `${editorId}-retained`
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
-const committing = ref(false)
+const pendingItems = computed(() => pendingCommit.value?.files.map(file => ({
+  label: file.path === MANIFEST_PATH ? t('postMetadata') : file.path, blocked: !! file.blocked,
+})))
 const contentPathEdited = ref(false)
 const confirmDiscard = ref(false)
 const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftBackup' | 'localDraftTemporary' | 'sharedDraftConflict'>()
@@ -159,27 +163,11 @@ const refreshPendingCommit = async () => {
   catch (cause) { error.value = describeError(cause) }
 }
 
-const commitSaved = async (summary?: string) => {
+const { run, committing } = useCommitFlow(busy, error, refreshPendingCommit)
+const commitSaved = (message?: string) => {
   const plan = pendingCommit.value
-  if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! plan.branch || plan.files.some(file => file.blocked)) return
-  busy.value = committing.value = true
-  error.value = undefined
-  toast.value = undefined
-  try {
-    const result = await client.commitPending({ expectedRevision: plan.revision, ...(summary === undefined ? {} : { message: summary }) }, id.value)
-    if (result.state === 'committed') {
-      toast.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
-    }
-    await refreshPendingCommit()
-  }
-  catch (cause) {
-    if (cause instanceof ApiError && ['git_commit_plan_stale', 'git_head_changed', 'git_index_changed'].includes(cause.code)) {
-      await refreshPendingCommit()
-      if (! error.value) error.value = message('articleCommitChanged')
-    }
-    else error.value = describeError(cause)
-  }
-  finally { busy.value = committing.value = false }
+  if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! checkCommit()) return
+  void run(() => client.commitPending({ expectedRevision: plan.revision, message }, id.value))
 }
 
 const load = async (discard = false) => {
@@ -595,7 +583,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         :to="{ name: 'versions', query: { view: 'publish', post: id } }"
         @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
       <div v-if="editing" class="actions editor-save-actions">
-        <SaveActions ref="saveActions" :verb="localSaveVerb" :busy="busy" :committing="committing" :disabled="primaryDisabled"
+        <SaveActions ref="saveActions" :pending="pendingItems" :verb="localSaveVerb" :busy="busy" :committing="committing" :disabled="primaryDisabled"
           :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
         <div v-if="id" ref="moreActions" class="more-actions"
           @keydown.esc="event => { if (moreActionsOpen) { event.stopPropagation(); event.preventDefault(); closeMoreActions(true) } }">

@@ -3,7 +3,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { PendingVersionCommit } from '@albaz/admin-core/models'
 import { MANIFEST_PATH } from '@albaz/schema'
-import { ApiError } from '../api'
+import { useCommitFlow } from '../commit'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import CommitDialog from './CommitDialog.vue'
@@ -12,8 +12,8 @@ import IconButton from './IconButton.vue'
 import UnifiedDiff from './UnifiedDiff.vue'
 import MetadataDiff from './MetadataDiff.vue'
 
-const { client, toast, customCommitMessage } = useAdmin()
-const { t, n, message, describeError } = useAdminI18n()
+const { client, customCommitMessage } = useAdmin()
+const { t, n, describeError } = useAdminI18n()
 const plan = shallowRef<PendingVersionCommit>()
 const rawManifest = ref(false)
 const error = shallowRef<UiMessage>()
@@ -48,24 +48,12 @@ const load = async () => {
   finally { loading.value = false }
 }
 
-const commit = async (summary?: string) => {
+const { run } = useCommitFlow(submitting, error, load)
+const commit = (message?: string) => {
   confirming.value = false
-  if (! plan.value?.files.length || blocked.value || submitting.value) return
-  submitting.value = true
-  error.value = undefined
-  try {
-    const result = await client.commitPending({ expectedRevision: plan.value.revision, ...(summary === undefined ? {} : { message: summary }) })
-    toast.value = result.state === 'committed' ? message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' }) : message('noPendingChanges')
-    await load()
-  }
-  catch (cause) {
-    if (cause instanceof ApiError && ['git_commit_plan_stale', 'git_head_changed', 'git_index_changed'].includes(cause.code)) {
-      await load()
-      if (! error.value) error.value = message('pendingChanged')
-    }
-    else error.value = describeError(cause)
-  }
-  finally { submitting.value = false }
+  if (! plan.value?.files.length || blocked.value) return
+  const expectedRevision = plan.value.revision
+  void run(() => client.commitPending({ expectedRevision, message }))
 }
 
 onMounted(load)

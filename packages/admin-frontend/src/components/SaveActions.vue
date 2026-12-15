@@ -4,6 +4,8 @@ import { useAdmin } from '../context'
 import { useAdminI18n } from '../i18n'
 import IconButton from './IconButton.vue'
 import CommitDialog from './CommitDialog.vue'
+import PendingAsset from './PendingAsset.vue'
+import type { PendingItem } from '../commit'
 
 const props = defineProps<{
   verb?: 'save' | 'createPost' | 'importPost'
@@ -14,8 +16,10 @@ const props = defineProps<{
   committing: boolean
   compact?: boolean
   checkCommit?: () => boolean
+  pending?: PendingItem[]
+  assetDisabled?: boolean
 }>()
-const emit = defineEmits<{ save: [commit: boolean, summary?: string], commit: [summary?: string] }>()
+const emit = defineEmits<{ save: [commit: boolean, summary?: string], commit: [summary?: string], asset: [path: string] }>()
 const { capabilities, commitOnSave, customCommitMessage } = useAdmin()
 const { t } = useAdminI18n()
 const open = ref(false)
@@ -77,6 +81,17 @@ defineExpose({ request, confirming })
         <label class="checkbox-label"><input v-model="commitOnSave" type="checkbox" :disabled="busy" /><span>{{ t('commitOnSave') }}</span></label>
         <label class="checkbox-label"><input v-model="customCommitMessage" type="checkbox" :disabled="busy" /><span>{{ t('customCommitMessage') }}</span></label>
         <button v-if="shouldCommit && ! commitOnly" type="button" :disabled="disabled" @click="close(true); emit('save', false)">{{ t('saveOnly') }}</button>
+        <div v-if="pending?.length" class="pending-items">
+          <p>{{ t('pendingChanges') }}</p>
+          <ul>
+            <li v-for="item in pending" :key="item.label">
+              <span>{{ item.label }} <small v-if="item.shared">{{ t('sharedAsset') }}</small></span>
+              <small v-if="item.blocked">{{ t('unsupportedFile') }}</small>
+              <PendingAsset v-else-if="item.asset" compact :path="item.asset" :disabled="busy || assetDisabled"
+                @click="close(true); emit('asset', item.asset)" />
+            </li>
+          </ul>
+        </div>
       </div>
     </template>
   </div>
@@ -98,7 +113,11 @@ defineExpose({ request, confirming })
   border: 1px solid var(--border); border-radius: .3rem; padding: .75rem; box-shadow: 0 .3rem 1rem #0003;
   width: min(19rem, calc(100vw - 2rem));
 }
-.save-options-panel button { margin-top: .4rem; }
+.save-options-panel > button { margin-top: .4rem; }
+.pending-items { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--border); font-size: .875rem; }
+.pending-items ul { padding: 0; margin-top: .25rem; max-height: 30dvh; overflow: auto; }
+.pending-items li { display: flex; justify-content: space-between; align-items: center; gap: .35rem; min-height: 1.75rem; overflow-wrap: anywhere; }
+.pending-items small { color: var(--muted); flex: none; }
 @media (max-width: 600px) {
   .save-actions.with-options { position: static; }
 }

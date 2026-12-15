@@ -10,11 +10,13 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 import ContentPreview from './ContentPreview.vue'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
+import { useCommitFlow } from '../commit'
+import PendingAsset from './PendingAsset.vue'
 import SaveActions from './SaveActions.vue'
 import CommitDialog from './CommitDialog.vue'
 
 const emit = defineEmits<{ dirty: [value: boolean] }>()
-const { client, snapshot, toast, capabilities, commitOnSave, customCommitMessage } = useAdmin()
+const { client, snapshot, toast, capabilities, commitOnSave } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
 const title = ref('')
@@ -83,9 +85,11 @@ const actions = useTemplateRef('actions')
 const plan = shallowRef<BlogCommitPlan>()
 const planError = shallowRef<UiMessage>()
 const faviconWarning = shallowRef<UiMessage>()
-const committing = ref(false)
-const confirmingIcon = ref(false)
-const committingIcon = ref(false)
+const { committing, activeFile, confirmingFile, requestFile, confirmFile } = useCommitFlow(busy, error, () => { refreshKey.value++ })
+const pendingItems = computed(() => [
+  ...(plan.value?.settingsChanged ? [{ label: t('blogSettings') }] : []),
+  ...(plan.value?.faviconChanged ? [{ label: favicon.value, asset: favicon.value }] : []),
+])
 const commitOnly = computed(() => ! dirty.value && !! (plan.value?.settingsChanged || plan.value?.faviconChanged))
 const disabled = computed(() => busy.value || stale.value || (! dirty.value && ! commitOnly.value) || ! title.value.trim() || invalidFavicon.value)
 const commitDisabled = computed(() => !! capabilities.value?.git && (commitOnSave.value || commitOnly.value) && ! plan.value?.branch)
@@ -189,27 +193,16 @@ const save = async (commit: boolean, summary?: string) => {
   }
   finally { busy.value = committing.value = false }
 }
-const commitIcon = async (summary?: string) => {
-  confirmingIcon.value = false
-  if (busy.value || ! plan.value?.branch || ! plan.value.faviconChanged) return
-  busy.value = committingIcon.value = true
-  error.value = toast.value = undefined
-  try {
-    const result = await client.commitFavicon({ favicon: favicon.value, expectedRevision: plan.value.revision, message: summary })
-    toast.value = message('commitCreated', { hash: result.hash?.slice(0, 8) ?? '' })
-  }
-  catch (cause) {
-    error.value = cause instanceof ApiError && cause.code === 'git_commit_plan_stale' ? message('pendingChanged') : describeError(cause)
-  }
-  finally {
-    busy.value = committingIcon.value = false
-    refreshKey.value++
-  }
+const commitIcon = () => {
+  const expectedRevision = plan.value?.revision
+  const path = favicon.value
+  if (! expectedRevision || ! plan.value?.branch || ! plan.value.faviconChanged) return
+  requestFile(path, message => client.commitFavicon({ favicon: path, expectedRevision, message }))
 }
 const shortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (dirty.value && ! actions.value?.confirming && ! confirmingIcon.value) void save(false)
+    if (dirty.value && ! actions.value?.confirming && ! confirmingFile.value) void save(false)
   }
 }
 onMounted(() => window.addEventListener('keydown', shortcut))
@@ -222,7 +215,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
       <Teleport to="#blog-actions">
         <IconButton v-if="dirty && ! stale" icon="x" :label="t('resetChanges')" :disabled="busy" @click="reset(original)" />
         <IconButton v-else icon="sync" :label="t(stale ? 'discardAndReload' : 'reload')" :disabled="busy" @click="reload" />
-        <SaveActions ref="actions" :busy="busy && ! committingIcon" :committing="committing" :disabled="disabled" :commit-disabled="commitDisabled"
+        <SaveActions ref="actions" :busy="busy && ! activeFile" :committing="committing && ! activeFile"
+          :pending="pendingItems" :asset-disabled="busy || ! plan?.branch" @asset="commitIcon" :disabled="disabled" :commit-disabled="commitDisabled"
           :commit-only="commitOnly" @save="save" @commit="save(true, $event)" />
       </Teleport>
       <button type="submit" hidden></button>
@@ -231,10 +225,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
       <div>
         <div class="field-heading">
           <label :for="faviconId">{{ t('blogFavicon') }}</label>
-          <button v-if="plan?.faviconChanged" type="button" class="field-action icon-pending" :title="t('commitFaviconHint')"
-            :disabled="busy || ! plan.branch" @click="customCommitMessage ? confirmingIcon = true : commitIcon()">
-            <AppIcon name="git-commit" />{{ t(committingIcon ? 'committing' : 'commitFavicon') }}
-          </button>
+          <PendingAsset v-if="plan?.faviconChanged" :path="favicon" :committing="!! activeFile"
+            :disabled="busy || ! plan.branch" @click="commitIcon" />
         </div>
         <div class="favicon-field">
           <input :id="faviconId" v-model.trim="favicon" placeholder="images/favicon.svg" spellcheck="false" :disabled="busy"
@@ -261,8 +253,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         <ContentPreview v-if="showPreview" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       </div>
     </form>
-    <CommitDialog v-if="confirmingIcon" :title="t('commitFavicon')" custom @confirm="commitIcon" @cancel="confirmingIcon = false">
-      <code>{{ favicon }}</code>
+    <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
+      <code>{{ confirmingFile.path }}</code>
     </CommitDialog>
   </section>
 </template>
@@ -281,7 +273,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
   display: inline-flex; align-items: center; gap: .35rem; min-height: inherit;
   padding: .2rem .5rem; border: 0; background: transparent; color: var(--link);
 }
-.icon-pending { color: var(--warning); }
 .field-action:hover:not(:disabled), .field-action[aria-expanded="true"] { background: var(--accent-soft); }
 @media (pointer: coarse) { .field-heading { min-height: 2.75rem; } }
 .footer-preview { --pane-height: 10rem; margin-top: .5rem; }
