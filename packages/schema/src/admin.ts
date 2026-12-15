@@ -6,6 +6,15 @@ const id = z.string().min(1)
 const revision = { expectedManifestRevision: ContentRevision }
 const commit = { commit: z.boolean().optional(), message: z.string().trim().min(1).optional() }
 
+export const CommitVersions = z.array(z.strictObject({
+  path: ManifestRelativePath, version: z.enum(['staged', 'worktree']),
+}))
+export type CommitVersions = z.infer<typeof CommitVersions>
+export interface FileStaging {
+  state: 'staged' | 'partial'
+  stagedPatch?: string
+  unstagedPatch?: string
+}
 export const PreviewIgnoreRules = z.strictObject({ text: z.string() })
 export interface IgnoreRulePreview {
   ignored: string[]
@@ -20,6 +29,7 @@ export interface RepositoryFile {
   revision: string | null
   branch: string | null
   commitRevision?: string
+  staging?: FileStaging
   blocked?: string
 }
 export interface RepositoryFiles {
@@ -30,6 +40,7 @@ export interface RepositoryFiles {
 
 export const AdminUpdateBlog = z.strictObject({
   ...revision, ...commit,
+  versions: CommitVersions.optional(),
   expectedCommitRevision: ContentRevision.optional(),
   title: z.string().min(1).optional(),
   favicon: BlogFavicon.nullable().optional(),
@@ -42,6 +53,8 @@ export interface BlogCommitPlan {
   branch: string | null
   settingsChanged: boolean
   faviconChanged: boolean
+  faviconStaging?: FileStaging
+  settingsStaging?: FileStaging
 }
 
 const newPost = {
@@ -102,6 +115,7 @@ export type AdminMoveContent = z.infer<typeof AdminMoveContent>
 
 export const AdminCommit = z.strictObject({
   expectedRevision: ContentRevision,
+  versions: CommitVersions.optional(),
   message: commit.message,
 })
 export type AdminCommit = z.infer<typeof AdminCommit>

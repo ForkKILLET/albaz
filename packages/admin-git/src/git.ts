@@ -7,7 +7,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { ContentDependency, MANIFEST_PATH, ManifestRelativePath, ManifestV1 } from '@albaz/schema'
 import { revisionOf, metadataDifferences, postDependencyPaths } from '@albaz/admin-core'
 import type { BlogReader, PendingVersionCommit, PendingVersionFile, VersionControlAdapter, VersionedFileStatus, VersionControlStatus, VersionCommit, VersionCommitResult, PostVersionCommit } from '@albaz/admin-core'
-import type { ManifestPostV1 } from '@albaz/schema'
+import type { CommitVersions, FileStaging, ManifestPostV1 } from '@albaz/schema'
+import { commitPartial, indexEntry, selectVersions } from './partial'
 import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
 import { GitAdapterError } from './errors'
 import { suggestCommitMessage } from './mutation'
@@ -276,7 +277,16 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
-  async commitRepositoryFile(path: string, expectedRevision: string, message = assetMessage(path, false)): Promise<GitCommitResult> {
+  async commitReviewed(files: PendingVersionFile[], message: string, expected: GitStatus, recheck: () => Promise<void>, versions?: CommitVersions): Promise<GitCommitResult> {
+    const selected = selectVersions(files, versions)
+    const paths = files.map(file => file.path)
+    if (! files.some(file => file.staging)) return this.commit(paths, message, expected, recheck)
+    for (const file of files) if (file.staging?.state === 'staged') selected.add(file.path)
+    const hash = await commitPartial(this, expected, message, [], recheck, paths, selected)
+    return { state: 'committed', hash, message, paths }
+  }
+
+  async commitRepositoryFile(path: string, expectedRevision: string, message = assetMessage(path, false), versions?: CommitVersions): Promise<GitCommitResult> {
     if (! isRepositoryFile(path)) throw new GitAdapterError('git_path_invalid', 'Not a managed repository file')
     const review = async () => {
       const status = await this.status()
@@ -285,9 +295,10 @@ export class GitAdapter implements VersionControlAdapter {
       if (! status.branch || plan.files[0]?.revision !== expectedRevision) {
         throw new GitAdapterError('git_commit_plan_stale', 'Repository file changed after review')
       }
-      return status
+      return { status, files: plan.files }
     }
-    return this.commit([path], message, await review(), async () => { await review() })
+    const { files, status } = await review()
+    return this.commitReviewed(files, message, status, async () => { await review() }, versions)
   }
 
   async pendingCommit(status: GitStatus, managedPaths: ReadonlySet<string>, message: string, scope: 'workspace' | 'post' = 'workspace'): Promise<PendingVersionCommit> {
@@ -298,15 +309,30 @@ export class GitAdapter implements VersionControlAdapter {
     for (const file of status.files) {
       const repositoryFile = scope === 'workspace' && isRepositoryFile(file.path)
       if (! repositoryFile && ! managedPaths.has(file.path)) { excluded.push(file); continue }
-      if (staged(file)) { files.push({ ...file, blocked: 'staged' }); continue }
       try {
+        if (file.index === 'U' || file.worktree === 'U' || status.files.some(other => other !== file && other.path === file.path)) {
+          throw new GitAdapterError('git_path_invalid', 'Conflicting index entries')
+        }
         await this.assertFilePath(file.path)
+        const entry = staged(file) ? await indexEntry(this, file.path) : undefined
+        const staging: FileStaging | undefined = ! staged(file) ? undefined :
+          file.worktree === '.' ? { state: 'staged' } : { state: 'partial' }
         const revision = await this.worktreeRevision(file.path)
         const patch = includePatches ? await this.worktreePatch(status, file) : undefined
+        if (staging?.state === 'partial' && includePatches) {
+          const diff = async (...args: string[]) => (await this.run(['diff', '--no-renames', '--no-ext-diff', '--no-textconv',
+            '--no-color', '--unified=33554432', ...args, '--', this.repoPath(file.path)])).toString()
+          staging.stagedPatch = await diff('--cached')
+          staging.unstagedPatch = await diff()
+        }
+        if (staging && ! isDeepStrictEqual(entry, await indexEntry(this, file.path))) {
+          throw new GitAdapterError('git_commit_plan_stale', 'Staged changes changed while preparing the commit')
+        }
         if (includePatches && revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
         // A repository file can be committed independently, including a reviewed deletion.
         const standalone = repositoryFile || (! includePatches && revision !== null)
-        files.push({ ...file, patch, ...(standalone ? { revision: revisionOf(JSON.stringify([status.branch, status.head, file, revision])) } : {}) })
+        files.push({ ...file, patch, staging, ...(standalone ? { revision: revisionOf(JSON.stringify([status.branch, status.head, file, revision, entry])) } : {}) })
+        if (entry) revisions.push(entry.mode + ':' + entry.hash)
         revisions.push(revision)
       }
       catch (cause) {

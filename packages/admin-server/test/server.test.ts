@@ -781,17 +781,58 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'for-each-ref', 'refs/albaz')).toBe('')
   })
 
-  it('blocks staged blog files, then previews moved and removed content', async () => {
+  it('reviews both sides of staged files, rejects stale choices and commits only selected versions', async () => {
+    initGit()
+    const file = '.gitignore'
+    const write = (text: string) => fs.writeFile(path.join(data, file), text)
+    const plan = async () => (await request('/git/commit/plan')).body
+    const commit = (expectedRevision: string, version?: string) => request('/git/commit?type=repository&path=.gitignore',
+      'POST', { expectedRevision, versions: version && [{ path: file, version }] })
+    await write('one\n')
+    git(data, 'add', file)
+    const staged = (await plan()).files[0]
+    expect(staged).toMatchObject({ staging: { state: 'staged' }, patch: expect.stringContaining('+one') })
+    expect((await commit(staged.revision)).status).toBe(200)
+    await write('two\n')
+    await fs.writeFile(path.join(data, 'private.txt'), 'unrelated')
+    git(data, 'add', file, 'private.txt')
+    await write('three\n')
+    const partial = (await plan()).files[0]
+    expect(partial).toMatchObject({ staging: { state: 'partial', stagedPatch: expect.stringContaining('+two'),
+      unstagedPatch: expect.stringContaining('+three') }, patch: expect.stringContaining('-one') })
+    expect((await commit(partial.revision)).body.error.code).toBe('git_version_required')
+    await write('four\n')
+    git(data, 'add', file)
+    await write('three\n')
+    expect((await commit(partial.revision, 'staged')).body.error.code).toBe('git_commit_plan_stale')
+    expect((await commit((await plan()).files[0].revision, 'staged')).status).toBe(200)
+    expect(git(data, 'show', 'HEAD:' + file)).toBe('four')
+    expect(git(data, 'show', ':' + file)).toBe('four')
+    expect(await fs.readFile(path.join(data, file), 'utf8')).toBe('three\n')
+    git(data, 'add', file)
+    await write('five\n')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), 'draft')
+    git(data, 'add', 'notes/hello.md')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), 'latest')
+    const expectedRevision = (await plan()).revision
+    const versions = [{ path: file, version: 'worktree' }]
+    expect((await request('/git/commit', 'POST', { expectedRevision, versions })).status).toBe(409)
+    versions.push({ path: 'notes/hello.md', version: 'staged' })
+    expect((await request('/git/commit', 'POST', { expectedRevision, versions })).status).toBe(200)
+    expect(git(data, 'show', 'HEAD:' + file)).toBe('five')
+    expect(git(data, 'show', 'HEAD:notes/hello.md')).toBe('draft')
+    expect(git(data, 'diff', '--cached', '--name-only')).toBe('private.txt')
+    expect(git(data, 'diff', '--name-only')).toBe('notes/hello.md')
+  })
+
+  it('accepts a fully staged manifest alongside moved and removed content', async () => {
     initGit()
     const first = (await request(postPath + '/move/plan', 'POST', { destinationPath: 'moved/hello.md' })).body
     expect((await request(postPath + '/move', 'POST', { destinationPath: first.destinationPath, manifestRevision: first.manifestRevision, contentRevisions: first.contentRevisions })).status).toBe(200)
     git(data, 'add', '@albaz/index.json')
-    const blocked = (await request('/git/commit/plan')).body
-    expect(blocked.files).toContainEqual(expect.objectContaining({ path: '@albaz/index.json', blocked: 'staged' }))
-    expect(await request('/git/commit', 'POST', { expectedRevision: blocked.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_pending_blocked' } } })
-    git(data, 'restore', '--staged', '@albaz/index.json')
     const ready = (await request('/git/commit/plan')).body
     expect(ready.files).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: '@albaz/index.json', staging: { state: 'staged' } }),
       expect.objectContaining({ path: 'notes/hello.md', worktree: 'D' }),
       expect.objectContaining({ path: 'moved/hello.md', worktree: '?' }),
     ]))
@@ -860,7 +901,7 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'status', '--porcelain')).toBe('')
   })
 
-  it('blocks conflicting projected routes and separately staged versions of the same article', async () => {
+  it('blocks conflicting routes and requires a choice for separately staged article metadata', async () => {
     initGit()
     const index = '@albaz/index.json'
     const update = async (route: string, patch: object, commit = false) => request(route, 'PATCH', {
@@ -874,9 +915,15 @@ describe('local admin HTTP API', () => {
     await update(postPath, { title: 'Local' })
     const query = '?' + new URLSearchParams({ post: id })
     const plan = (await request('/git/commit/plan' + query)).body
-    expect(plan.files[0].blocked).toBe('staged')
+    expect(plan.files[0].staging.state).toBe('partial')
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 409 })
     expect(JSON.parse(git(data, 'show', ':' + index)).posts[0].title).toBe('Staged')
+    const result = await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision, versions: [{ path: index, version: 'staged' }] })
+    expect(result.status).toBe(200)
+    expect(JSON.parse(git(data, 'show', 'HEAD:' + index)).posts[0].title).toBe('Staged')
+    expect(JSON.parse(git(data, 'show', 'HEAD:' + index)).posts[1].route.path).toBe('other')
+    expect(JSON.parse(git(data, 'show', ':' + index)).posts[1].route.path).toBe('new')
+    expect((await snapshot()).manifest.posts[0].title).toBe('Local')
   })
 
   it('commits a reviewed dependency alone and rejects other files and stale assets', async () => {

@@ -9,7 +9,7 @@ import {
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import {
   addDeploymentDirections, assetMessage, blogDataCommitMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
-  localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, preparePostCommit, rewordCommit, withGitCommit,
+  localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, preparePostCommit, rewordCommit, selectVersions, withGitCommit,
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
@@ -185,7 +185,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (! isDeepStrictEqual(previousPost, post)) {
         paths.add(MANIFEST_PATH)
         if (before && status.head) {
-          try { partial = await preparePostCommit(adapter, status.head, manifest, postId) }
+          try { partial = await preparePostCommit(adapter, status.head, manifest, postId, true) }
           catch (cause) {
             if (! (cause instanceof GitAdapterError)) throw cause
             blockedIndex = true
@@ -204,7 +204,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     const plan = await adapter.pendingCommit(status, new Set([...paths, ...shared]), options.commitMessage ?? defaultMessage, postId === undefined ? 'workspace' : 'post')
     if (postId !== undefined) {
       plan.assets = plan.files.flatMap(file => assets.has(file.path) && file.revision
-        ? [{ path: file.path, revision: file.revision, shared: shared.has(file.path) }] : [])
+        ? [{ path: file.path, revision: file.revision, shared: shared.has(file.path), staging: file.staging }] : [])
       plan.excluded.push(...plan.files.filter(file => shared.has(file.path)))
       plan.files = plan.files.filter(file => ! shared.has(file.path))
     }
@@ -215,7 +215,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     if ((await admin.getSnapshot()).revision !== revision) throw new HttpError(409, 'git_commit_plan_stale', 'The blog index changed while preparing the commit')
     if (partial) {
       if (! index) throw new HttpError(409, 'git_commit_plan_stale', 'Index change is unavailable')
-      if (index.blocked === 'staged') delete index.blocked
+      index.staging = partial.staging
       plan.revision = revisionOf(JSON.stringify([postId, plan.revision, revision, partial.staged]))
     }
     if (index && blockedIndex) index.blocked ??= 'shared-index'
@@ -371,7 +371,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return (await pendingCommit(adapter, scope.type === 'post' ? scope.id : undefined)).plan
       }
       case 'POST /api/v1/git/commit': {
-        const { expectedRevision, message } = await readJson(request, AdminCommit)
+        const { expectedRevision, message, versions } = await readJson(request, AdminCommit)
         const adapter = await openGit()
         const scope = commitScope(url)
         const stale = () => new HttpError(409, 'git_commit_plan_stale', 'Changes differ from the reviewed version')
@@ -385,18 +385,19 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
           return prepared.commitFavicon(message ?? options.commitMessage)
         }
         if (scope.type === 'repository') {
-          return adapter.commitRepositoryFile(scope.path, expectedRevision, message ?? options.commitMessage)
+          return adapter.commitRepositoryFile(scope.path, expectedRevision, message ?? options.commitMessage, versions)
         }
         if (scope.type === 'asset') {
           const review = async () => {
             const { plan, status, snapshot } = await pendingCommit(adapter, scope.post)
             const asset = plan.assets?.find(file => file.path === scope.path)
             if (! plan.branch || asset?.revision !== expectedRevision) throw stale()
-            return { status, favicon: localFavicon(snapshot.manifest.blog.favicon) === scope.path }
+            return { status, asset, favicon: localFavicon(snapshot.manifest.blog.favicon) === scope.path }
           }
-          const { status, favicon } = await review()
+          const { status, asset, favicon } = await review()
           const summary = message ?? options.commitMessage ?? assetMessage(scope.path, favicon)
-          return adapter.commit([scope.path], summary, status, async () => { await review() })
+          const file = status.files.find(item => item.path === scope.path)!
+          return adapter.commitReviewed([{ ...file, staging: asset.staging }], summary, status, async () => { await review() }, versions)
         }
         const postId = scope.type === 'post' ? scope.id : undefined
         const reviewed = async () => {
@@ -410,8 +411,8 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const files = plan.files.map(file => file.path)
         const recheck = async () => { await reviewed() }
         return partial
-          ? partial.commit(snapshot, plan.branch, files, message ?? plan.message, recheck)
-          : adapter.commit(files, message ?? plan.message, status, recheck)
+          ? partial.commit(snapshot, plan.branch, files, message ?? plan.message, recheck, selectVersions(plan.files, versions))
+          : adapter.commitReviewed(plan.files, message ?? plan.message, status, recheck, versions)
       }
       case 'GET /api/v1/deployment': {
         const current = await deployment()

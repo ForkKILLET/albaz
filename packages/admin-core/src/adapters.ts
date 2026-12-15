@@ -1,5 +1,5 @@
 import type { BlogReader } from './repository'
-import type { ManifestV1 } from '@albaz/schema'
+import type { FileStaging, ManifestV1 } from '@albaz/schema'
 
 /** Worktree status scoped to the blog data directory; ref counts are repository-wide. */
 export interface VersionedFileStatus {
@@ -11,7 +11,8 @@ export interface VersionedFileStatus {
 export interface PendingVersionFile extends VersionedFileStatus {
   patch?: string
   revision?: string
-  blocked?: 'staged' | 'unsupported' | 'shared-index'
+  staging?: FileStaging
+  blocked?: 'unsupported' | 'shared-index'
 }
 
 export interface PendingVersionCommit {
@@ -19,7 +20,7 @@ export interface PendingVersionCommit {
   revision: string
   message: string
   files: PendingVersionFile[]
-  assets?: { path: string, revision: string, shared: boolean }[]
+  assets?: { path: string, revision: string, shared: boolean, staging?: FileStaging }[]
   excluded: VersionedFileStatus[]
   manifestDiff?: { before?: ManifestV1, after: ManifestV1 }
 }

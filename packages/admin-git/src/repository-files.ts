@@ -69,7 +69,7 @@ export const readRepositoryFile = async (adapter: GitAdapter, file: string): Pro
   }
   if ((await readDisk(adapter, file)).revision !== revision) throw conflict()
   return { path: file, text, revision, branch: status.branch, commitRevision: pending?.revision,
-    blocked }
+    staging: pending?.staging, blocked }
 }
 
 const conflict = () => new GitAdapterError('git_file_changed', 'File changed on disk. Compare it before saving.')
