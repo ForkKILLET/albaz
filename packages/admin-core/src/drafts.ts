@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { DraftRecord, DraftWrite, draftKeyName, type DraftKey } from '@albaz/schema'
+import { DraftRecord, DraftWrite, TextDraftRecord, TextDraftWrite, draftKeyName } from '@albaz/schema'
 import { withFileLock } from './adapters/filesystem/lock'
 import { AdminCoreError } from './errors'
 
@@ -16,7 +16,7 @@ const canonicalPath = async (target: string): Promise<string> => {
   }
 }
 
-export const openDraftStore = async (dataDir: string, directory?: string) => {
+const draftRoot = async (dataDir: string, directory?: string) => {
   const dataRoot = await fs.realpath(dataDir)
   const stateHome = process.env.XDG_STATE_HOME
   const root = await canonicalPath(path.resolve(directory ?? path.join(
@@ -28,20 +28,26 @@ export const openDraftStore = async (dataDir: string, directory?: string) => {
     throw new AdminCoreError('invalid_command', 'Draft storage must be outside the blog data directory')
   }
 
-  const fileFor = (key: DraftKey) => path.join(root, draftWorkspaceId(draftKeyName(key)) + '.json')
-  const read = async (file: string): Promise<DraftRecord | null> => {
-    try { return DraftRecord.parse(JSON.parse(await fs.readFile(file, 'utf8'))) }
+  return root
+}
+
+const createStore = <K, V>(root: string, name: (key: K) => string,
+  recordSchema: { parse(input: unknown): { version: 1, id: string, revision: string, key: K, value: V } },
+  writeSchema: { parse(input: unknown): { expected: string | null, value: V | null } }) => {
+  const fileFor = (key: K) => path.join(root, draftWorkspaceId(name(key)) + '.json')
+  const read = async (file: string) => {
+    try { return recordSchema.parse(JSON.parse(await fs.readFile(file, 'utf8'))) }
     catch (cause) { if (missing(cause)) return null; throw cause }
   }
   return {
-    read: (key: DraftKey) => read(fileFor(key)),
-    async keys(): Promise<DraftKey[]> {
+    read: (key: K) => read(fileFor(key)),
+    async keys(): Promise<K[]> {
       const entries = await fs.readdir(root).catch(cause => { if (missing(cause)) return []; throw cause })
       const drafts = await Promise.all(entries.filter(file => /^[a-f0-9]{64}\.json$/.test(file)).map(file => read(path.join(root, file))))
       return drafts.flatMap(record => record ? [record.key] : [])
     },
-    async write(key: DraftKey, input: DraftWrite): Promise<DraftRecord | null> {
-      const { expected, value } = DraftWrite.parse(input)
+    async write(key: K, input: { expected: string | null, value: V | null }) {
+      const { expected, value } = writeSchema.parse(input)
       await fs.mkdir(root, { recursive: true, mode: 0o700 })
       const file = fileFor(key)
       return withFileLock(file + '.lock', async () => {
@@ -53,7 +59,7 @@ export const openDraftStore = async (dataDir: string, directory?: string) => {
           if (current) await fs.unlink(file)
           return null
         }
-        const record: DraftRecord = { version: 1, id: current?.id ?? randomUUID(), revision: randomUUID(), key, value }
+        const record = recordSchema.parse({ version: 1, id: current?.id ?? randomUUID(), revision: randomUUID(), key, value })
         const temporary = file + '.' + record.revision + '.tmp'
         try {
           await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
@@ -64,4 +70,14 @@ export const openDraftStore = async (dataDir: string, directory?: string) => {
       }, 'draft')
     },
   }
+}
+
+export const openDraftStore = async (dataDir: string, directory?: string) =>
+  createStore(await draftRoot(dataDir, directory), draftKeyName, DraftRecord, DraftWrite)
+
+export const openTextDraftStore = async (dataDir: string, directory?: string) => {
+  const root = await draftRoot(dataDir, directory)
+  const files = path.join(root, 'files')
+  if (await canonicalPath(files) !== files) throw new AdminCoreError('invalid_command', 'Unexpected draft directory alias')
+  return createStore(files, (key: string) => key, TextDraftRecord, TextDraftWrite)
 }

@@ -42,6 +42,9 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/git/remote-head` | `RemoteVersionHead` from the configured Git publication target or current branch's upstream; `null` when no upstream is configured. Queries the remote without fetching or pushing. |
 | GET | `/git/commit/plan` | `PendingVersionCommit`: saved blog changes, patches, parsed manifest comparison when available, and review revision |
 | GET | `/git/workspace/patch?file=<path>` | Read-only diff against HEAD for a data-relative file reported by Git status, including dotfiles. Ignores Git internals and never follows symlinks. Does not change the commit plan. |
+| GET | `/git/files` | Editable repository files, existing directories and file draft paths |
+| GET, PUT | `/git/file?path=…` | Read or save UTF-8 text for one managed file. PUT requires `{ text, expected }` (disk revision or null for creation). Commit separately with `type=repository` and the returned `commitRevision`. |
+| GET, PUT | `/git/file/draft?path=…` | Private text draft. PUT checks the draft revision and accepts `{ expected, value: { text, base } }` or null value to clear it. |
 | POST | `/git/commit` | `AdminCommit` → local `VersionCommitResult` |
 | GET | `/posts/:id/log?limit=30` | `{ id, commits, nextCursor }`; pass `cursor=<nextCursor>` to get older changes to this article |
 | GET | `/deployment?verify=true` | Deployment comparison; verify defaults to false. Git history may add a `direction` to changed posts. |

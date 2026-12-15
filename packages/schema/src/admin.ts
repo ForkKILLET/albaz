@@ -6,6 +6,22 @@ const id = z.string().min(1)
 const revision = { expectedManifestRevision: ContentRevision }
 const commit = { commit: z.boolean().optional(), message: z.string().trim().min(1).optional() }
 
+export const WriteRepositoryFile = z.strictObject({ expected: ContentRevision.nullable(), text: z.string() })
+export type WriteRepositoryFile = z.infer<typeof WriteRepositoryFile>
+export interface RepositoryFile {
+  path: string
+  text: string
+  revision: string | null
+  branch: string | null
+  commitRevision?: string
+  blocked?: string
+}
+export interface RepositoryFiles {
+  paths: string[]
+  directories: string[]
+  drafts: string[]
+}
+
 export const AdminUpdateBlog = z.strictObject({
   ...revision, ...commit,
   expectedCommitRevision: ContentRevision.optional(),

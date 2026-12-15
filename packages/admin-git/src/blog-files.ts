@@ -7,3 +7,4 @@ export const localFavicon = (value?: string) => value && ! /^(?:https?:\/\/|\/)/
 
 export const isRepositoryFile = (file: string) =>
   (file === '.gitignore' || file.endsWith('/.gitignore')) && ManifestRelativePath.safeParse(file).success
+  && ! file.split('/').some(part => part.toLowerCase() === '.git')

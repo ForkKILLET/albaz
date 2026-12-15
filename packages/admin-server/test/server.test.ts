@@ -558,6 +558,33 @@ describe('local admin HTTP API', () => {
     expect(link).not.toContain('ignored content')
   })
 
+  it('edits repository files with independent private drafts and checks disk revisions', async () => {
+    initGit()
+    const file = '/git/file?path=notes/.gitignore'
+    const draft = '/git/file/draft?path=notes/.gitignore'
+    const value = { text: 'old\r\n', base: null }
+    expect((await request(file)).body.revision).toBeNull()
+    const saved = (await request(draft, 'PUT', { expected: null, value })).body
+    expect((await request(draft)).body.value).toEqual(value)
+    expect((await request('/drafts')).body).toEqual([])
+    expect((await request(draft, 'PUT', { expected: null, value })).status).toBe(409)
+    expect(git(data, 'status', '--porcelain')).toBe('')
+    const write = (expected: string | null, text: string) => request(file, 'PUT', { expected, text })
+    const created = await write(null, value.text)
+    expect(created).toMatchObject({ status: 200, body: { text: value.text, commitRevision: expect.any(String) } })
+    expect((await write(null, 'collision')).status).toBe(409)
+    expect((await request('/git/files')).body).toMatchObject({ paths: ['notes/.gitignore'], drafts: ['notes/.gitignore'] })
+    await fs.writeFile(path.join(data, 'notes/.gitignore'), 'external')
+    expect((await write(created.body.revision, 'stale')).status).toBe(409)
+    expect((await request(file)).body.text).toBe('external')
+    expect((await request(draft, 'PUT', { expected: saved.revision, value: null })).body).toBeNull()
+    await fs.symlink(root, path.join(data, 'alias'))
+    for (const name of ['notes/hello.md', '.git/.gitignore', '../.gitignore', 'alias/.gitignore']) {
+      expect((await request('/git/file?path=' + name, 'PUT', { expected: null, text: 'no' })).status).toBeGreaterThanOrEqual(400)
+    }
+    expect(git(data, 'status', '--porcelain', '--', '@albaz')).toBe('')
+  })
+
   it('reviews repository files separately from articles and commits only the selected ignore file', { timeout: 15_000 }, async () => {
     initGit()
     await fs.writeFile(path.join(data, '.gitignore'), 'cache/\n')

@@ -43,6 +43,12 @@ export type DraftRecord = z.infer<typeof DraftRecord>
 export const DraftWrite = z.strictObject({ expected: z.uuid().nullable(), value: ArticleDraft.nullable() })
 export type DraftWrite = z.infer<typeof DraftWrite>
 
+export const TextDraft = z.strictObject({ text: z.string(), base: ContentRevision.nullable() })
+export const TextDraftRecord = DraftRecord.extend({ key: ManifestRelativePath, value: TextDraft })
+export type TextDraftRecord = z.infer<typeof TextDraftRecord>
+export const TextDraftWrite = DraftWrite.extend({ value: TextDraft.nullable() })
+export type TextDraftWrite = z.infer<typeof TextDraftWrite>
+
 export const metadataForDraft = (post: ManifestPostV1): z.infer<typeof DraftMetadata> => ({
   title: post.title, summary: post.summary, tags: [...post.tags], routePath: post.route.path,
   contentPath: post.content.path, mediaType: post.content.mediaType,

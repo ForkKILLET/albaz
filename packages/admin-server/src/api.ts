@@ -19,6 +19,9 @@ import {
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
 import { version as serverVersion } from '../package.json'
+import { openTextDraftStore } from '@albaz/admin-core'
+import { isRepositoryFile, listRepositoryFiles, readRepositoryFile, saveRepositoryFile } from '@albaz/admin-git'
+import { TextDraftWrite, WriteRepositoryFile } from '@albaz/schema'
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
 
@@ -38,6 +41,12 @@ export interface AdminApiOptions {
 export const createAdminApi = (admin: AdminService, options: AdminApiOptions) => {
   const workspaceId = draftWorkspaceId(options.dataDir)
   const drafts = () => openDraftStore(options.dataDir, options.draftDirectory)
+  const fileDrafts = () => openTextDraftStore(options.dataDir, options.draftDirectory)
+  const managedPath = (url: URL) => {
+    const file = url.searchParams.get('path')
+    if (! file || ! isRepositoryFile(file)) throw new HttpError(400, 'invalid_request', 'Expected a managed repository file')
+    return file
+  }
   const keyFrom = (url: URL) => {
     const result = DraftKey.safeParse(Object.fromEntries(url.searchParams))
     if (! result.success) throw new HttpError(400, 'invalid_request', 'Invalid draft key')
@@ -305,6 +314,11 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         return (await mutation({ commit, message }, 'albaz: synchronize content', true)).syncContent(command)
       }
       case 'GET /api/v1/git/status': return (await openGit()).status()
+      case 'GET /api/v1/git/files': return { ...await listRepositoryFiles(await openGit()), drafts: await (await fileDrafts()).keys() }
+      case 'GET /api/v1/git/file': return readRepositoryFile(await openGit(), managedPath(url))
+      case 'PUT /api/v1/git/file': return saveRepositoryFile(await openGit(), managedPath(url), await readJson(request, WriteRepositoryFile))
+      case 'GET /api/v1/git/file/draft': return (await fileDrafts()).read(managedPath(url))
+      case 'PUT /api/v1/git/file/draft': return (await fileDrafts()).write(managedPath(url), await readJson(request, TextDraftWrite))
       case 'GET /api/v1/git/workspace/patch': {
         const file = url.searchParams.get('file')
         if (! file) throw new HttpError(400, 'invalid_request', 'Expected a changed data file')
