@@ -278,7 +278,7 @@
   "publicationCheckAfterReview": "Will check when the plan is reviewed.",
   "publicationTarget": "Git target",
   "publicationCommits": "Commits to push",
-  "pendingPublishShort": "To publish: {count}",
+  "pendingPublishShort": "To publish",
   "pendingPublishPosts": "{count} post to publish | {count} posts to publish",
   "pushCommits": "Push commits",
   "confirmPublication": "Push the branch with all reviewed commits to {target}?",

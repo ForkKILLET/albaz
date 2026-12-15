@@ -130,7 +130,6 @@ nav.section-tabs { margin-bottom: 1.25rem; }
 }
 .section-tab:hover:not(:is([aria-selected="true"], [aria-current="page"], :disabled)) { background: var(--input); }
 .nav-link.active { background: color-mix(in srgb, var(--color-primary) 15%, transparent); color: var(--link); }
-.count { color: var(--muted); font-size: .85rem; }
 .page { min-width: 0; padding: 1.75rem 2rem; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
 .page-heading h1 { overflow-wrap: anywhere; }

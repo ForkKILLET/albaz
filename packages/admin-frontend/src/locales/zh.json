@@ -278,7 +278,7 @@
   "publicationCheckAfterReview": "审阅发布计划时检查。",
   "publicationTarget": "Git 目标",
   "publicationCommits": "待推送提交",
-  "pendingPublishShort": "待发布 {count}",
+  "pendingPublishShort": "待发布",
   "pendingPublishPosts": "有 {count} 篇文章待发布",
   "pushCommits": "推送提交",
   "confirmPublication": "将分支和所有已审阅的提交一起推送到 {target}？",

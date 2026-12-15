@@ -400,7 +400,8 @@ test('pushes only a reviewed publication and distinguishes online deployment', a
   await expect(page.getByRole('link', { name: 'Local version is newer', exact: true })).toBeVisible()
   const publication = page.getByRole('link', { name: 'Publish and deploy', exact: true })
   const pending = page.getByRole('link', { name: '1 post to publish', exact: true })
-  await expect(pending).toHaveText('To publish: 1')
+  await expect(pending).toHaveText('To publish 1')
+  await expect(pending.locator('.count-badge')).toHaveText('1')
   expect(planRequests).toBe(0)
   await pending.click()
   const review = page.getByRole('button', { name: 'Review publication' })
@@ -644,7 +645,7 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   const requests: string[] = []
   page.on('request', request => { if (request.url().includes('/git/commit/changes')) requests.push(request.url()) })
   await page.goto(launchUrl)
-  await expect(page.getByRole('link', { name: '2 posts to publish', exact: true })).toHaveText('To publish: 2')
+  await expect(page.getByRole('link', { name: '2 posts to publish', exact: true })).toHaveText('To publish 2')
   await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
   await page.getByLabel('Article content').fill('# Keep this draft')
   await page.getByRole('link', { name: 'Review publication' }).click()

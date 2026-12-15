@@ -38,8 +38,9 @@ const reset = () => {
           : folder ? $t('postCountInFolder', { count: folderPosts.length, folder }) : $t('postCount', { count: folderPosts.length }) }}
       </p>
       <div v-if="folderPosts.length" class="filter-actions">
-        <button ref="filterToggle" type="button" class="filter-toggle disclosure" :aria-expanded="filtersOpen" :aria-controls="filtersId" @click="filtersOpen = ! filtersOpen">
-          {{ activeCount ? $t('activeFilters', { count: activeCount }) : $t('filters') }}
+        <button ref="filterToggle" type="button" class="filter-toggle disclosure" :aria-expanded="filtersOpen" :aria-controls="filtersId"
+          :aria-label="activeCount ? $t('activeFilters', { count: activeCount }) : undefined" @click="filtersOpen = ! filtersOpen">
+          {{ $t('filters') }} <span v-if="activeCount" class="count-badge">{{ $n(activeCount) }}</span>
         </button>
         <button v-if="activeCount && filtersOpen" type="button" class="filter-button" @click="reset">{{ $t('resetFilters') }}</button>
       </div>
@@ -68,7 +69,7 @@ const reset = () => {
 }
 .filter-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
 .filter-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .35rem; margin-inline-start: auto; font-size: .875rem; }
-.filter-toggle { min-height: var(--control-height); border: 0; padding-block: 0; padding-inline-end: .25em; background: transparent; color: var(--link); font: inherit; cursor: pointer; }
+.filter-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control-height); border: 0; padding-block: 0; padding-inline-end: .25em; background: transparent; color: var(--link); font: inherit; cursor: pointer; }
 .filter-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; margin-top: .4rem; }
 @media (max-width: 38rem) { .filter-fields { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -125,7 +125,9 @@ onMounted(load)
       <IconButton icon="sync" :label="t('refresh')" :disabled="loading || checkingDeployment" @click="load(true)" />
       <span role="status" class="pending-publish-status">{{ pendingPublishLabel }}</span>
       <RouterLink v-if="pendingPostCount && pendingPostCount > 0" class="button" :aria-label="pendingPublishLabel"
-        :to="{ name: 'versions', query: { view: 'publish' } }">{{ t('pendingPublishShort', { count: n(pendingPostCount) }) }}</RouterLink>
+        :to="{ name: 'versions', query: { view: 'publish' } }">
+        {{ t('pendingPublishShort') }} <span class="count-badge">{{ n(pendingPostCount) }}</span>
+      </RouterLink>
       <button type="button" @click="selectingImport = true">{{ t('importFile') }}</button>
       <RouterLink class="button primary new-post" to="/new" :title="drafts.has() ? t('draftBadge') : undefined">
         <span v-if="drafts.has()" class="unsaved-dot unsaved-dot-corner" aria-hidden="true"></span><AppIcon name="plus" />{{ t('newPost') }}
