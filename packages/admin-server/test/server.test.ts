@@ -393,7 +393,7 @@ describe('local admin HTTP API', () => {
     await request(postPath, 'PATCH', { expected: { manifestRevision: (await snapshot()).revision }, patch: { title: 'Local' } })
     const icon = 'notes/图 标.svg'
     await fs.writeFile(path.join(data, icon), 'one')
-    const plan = (await request('/blog/commit-plan?favicon=' + encodeURIComponent(icon))).body
+    const plan = (await request('/git/commit/plan?type=blog&favicon=' + encodeURIComponent(icon))).body
     expect(plan).toMatchObject({ settingsChanged: false, faviconChanged: true })
     expect(await patch({ title: 'New', favicon: icon, expectedCommitRevision: plan.revision })).toMatchObject({
       status: 200, body: { gitCommit: { message: 'albaz: update blog settings', paths: [index, icon] } },
@@ -402,7 +402,7 @@ describe('local admin HTTP API', () => {
     expect(JSON.parse(git(data, 'show', ':' + index)).posts[0].title).toBe('Staged')
     expect((await snapshot()).manifest.posts[0].title).toBe('Local')
     await fs.writeFile(path.join(data, icon), 'two')
-    const pending = (await request('/blog/commit-plan')).body
+    const pending = (await request('/git/commit/plan?type=blog')).body
     expect(pending).toMatchObject({ settingsChanged: false, faviconChanged: true })
     const global = (await request('/git/commit/plan')).body
     expect(global.files).toContainEqual(expect.objectContaining({ path: icon }))
@@ -411,7 +411,7 @@ describe('local admin HTTP API', () => {
     expect(await patch({})).toMatchObject({ body: { gitCommit: { message: 'albaz: update blog favicon', paths: [icon] } } })
     expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
     expect(await patch({ commit: false, favicon: '/site.ico' })).toMatchObject({ status: 200 })
-    expect((await request('/blog/commit-plan')).body).toMatchObject({ settingsChanged: true, faviconChanged: false })
+    expect((await request('/git/commit/plan?type=blog')).body).toMatchObject({ settingsChanged: true, faviconChanged: false })
     expect(await patch({})).toMatchObject({ body: { gitCommit: { paths: [index] } } })
     expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
   })
@@ -425,8 +425,8 @@ describe('local admin HTTP API', () => {
     const current = await snapshot()
     const favicon = 'new.svg'
     const file = path.join(data, favicon)
-    const plan = async () => (await request('/blog/commit-plan?favicon=' + favicon)).body
-    const commit = (expectedRevision: string) => request('/blog/favicon/commit', 'POST', { favicon, expectedRevision, message: 'New icon' })
+    const plan = async () => (await request('/git/commit/plan?type=blog&favicon=' + favicon)).body
+    const commit = (expectedRevision: string) => request('/git/commit?type=asset&path=' + favicon, 'POST', { expectedRevision, message: 'New icon' })
     await fs.writeFile(file, 'one')
     const reviewed = await plan()
     await fs.writeFile(file, 'two')
@@ -724,6 +724,33 @@ describe('local admin HTTP API', () => {
     expect(plan.files[0].blocked).toBe('staged')
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 409 })
     expect(JSON.parse(git(data, 'show', ':' + index)).posts[0].title).toBe('Staged')
+  })
+
+  it('commits a reviewed dependency alone and rejects other files and stale assets', async () => {
+    const indexed = ManifestV1.parse(manifest)
+    const pathInData = 'notes/图 片.png'
+    for (const post of indexed.posts) post.content.dependencies = [{ path: pathInData, source: 'manual' }]
+    await fs.writeFile(path.join(data, '@albaz/index.json'), JSON.stringify(indexed))
+    initGit()
+    await fs.writeFile(path.join(data, pathInData), 'before')
+    await fs.writeFile(path.join(data, 'private.txt'), 'unrelated')
+    await fs.writeFile(path.join(data, 'notes/hello.md'), 'local edit')
+    const plan = async () => (await request('/git/commit/plan?' + new URLSearchParams({ type: 'post', id }))).body
+    const commit = async (file: string, expectedRevision: string) => request('/git/commit?' +
+      new URLSearchParams({ type: 'asset', path: file, post: id }), 'POST', { expectedRevision })
+    const reviewed = await plan()
+    expect(reviewed.assets).toEqual([{ path: pathInData, shared: true, revision: expect.any(String) }])
+    const revision = reviewed.assets[0].revision
+    for (const file of ['private.txt', 'notes/hello.md']) expect((await commit(file, revision)).status).toBe(409)
+    expect((await commit('@albaz/index.json', revision)).status).toBe(400)
+    await fs.writeFile(path.join(data, pathInData), 'after')
+    expect((await commit(pathInData, revision)).status).toBe(409)
+    expect(await commit(pathInData, (await plan()).assets[0].revision)).toMatchObject({
+      status: 200, body: { paths: [pathInData], state: 'committed' },
+    })
+    expect(git(data, 'show', 'HEAD:' + pathInData)).toBe('after')
+    expect(git(data, 'show', 'HEAD:notes/hello.md')).toBe(original.trimEnd())
+    expect((await plan()).assets).toEqual([])
   })
 
   it('reviews exclusive dependencies with an article and shared dependencies with the blog', async () => {

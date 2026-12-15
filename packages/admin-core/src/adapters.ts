@@ -10,6 +10,7 @@ export interface VersionedFileStatus {
 
 export interface PendingVersionFile extends VersionedFileStatus {
   patch?: string
+  revision?: string
   blocked?: 'staged' | 'unsupported' | 'shared-index'
 }
 
@@ -18,6 +19,7 @@ export interface PendingVersionCommit {
   revision: string
   message: string
   files: PendingVersionFile[]
+  assets?: { path: string, revision: string, shared: boolean }[]
   excluded: VersionedFileStatus[]
   manifestDiff?: { before?: ManifestV1, after: ManifestV1 }
 }

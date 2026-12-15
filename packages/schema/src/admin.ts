@@ -1,5 +1,5 @@
 import z from 'zod'
-import { BlogFavicon, BlogFooter, ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
+import { BlogFavicon, BlogFooter, ContentDependencies, ContentDependency, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
 import { TypstConfig } from './runtime'
 
 const id = z.string().min(1)
@@ -84,8 +84,13 @@ export const AdminCommit = z.strictObject({
 })
 export type AdminCommit = z.infer<typeof AdminCommit>
 
-export const AdminCommitFavicon = AdminCommit.extend({ favicon: BlogFavicon })
-export type AdminCommitFavicon = z.infer<typeof AdminCommitFavicon>
+export const CommitScope = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('all') }),
+  z.strictObject({ type: z.literal('blog'), favicon: BlogFavicon.or(z.literal('')).optional() }),
+  z.strictObject({ type: z.literal('post'), id }),
+  z.strictObject({ type: z.literal('asset'), path: ContentDependency.shape.path, post: id.optional() }),
+])
+export type CommitScope = z.infer<typeof CommitScope>
 
 export const AdminReword = z.strictObject({
   branch: z.string().min(1),

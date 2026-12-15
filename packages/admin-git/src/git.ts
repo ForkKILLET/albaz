@@ -260,7 +260,7 @@ export class GitAdapter implements VersionControlAdapter {
         const revision = await this.worktreeRevision(file.path)
         const patch = includePatches ? await this.worktreePatch(status, file) : undefined
         if (includePatches && revision !== await this.worktreeRevision(file.path)) throw new GitAdapterError('git_commit_plan_stale', 'Files changed while preparing the commit; review the latest changes')
-        files.push({ ...file, patch })
+        files.push({ ...file, patch, ...(! includePatches && revision ? { revision: revisionOf(JSON.stringify([status.branch, status.head, file, revision])) } : {}) })
         revisions.push(revision)
       }
       catch (cause) {

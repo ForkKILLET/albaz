@@ -13,8 +13,8 @@ import {
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
 import {
-  AdminCommit, AdminCommitFavicon, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
-  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, BlogFavicon, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
+  AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminPlanMove, AdminPublish, AdminRemovePost, AdminReword, AdminUpdateProject,
+  AdminScanDependencies, AdminSyncContent, AdminTypstPreview, AdminUpdateBlog, AdminUpdatePost, CommitScope, DraftKey, DraftWrite, MANIFEST_PATH, ManifestRelativePath, ManifestV1,
 } from '@albaz/schema'
 import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
@@ -128,11 +128,20 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     const check = createPublicationCheck(reader, current.resolve ?? (() => undefined))
     return { adapter, plan, preview: { ...preview, settingsRevision: current.revision }, warnings, check }
   }
+  const commitScope = (url: URL): CommitScope => {
+    const params = Object.fromEntries(url.searchParams)
+    const parsed = CommitScope.safeParse(params.type ? params : params.post !== undefined && Object.keys(params).length === 1
+      ? { type: 'post', id: params.post } : { type: 'all', ...params })
+    if (! parsed.success) throw new HttpError(400, 'invalid_request', 'Invalid commit scope')
+    return parsed.data
+  }
   const pendingCommit = async (adapter: GitAdapter, postId?: string) => {
     const status = await adapter.status()
     const snapshot = await admin.getSnapshot()
     const { manifest, revision } = snapshot
     const paths = new Set<string>()
+    const assets = new Set<string>()
+    const shared = new Set<string>()
     // Include old paths when a post was removed or its content moved.
     const previous = status.head && await adapter.readBlob(status.head, MANIFEST_PATH)
     let before: ManifestV1 | undefined
@@ -152,6 +161,14 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (! post) throw new PostNotFoundError(postId)
       const previousPost = before?.posts.find(item => item.id === postId)
       const otherFiles = new Set([...manifest.posts, ...(before?.posts ?? [])].filter(item => item.id !== postId).flatMap(filesFor))
+      const icon = localFavicon(manifest.blog.favicon)
+      if (icon) otherFiles.add(icon)
+      const bodies = new Set([...manifest.posts, ...(before?.posts ?? [])].map(item => item.content.path))
+      for (const file of postDependencyPaths(post)) {
+        if (bodies.has(file)) continue
+        assets.add(file)
+        if (otherFiles.has(file)) shared.add(file)
+      }
       paths.add(post.content.path)
       for (const file of [...postDependencyPaths(post), ...(previousPost ? filesFor(previousPost) : [])]) {
         if (! otherFiles.has(file)) paths.add(file)
@@ -175,7 +192,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       if (icon) paths.add(icon)
       for (const post of [...manifest.posts, ...(before?.posts ?? [])]) for (const file of filesFor(post)) paths.add(file)
     }
-    const plan = await adapter.pendingCommit(status, paths, options.commitMessage ?? defaultMessage, postId === undefined)
+    const plan = await adapter.pendingCommit(status, new Set([...paths, ...shared]), options.commitMessage ?? defaultMessage, postId === undefined)
+    if (postId !== undefined) {
+      plan.assets = plan.files.flatMap(file => assets.has(file.path) && file.revision
+        ? [{ path: file.path, revision: file.revision, shared: shared.has(file.path) }] : [])
+      plan.excluded.push(...plan.files.filter(file => shared.has(file.path)))
+      plan.files = plan.files.filter(file => ! shared.has(file.path))
+    }
     if (postId === undefined && options.commitMessage === undefined) {
       plan.message = adapter.suggestPendingMessage(previous ? before : null, manifest, plan.files) ?? defaultMessage
     }
@@ -249,18 +272,6 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
         finally { request.socket.off('close', cancel) }
       }
-      case 'GET /api/v1/blog/commit-plan': {
-        const favicon = url.searchParams.get('favicon')
-        if (favicon && ! BlogFavicon.safeParse(favicon).success) throw new HttpError(400, 'invalid_request', 'Invalid favicon path')
-        return (await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon ?? undefined)).plan
-      }
-      case 'POST /api/v1/blog/favicon/commit': {
-        const { favicon, expectedRevision, message } = await readJson(request, AdminCommitFavicon)
-        const prepared = await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon)
-        if (expectedRevision !== prepared.plan.revision) throw new HttpError(409, 'git_commit_plan_stale', 'The branch or favicon changed')
-        if (! prepared.plan.faviconChanged) throw new HttpError(409, 'git_no_changes', 'No pending local favicon')
-        return prepared.commitFavicon(message ?? options.commitMessage)
-      }
       case 'PATCH /api/v1/blog': {
         const { commit, message, expectedCommitRevision, ...command } = await readJson(request, AdminUpdateBlog)
         if (! await shouldCommit({ commit, message })) return admin.updateBlog(command)
@@ -325,14 +336,42 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const hash = commitHash(url.searchParams.get('hash'))
         return rewordCommit(await openGit(), hash, await readJson(request, AdminReword))
       }
-      case 'GET /api/v1/git/commit/plan': return (await pendingCommit(await openGit(), url.searchParams.get('post') ?? undefined)).plan
+      case 'GET /api/v1/git/commit/plan': {
+        const scope = commitScope(url)
+        const adapter = await openGit()
+        if (scope.type === 'blog') return (await prepareBlogCommit(adapter, await admin.getSnapshot(), scope.favicon)).plan
+        if (scope.type === 'asset') throw new HttpError(400, 'invalid_request', 'Review the asset in its blog or post plan')
+        return (await pendingCommit(adapter, scope.type === 'post' ? scope.id : undefined)).plan
+      }
       case 'POST /api/v1/git/commit': {
         const { expectedRevision, message } = await readJson(request, AdminCommit)
         const adapter = await openGit()
-        const postId = url.searchParams.get('post') ?? undefined
+        const scope = commitScope(url)
+        const stale = () => new HttpError(409, 'git_commit_plan_stale', 'Changes differ from the reviewed version')
+        if (scope.type === 'blog' || (scope.type === 'asset' && ! scope.post)) {
+          const snapshot = await admin.getSnapshot()
+          const prepared = await prepareBlogCommit(adapter, snapshot, scope.type === 'asset' ? scope.path : undefined)
+          if (expectedRevision !== prepared.plan.revision) throw stale()
+          if (! prepared.plan.branch) throw new HttpError(409, 'git_detached_head', 'Check out a branch before committing')
+          if (scope.type === 'blog') return prepared.commit(snapshot, message ?? options.commitMessage)
+          if (! prepared.plan.faviconChanged) throw stale()
+          return prepared.commitFavicon(message ?? options.commitMessage)
+        }
+        if (scope.type === 'asset') {
+          const review = async () => {
+            const { plan, status } = await pendingCommit(adapter, scope.post)
+            const asset = plan.assets?.find(file => file.path === scope.path)
+            if (! plan.branch || asset?.revision !== expectedRevision) throw stale()
+            return status
+          }
+          const status = await review()
+          const summary = message ?? options.commitMessage ?? `albaz: update ${scope.path}`
+          return adapter.commit([scope.path], summary, status, async () => { await review() })
+        }
+        const postId = scope.type === 'post' ? scope.id : undefined
         const reviewed = async () => {
           const current = await pendingCommit(adapter, postId)
-          if (current.plan.revision !== expectedRevision) throw new HttpError(409, 'git_commit_plan_stale', 'Changes differ from the reviewed version')
+          if (current.plan.revision !== expectedRevision) throw stale()
           return current
         }
         const { plan, status, partial, snapshot } = await reviewed()

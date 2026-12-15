@@ -6,8 +6,14 @@ import { useAdmin } from '../context'
 import { dependencyIssueLabels } from '../dependency-status'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from './IconButton.vue'
+import PendingAsset from './PendingAsset.vue'
 
-const props = defineProps<{ path: string, mediaType: ManifestMediaType, text: string, active: boolean, disabled?: boolean, postId?: string, savedPaths?: readonly string[], savedRevision?: string }>()
+const props = defineProps<{
+  path: string, mediaType: ManifestMediaType, text: string, active: boolean, disabled?: boolean, postId?: string,
+  savedPaths?: readonly string[], savedRevision?: string, pendingAssets: ReadonlyMap<string, { shared: boolean }>,
+  committing: string, commitDisabled: boolean,
+}>()
+const emit = defineEmits<{ commit: [path: string] }>()
 const model = defineModel<ContentDependency[]>()
 const { client, capabilities } = useAdmin()
 const { t, describeError } = useAdminI18n()
@@ -131,6 +137,11 @@ const scan = async () => {
       <li v-for="entry in deploymentRows" :key="entry.path" class="dependency-row editable-dependency">
         <div class="dependency-details">
           <code>{{ entry.path }}</code>
+          <template v-if="pendingAssets.has(entry.path)">
+            <span v-if="pendingAssets.get(entry.path)?.shared" class="dependency-source muted">{{ t('sharedAsset') }}</span>
+            <PendingAsset class="pending-dependency" :path="entry.path" :committing="committing === entry.path"
+              :disabled="busy || commitDisabled" @click="emit('commit', entry.path)" />
+          </template>
           <span v-if="entry.state" class="dependency-source" :class="entry.state === 'matches' ? 'clean' : entry.state === 'unsaved' ? 'muted' : 'dependency-warning'">
             {{ t(entry.state === 'matches' ? 'publicationDependencyMatches' : entry.state === 'unsaved' ? 'publicationDependencyUnsaved' : dependencyIssueLabels[entry.state]) }}
           </span>
@@ -160,4 +171,5 @@ const scan = async () => {
 .dependency-remove:hover:not(:disabled) { background: var(--accent-soft); }
 .dependencies .error { white-space: pre-wrap; }
 .dependency-warning { color: var(--warning); }
+.dependency-details .pending-dependency { min-height: 1.5rem; padding: 0 .25rem; font-size: inherit; }
 </style>

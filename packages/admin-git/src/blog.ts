@@ -37,8 +37,11 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
   if (! head) throw new GitAdapterError('git_manifest_invalid', 'Commit the initial manifest first')
   const { before, index, staged, project } = await manifestVersions(adapter, head)
   const file = favicon ? localFavicon(BlogFavicon.parse(favicon)) : undefined
+  if (file && [snapshot.manifest, before, index].some(value => value.posts.some(post => post.content.path === file))) {
+    throw new GitAdapterError('git_favicon_unsupported', 'Article content cannot be committed as an icon')
+  }
   const icon = file ? await iconChange(adapter, file, head) : undefined
-  const revision = revisionOf(JSON.stringify([branch, head, staged, file, icon?.current, icon?.staged]))
+  const revision = revisionOf(JSON.stringify([branch, head, staged, snapshot.manifest.blog, file, icon?.current, icon?.staged]))
   const plan = {
     revision, branch,
     settingsChanged: ! isDeepStrictEqual(before.blog, snapshot.manifest.blog),

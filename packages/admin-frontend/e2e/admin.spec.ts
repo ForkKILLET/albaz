@@ -924,6 +924,39 @@ test('commits only the favicon from its field heading without moving the input o
   expect(git('diff', '--name-only', 'HEAD^', 'HEAD')).toBe('two.svg')
 })
 
+test('commits declared assets from the dependency row and save menu without saving the article draft', async ({ page }) => {
+  const index = path.join(root, '@albaz/index.json')
+  const manifest = JSON.parse(await fs.readFile(index, 'utf8'))
+  const [welcome] = manifest.posts
+  const shared = { path: 'posts/common.typ', source: 'manual' }
+  welcome.content.dependencies = [shared, { path: 'posts/cover.png', source: 'auto' }]
+  manifest.posts.push({ ...welcome, title: 'Other', id: 'other', route: { path: 'other' },
+    content: { ...welcome.content, path: 'posts/other.md', dependencies: [shared] } })
+  await fs.copyFile(path.join(root, welcome.content.path), path.join(root, 'posts/other.md'))
+  await fs.writeFile(index, JSON.stringify(manifest))
+  seedGit()
+  await fs.writeFile(path.join(root, shared.path), 'common')
+  await fs.writeFile(path.join(root, 'posts/cover.png'), 'cover')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Welcome to Albaz' }).click()
+  const body = page.getByLabel('Article content')
+  await body.fill('unsaved body')
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  const dependencies = page.locator('.dependency-list')
+  await expect(dependencies.getByText('Shared · separate commit')).toBeVisible()
+  await dependencies.getByRole('button', { name: 'Commit only this file: posts/cover.png' }).click()
+  await expect(page.getByText(/Created local commit/)).toBeVisible()
+  expect(git('diff', '--name-only', 'HEAD^', 'HEAD')).toBe('posts/cover.png')
+  await page.getByRole('button', { name: 'Save options' }).click()
+  await page.locator('.pending-items').getByRole('button', { name: 'Commit only this file: posts/common.typ' }).click()
+  await expect.poll(() => git('diff', '--name-only', 'HEAD^', 'HEAD')).toBe(shared.path)
+  await expect(dependencies.getByText('Pending', { exact: true })).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Content', exact: true }).click()
+  await expect(body).toHaveValue('unsaved body')
+  expect(await fs.readFile(path.join(root, welcome.content.path), 'utf8')).not.toBe('unsaved body')
+  expect(git('status', '--porcelain')).toBe('')
+})
+
 test('previews default, local and hosted favicons without changing the admin icon', async ({ page }) => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17"><circle cx="8" cy="8" r="8"/></svg>'
   await fs.writeFile(path.join(root, '图 标.svg'), svg)

@@ -82,9 +82,14 @@ const moreActionsTrigger = useTemplateRef('moreActionsTrigger')
 const moreActionsPanelId = `${editorId}-more-actions`
 const retainedId = `${editorId}-retained`
 const pendingCommit = shallowRef<Awaited<ReturnType<typeof client.pendingCommit>>>()
-const pendingItems = computed(() => pendingCommit.value?.files.map(file => ({
-  label: file.path === MANIFEST_PATH ? t('postMetadata') : file.path, blocked: !! file.blocked,
-})))
+const assets = computed(() => new Map(pendingCommit.value?.assets?.map(asset => [asset.path, asset])))
+const pendingItems = computed(() => [
+  ...(pendingCommit.value?.files ?? []).map(file => ({
+    label: file.path === MANIFEST_PATH ? t('postMetadata') : file.path, blocked: !! file.blocked,
+    asset: assets.value.get(file.path)?.path,
+  })),
+  ...[...assets.value.values()].filter(asset => asset.shared).map(({ path }) => ({ label: path, asset: path, shared: true })),
+])
 const contentPathEdited = ref(false)
 const confirmDiscard = ref(false)
 const draftStatus = ref<'localDraftSaving' | 'localDraftSaved' | 'localDraftBackup' | 'localDraftTemporary' | 'sharedDraftConflict'>()
@@ -163,11 +168,16 @@ const refreshPendingCommit = async () => {
   catch (cause) { error.value = describeError(cause) }
 }
 
-const { run, committing } = useCommitFlow(busy, error, refreshPendingCommit)
+const { run, committing, activeFile, confirmingFile, requestFile, confirmFile } = useCommitFlow(busy, error, refreshPendingCommit)
+const commitAsset = (path: string) => {
+  const asset = assets.value.get(path)
+  if (! asset || ! id.value || ! pendingCommit.value?.branch || actionDisabled.value) return
+  requestFile(path, asset.revision, id.value)
+}
 const commitSaved = (message?: string) => {
   const plan = pendingCommit.value
   if (! id.value || ! plan || ! commitOnly.value || actionDisabled.value || ! checkCommit()) return
-  void run(() => client.commitPending({ expectedRevision: plan.revision, message }, id.value))
+  void run({ type: 'post', id: id.value }, plan.revision, message)
 }
 
 const load = async (discard = false) => {
@@ -539,7 +549,7 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
 const shortcuts = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (editing.value && ! saveActions.value?.confirming && ! immersiveSave.value?.confirming) void save()
+    if (editing.value && ! confirmingFile.value && ! saveActions.value?.confirming && ! immersiveSave.value?.confirming) void save()
   }
 }
 onMounted(() => {
@@ -583,7 +593,8 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
         :to="{ name: 'versions', query: { view: 'publish', post: id } }"
         @click="(busy || movingContent) && $event.preventDefault()">{{ t('reviewPostPublication') }}</RouterLink>
       <div v-if="editing" class="actions editor-save-actions">
-        <SaveActions ref="saveActions" :pending="pendingItems" :verb="localSaveVerb" :busy="busy" :committing="committing" :disabled="primaryDisabled"
+        <SaveActions ref="saveActions" :pending="pendingItems" :verb="localSaveVerb" :busy="busy && ! activeFile" :committing="committing && ! activeFile" :disabled="primaryDisabled"
+          :asset-disabled="actionDisabled || ! pendingCommit?.branch" @asset="commitAsset"
           :commit-only="commitOnly" :check-commit="checkCommit" @save="save" @commit="commitSaved" />
         <div v-if="id" ref="moreActions" class="more-actions"
           @keydown.esc="event => { if (moreActionsOpen) { event.stopPropagation(); event.preventDefault(); closeMoreActions(true) } }">
@@ -597,6 +608,9 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
       </div>
     </div>
   </div>
+  <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
+    <code>{{ confirmingFile.scope.path }}</code>
+  </CommitDialog>
   <CommitDialog v-if="confirmDiscard" :title="t('discardDraft')" :custom="false" @confirm="discardDraft" @cancel="confirmDiscard = false">
     <p>{{ t('confirmDraftDiscard') }}</p>
   </CommitDialog>
@@ -660,6 +674,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             <AppSelect v-else v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
           <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType" :active="activeTab === 'metadata'"
+            :pending-assets="assets" :committing="activeFile" :commit-disabled="actionDisabled || ! pendingCommit?.branch" @commit="commitAsset"
             :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" :post-id="id"
             :saved-paths="baseline.dependencies?.map(entry => entry.path)" :saved-revision="original?.manifestRevision" />
         </fieldset>

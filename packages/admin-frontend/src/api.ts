@@ -4,7 +4,7 @@ import type {
   PublicationConfirmation, PublicationPreview, PublicationResult, ValidationReport, VersionCommit, VersionCommitResult,
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
-import type { AdminCommitFavicon, BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
+import type { CommitScope, BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -54,7 +54,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
   const postPath = (id: string) => '/posts/' + encodeURIComponent(id)
   const diffPath = (id: string) => postPath(id) + '/diff?'
   const dependencyDeploymentPath = (id: string) => postPath(id) + '/dependencies/deployment'
-  const commitScope = (post?: string) => post === undefined ? '' : '?' + new URLSearchParams({ post })
+  const commitScope = (scope: CommitScope) => '?' + new URLSearchParams(scope)
   const history = <T extends VersionCommit>(path: string, cursor?: string) =>
     cachedGet<{ commits: T[], nextCursor: string | null }>(cursor ? `${path}?${new URLSearchParams({ cursor })}` : path)
   const clearHistory = (path: string) => {
@@ -113,12 +113,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     validate: () => json<ValidationReport>('/validate'),
     sync: (body: AdminSyncContent) => json<ContentSyncResult>('/sync', 'POST', body),
     blogCommitPlan: (favicon: string, signal: AbortSignal) =>
-      json<BlogCommitPlan>('/blog/commit-plan?' + new URLSearchParams({ favicon }), 'GET', undefined, signal),
-    commitFavicon: async (body: AdminCommitFavicon) => {
-      const result = await json<VersionCommitResult>('/blog/favicon/commit', 'POST', body)
-      refreshCommittedHistory(result)
-      return result
-    },
+      json<BlogCommitPlan>('/git/commit/plan' + commitScope({ type: 'blog', favicon }), 'GET', undefined, signal),
     updateBlog: async (body: AdminUpdateBlog) => {
       const result = await json<MutationResult>('/blog', 'PATCH', body)
       refreshCommittedHistory(result.gitCommit)
@@ -151,10 +146,10 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       return result
     },
     remoteHead: (refresh?: boolean) => cachedGet<RemoteVersionHead | null>('/git/remote-head', refresh),
-    pendingCommit: (post?: string) => json<PendingVersionCommit>('/git/commit/plan' + commitScope(post)),
-    commitPending: async (body: AdminCommit, post?: string) => {
-      const result = await json<VersionCommitResult>('/git/commit' + commitScope(post), 'POST', body)
-      refreshCommittedHistory(result, post)
+    pendingCommit: (post?: string) => json<PendingVersionCommit>('/git/commit/plan' + commitScope(post ? { type: 'post', id: post } : { type: 'all' })),
+    commitPending: async (scope: CommitScope, body: AdminCommit) => {
+      const result = await json<VersionCommitResult>('/git/commit' + commitScope(scope), 'POST', body)
+      refreshCommittedHistory(result, scope.type === 'post' ? scope.id : scope.type === 'asset' ? scope.post : undefined)
       return result
     },
     planPublish: (post?: string) => json<PublicationPreview>(post === undefined ? '/publish/plan' : '/publish/plan?' + new URLSearchParams({ post }), 'POST'),

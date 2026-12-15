@@ -30,8 +30,6 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/preview/image?path=<data-relative path>` | Binary PNG, JPEG, GIF, WebP or AVIF (at most 20 MiB). Add `&purpose=favicon` for SVG and ICO icons. Requires the same Bearer session; rejects hidden paths and symlinks leaving the data directory. |
 | GET | `/validate` | `ValidationReport` |
 | GET | `/status` | `ContentStatusReport` |
-| GET | `/blog/commit-plan` | Pending settings and favicon flags, branch and revision. Pass `favicon` to check a proposed data-relative icon (empty to clear). |
-| POST | `/blog/favicon/commit` | Commit only the reviewed icon file. Pass `favicon`, `expectedRevision` from the plan, and an optional `message`. Does not save or commit settings. |
 | PATCH | `/blog` | `AdminUpdateBlog` → mutation result. With `commit: true`, optionally pass the plan's `expectedCommitRevision`. Omit edits to commit saved settings or a replaced favicon. |
 | POST | `/posts` | `AdminCreatePost` → mutation result and new ID |
 | PATCH | `/posts/:id` | `AdminUpdatePost` → mutation result |
@@ -78,9 +76,14 @@ Send this to `PATCH /posts/:id`. Metadata-only changes do not require the conten
 
 Mutations support optional `commit: boolean` and `message: string` to override the configured auto-commit behavior. An explicit message enables committing unless `commit: false` is set. A successful commit appears in the mutation result as `gitCommit`.
 
-Settings commits through `/blog` include only the manifest's `blog` object and the current data-relative favicon. Other staged and unstaged edits, including article changes in the same manifest, are preserved. Missing or ignored icons can be saved locally with `commit: false`. Site-root paths and HTTP(S) URLs are references only; replacing an icon never deletes the old one.
+Settings commits through `/blog` or `type=blog` include only the manifest's `blog` object and the current data-relative favicon. Other staged and unstaged edits, including article changes in the same manifest, are preserved. Missing or ignored icons can be saved locally with `commit: false`. Site-root paths and HTTP(S) URLs are references only; replacing an icon never deletes the old one.
 
-For a separate commit after saving, read `/git/commit/plan`, then confirm with `expectedRevision` and an optional `message`. The server recalculates the reviewed plan and rejects a changed branch, HEAD, or pending file. It includes only the manifest, current local favicon, content paths, and declared dependencies referenced by the current or HEAD manifest. Article-scoped commits exclude dependencies shared with another article. Staged blog paths block the operation; unrelated paths in the index are preserved. The operation does not push.
+Use `GET /git/commit/plan` and `POST /git/commit` with a scope in the query string. POST requires `expectedRevision` and accepts a custom `message`. The server rechecks the scope and file versions before committing. No commit pushes to a remote.
+
+- `type=all` (default): review all managed files, including the current local icon. Staged managed files block this operation.
+- `type=blog`: review saved settings and the favicon. GET accepts a proposed `favicon` (empty to clear); use the plan revision for `PATCH /blog` when saving edits.
+- `type=post&id=…`: review one saved post, its body and exclusive dependencies. Metadata commits isolate the post by ID, preserving unrelated staged and unstaged fields. Shared assets appear in `assets` but not in `files`.
+- `type=asset&post=…&path=…` (POST): commit one dependency declared by that saved post using its entry's `assets[].revision`. Omit `post` for the reviewed favicon and use the blog plan revision. No settings or drafts are saved.
 
 ### Publication
 

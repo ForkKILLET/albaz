@@ -53,7 +53,7 @@ const commit = (message?: string) => {
   confirming.value = false
   if (! plan.value?.files.length || blocked.value) return
   const expectedRevision = plan.value.revision
-  void run(() => client.commitPending({ expectedRevision, message }))
+  void run({ type: 'all' }, expectedRevision, message)
 }
 
 onMounted(load)

@@ -85,7 +85,7 @@ const actions = useTemplateRef('actions')
 const plan = shallowRef<BlogCommitPlan>()
 const planError = shallowRef<UiMessage>()
 const faviconWarning = shallowRef<UiMessage>()
-const { committing, activeFile, confirmingFile, requestFile, confirmFile } = useCommitFlow(busy, error, () => { refreshKey.value++ })
+const { run, committing, activeFile, confirmingFile, requestFile, confirmFile } = useCommitFlow(busy, error, () => { refreshKey.value++ })
 const pendingItems = computed(() => [
   ...(plan.value?.settingsChanged ? [{ label: t('blogSettings') }] : []),
   ...(plan.value?.faviconChanged ? [{ label: favicon.value, asset: favicon.value }] : []),
@@ -149,7 +149,7 @@ const reload = async () => {
 const save = async (commit: boolean, summary?: string) => {
   if (! original.value || disabled.value || (commit && commitDisabled.value)) return
   const before = original.value.manifest.blog
-  committing.value = commitOnly.value
+  if (commitOnly.value && plan.value) return run({ type: 'blog' }, plan.value.revision, summary)
   busy.value = true
   error.value = undefined
   toast.value = undefined
@@ -172,7 +172,7 @@ const save = async (commit: boolean, summary?: string) => {
     const saved = { manifest: { ...original.value.manifest, blog }, revision: result.manifestRevision }
     snapshot.value = original.value = saved
     toast.value = result.gitCommit?.state === 'committed'
-      ? committing.value ? message('commitCreated', { hash: result.gitCommit.hash?.slice(0, 8) ?? '' }) : message('savedAndCommitted')
+      ? message('savedAndCommitted')
       : message('blogSettingsSaved')
     refreshKey.value++
   }
@@ -197,7 +197,7 @@ const commitIcon = () => {
   const expectedRevision = plan.value?.revision
   const path = favicon.value
   if (! expectedRevision || ! plan.value?.branch || ! plan.value.faviconChanged) return
-  requestFile(path, message => client.commitFavicon({ favicon: path, expectedRevision, message }))
+  requestFile(path, expectedRevision)
 }
 const shortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -254,7 +254,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
       </div>
     </form>
     <CommitDialog v-if="confirmingFile" :title="t('commitFile')" custom @confirm="confirmFile" @cancel="confirmingFile = undefined">
-      <code>{{ confirmingFile.path }}</code>
+      <code>{{ confirmingFile.scope.path }}</code>
     </CommitDialog>
   </section>
 </template>
