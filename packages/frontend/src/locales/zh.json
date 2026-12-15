@@ -3,6 +3,7 @@
   "postCount": "有 {count} 篇文章",
   "postCountInFolder": "{folder} 下有 {count} 篇文章",
   "filters": "筛选",
+  "clear": "清除",
   "activeFilters": "筛选（已启用 {count} 项）",
   "filterResults": "{total} 篇文章中有 {count} 篇符合条件",
   "resetFilters": "清除筛选",

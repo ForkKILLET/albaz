@@ -272,12 +272,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 .favicon-preview img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
 .footer-field { display: flex; flex-direction: column; font-size: .875rem; }
 .field-heading { display: flex; align-items: center; justify-content: space-between; min-height: 1.875rem; margin-bottom: .3rem; font-size: .875rem; }
-.field-action {
-  display: inline-flex; align-items: center; gap: .35rem; min-height: inherit;
-  padding: .2rem .5rem; border: 0; background: transparent; color: var(--link);
-}
-.field-action:hover:not(:disabled), .field-action[aria-expanded="true"] { background: var(--accent-soft); }
-@media (pointer: coarse) { .field-heading { min-height: 2.75rem; } }
 .footer-preview { --pane-height: 10rem; margin-top: .5rem; }
 textarea { font-family: ui-monospace, monospace; }
 </style>

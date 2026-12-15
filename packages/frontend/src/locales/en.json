@@ -3,6 +3,7 @@
   "postCount": "We have {count} posts.",
   "postCountInFolder": "We have {count} posts under {folder}",
   "filters": "Filters",
+  "clear": "Clear",
   "activeFilters": "Filters ({count} active)",
   "filterResults": "{count} of {total} posts match",
   "resetFilters": "Clear filters",
