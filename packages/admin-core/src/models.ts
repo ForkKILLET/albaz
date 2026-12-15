@@ -19,7 +19,7 @@ export interface CommitPostChanges {
 }
 
 export interface CommitChanges {
-  faviconPath?: string
+  singleAsset?: { path: string, favicon: boolean }
   posts: CommitPostChanges[]
   otherFiles: CommitFile[]
   manifest?: CommitFile

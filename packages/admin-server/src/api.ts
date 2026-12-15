@@ -8,7 +8,7 @@ import {
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import {
-  addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
+  addDeploymentDirections, assetMessage, blogDataCommitMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
   localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, preparePostCommit, rewordCommit, withGitCommit,
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
@@ -199,7 +199,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       plan.excluded.push(...plan.files.filter(file => shared.has(file.path)))
       plan.files = plan.files.filter(file => ! shared.has(file.path))
     }
-    if (postId === undefined && options.commitMessage === undefined) {
+    if (options.commitMessage === undefined && (postId === undefined || (plan.files.length === 1 && plan.assets?.some(asset => asset.path === plan.files[0].path)))) {
       plan.message = adapter.suggestPendingMessage(previous ? before : null, manifest, plan.files) ?? defaultMessage
     }
     const index = plan.files.find(file => file.path === MANIFEST_PATH)
@@ -359,13 +359,13 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         }
         if (scope.type === 'asset') {
           const review = async () => {
-            const { plan, status } = await pendingCommit(adapter, scope.post)
+            const { plan, status, snapshot } = await pendingCommit(adapter, scope.post)
             const asset = plan.assets?.find(file => file.path === scope.path)
             if (! plan.branch || asset?.revision !== expectedRevision) throw stale()
-            return status
+            return { status, favicon: localFavicon(snapshot.manifest.blog.favicon) === scope.path }
           }
-          const status = await review()
-          const summary = message ?? options.commitMessage ?? `albaz: update ${scope.path}`
+          const { status, favicon } = await review()
+          const summary = message ?? options.commitMessage ?? assetMessage(scope.path, favicon)
           return adapter.commit([scope.path], summary, status, async () => { await review() })
         }
         const postId = scope.type === 'post' ? scope.id : undefined

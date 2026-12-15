@@ -768,12 +768,14 @@ describe('local admin HTTP API', () => {
     const query = '?' + new URLSearchParams({ post: id })
     const plan = (await request('/git/commit/plan' + query)).body
     expect(plan.files.map((file: { path: string }) => file.path)).toEqual([cover])
+    expect(plan.message).toBe('albaz: update ' + cover)
     await fs.writeFile(path.join(data, cover), Buffer.of(254, 0))
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: plan.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
     const refreshed = (await request('/git/commit/plan' + query)).body
     expect(await request('/git/commit' + query, 'POST', { expectedRevision: refreshed.revision })).toMatchObject({ status: 200, body: { paths: [cover] } })
     const global = (await request('/git/commit/plan')).body
     expect(global.files.map((file: { path: string }) => file.path)).toEqual([shared])
+    expect(global.message).toBe('albaz: update ' + shared)
     expect(await request('/git/commit', 'POST', { expectedRevision: global.revision })).toMatchObject({ status: 200, body: { paths: [shared] } })
     const head = git(data, 'rev-parse', 'HEAD')
     expect(await request(`/git/commit/changes?hash=${head}`)).toMatchObject({ status: 200, body: { posts: [

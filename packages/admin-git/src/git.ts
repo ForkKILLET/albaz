@@ -391,9 +391,14 @@ export class GitAdapter implements VersionControlAdapter {
       })
       if (metadataChanged || changes.length) posts.push({ id, title: post.title, before, after, metadataChanged, files: changes })
     }
-    const icon = localFavicon(after?.blog.favicon)
-    return { posts, otherFiles: otherFiles.filter(file => ! assigned.has(file.path)), manifest, blog,
-      ...(icon && filesByPath.has(this.repoPath(icon)) ? { faviconPath: this.repoPath(icon) } : {}) }
+    const result: CommitChanges = { posts, otherFiles: otherFiles.filter(file => ! assigned.has(file.path)), manifest, blog }
+    if (after && otherFiles.length === 1) {
+      const path = this.dataPath(otherFiles[0].path)
+      const favicon = localFavicon(after.blog.favicon) === path
+      if (favicon || (after.posts.some(post => postDependencyPaths(post).includes(path))
+        && ! after.posts.some(post => post.content.path === path))) result.singleAsset = { path, favicon }
+    }
+    return result
   }
 
   async commitPatch(hash: string, file: string): Promise<string> {
