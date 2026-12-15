@@ -806,6 +806,7 @@ test('edits blog settings locally and preserves a conflicting draft', async ({ p
   await expect(favicon).toHaveAttribute('aria-invalid', 'true')
   await expect(settings.getByRole('button', { name: 'Save' })).toBeDisabled()
   await favicon.fill('/favicon.ico')
+  await expect(settings.getByText('Set a site URL in Deployment', { exact: false })).toBeVisible()
   await settings.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Blog settings saved locally.')).toBeVisible()
   await expect(settings.getByLabel('Blog title')).toHaveValue('Renamed blog')
@@ -816,6 +817,38 @@ test('edits blog settings locally and preserves a conflicting draft', async ({ p
   await settings.getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => JSON.parse(await fs.readFile(manifestPath, 'utf8')).blog).toEqual({ title: 'Renamed blog' })
   expect(git('rev-parse', 'HEAD')).toBe(head)
+})
+
+test('previews default, local and hosted favicons without changing the admin icon', async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17"><circle cx="8" cy="8" r="8"/></svg>'
+  await fs.writeFile(path.join(root, '图 标.svg'), svg)
+  await page.route('**/api/v1/settings', async route => {
+    const response = await route.fetch()
+    const settings = await response.json()
+    settings.config.deployment = { site: 'https://blog.example.org/subdir/' }
+    await route.fulfill({ response, json: settings })
+  })
+  await page.route('https://*.example.org/**', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  const field = page.getByLabel('Favicon', { exact: true })
+  const preview = page.getByRole('img', { name: 'Favicon preview' })
+  const defaultIcon = await page.locator('head link[rel="icon"]').getAttribute('href')
+  await expect(preview).toHaveAttribute('src', defaultIcon!)
+  await field.fill('图 标.svg')
+  await expect(preview).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(17)
+  await field.fill('missing.png')
+  await expect(page.getByText('Could not load the icon.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+  await field.fill('/my icon.svg')
+  await expect(preview).toHaveAttribute('src', 'https://blog.example.org/my%20icon.svg')
+  await field.fill('https://cdn.example.org/logo.svg?v=2')
+  await expect(preview).toHaveAttribute('src', 'https://cdn.example.org/logo.svg?v=2')
+  await expectAlbazFavicon(page)
+  await field.clear()
+  await expect(preview).toHaveAttribute('src', defaultIcon!)
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 })
 
 test('edits data, Git and Typst settings on separate tabs', async ({ page }) => {

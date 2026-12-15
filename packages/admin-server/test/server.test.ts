@@ -159,8 +159,17 @@ describe('local admin HTTP API', () => {
     expect(response.headers.get('content-type')).toBe('image/png')
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
     expect(Buffer.from(await response.arrayBuffer())).toEqual(image)
+    for (const [file, mime] of [['notes/logo.SVG', 'image/svg+xml'], ['notes/favicon.ico', 'image/x-icon']]) {
+      await fs.writeFile(path.join(data, file), image)
+      expect((await request(preview(file))).status).toBe(404)
+      const url = service.url + '/api/v1' + preview(file) + '&purpose=favicon'
+      const icon = await fetch(url, { headers: { Authorization: `Bearer ${service.token}` } })
+      expect(icon.headers.get('content-type')).toBe(mime)
+      expect(icon.headers.get('content-security-policy')).toContain('sandbox')
+    }
     for (const file of ['../outside.png', 'notes/outside.png', 'notes/not-an-image.png', 'notes/hello.md', '.git/secret.png', 'notes/missing.png']) {
       expect((await request(preview(file))).status).toBe(404)
+      expect((await request(preview(file) + '&purpose=favicon')).status).toBe(404)
     }
   })
 

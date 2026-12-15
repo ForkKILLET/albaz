@@ -27,7 +27,7 @@ All paths below are relative to `/api/v1`. Post IDs are stable manifest IDs, URL
 | GET | `/capabilities` | Workspace ID, Git, auto-commit, deployment and publication availability |
 | GET | `/snapshot` | `BlogSnapshot`: manifest and revision |
 | GET | `/posts/:id` | `PostSnapshot`: metadata, manifest revision and content |
-| GET | `/preview/image?path=<data-relative path>` | Binary PNG, JPEG, GIF, WebP or AVIF (at most 20 MiB). Requires the same Bearer session; rejects hidden paths and symlinks leaving the data directory. |
+| GET | `/preview/image?path=<data-relative path>` | Binary PNG, JPEG, GIF, WebP or AVIF (at most 20 MiB). Add `&purpose=favicon` for SVG and ICO icons. Requires the same Bearer session; rejects hidden paths and symlinks leaving the data directory. |
 | GET | `/validate` | `ValidationReport` |
 | GET | `/status` | `ContentStatusReport` |
 | PATCH | `/blog` | `AdminUpdateBlog` → mutation result |

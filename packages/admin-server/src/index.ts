@@ -100,7 +100,7 @@ export const startAdminServer = async (options: StartAdminServerOptions): Promis
         return
       }
       if (target.pathname === '/api/v1/preview/image' && request.method === 'GET') {
-        const { type, bytes } = await readPreviewImage(dataRoot, target.searchParams.get('path'))
+        const { type, bytes } = await readPreviewImage(dataRoot, target.searchParams.get('path'), target.searchParams.get('purpose') === 'favicon')
         response.setHeader('Content-Type', type)
         response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'")
         response.end(bytes)

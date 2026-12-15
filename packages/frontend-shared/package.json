@@ -12,6 +12,7 @@
       "import": "./dist/index.js"
     },
     "./style.css": "./src/style.css",
+    "./albaz.svg": "./src/albaz.svg",
     "./post-filters": "./src/post-filters.ts",
     "./typst": "./src/typst.ts",
     "./vite-typst": "./vite-typst.ts",

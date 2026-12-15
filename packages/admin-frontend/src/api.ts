@@ -103,8 +103,10 @@ export const createAdminClient = (token: string | (() => string), request: typeo
       const { compileTypstInBrowser } = await import('@albaz/frontend-shared/typst')
       return compileTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() })
     },
-    previewImage: async (path: string, signal: AbortSignal) => {
-      const response = await apiRequest('/preview/image?' + new URLSearchParams({ path }), 'GET', undefined, signal)
+    previewImage: async (path: string, signal: AbortSignal, purpose?: 'favicon') => {
+      const query = new URLSearchParams({ path })
+      if (purpose) query.set('purpose', purpose)
+      const response = await apiRequest('/preview/image?' + query, 'GET', undefined, signal)
       return response.ok ? response.blob() : undefined
     },
     status: () => json<ContentStatusReport>('/status'),

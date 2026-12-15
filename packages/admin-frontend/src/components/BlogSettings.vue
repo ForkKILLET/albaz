@@ -1,20 +1,66 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import type { BlogSnapshot } from '@albaz/admin-core/models'
 import { BlogFavicon } from '@albaz/schema'
+import defaultIcon from '@albaz/frontend-shared/albaz.svg'
 import { ApiError } from '../api'
 import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 import ContentPreview from './ContentPreview.vue'
+import AppIcon from './AppIcon.vue'
 
-const { client, snapshot, notice } = useAdmin()
+const { client, snapshot, notice, capabilities } = useAdmin()
 const { t, message, describeError } = useAdminI18n()
 const original = shallowRef<BlogSnapshot>()
 const title = ref('')
 const favicon = ref('')
+const faviconId = useId()
 const faviconHelp = useId()
 const invalidFavicon = computed(() => !! favicon.value && ! BlogFavicon.safeParse(favicon.value).success)
+const iconSrc = ref('')
+const iconError = ref<'faviconUnavailable' | 'faviconNeedsSite'>()
+let site: Promise<string | undefined> | undefined
+watch(favicon, (value, _, onCleanup) => {
+  iconSrc.value = value ? '' : defaultIcon
+  iconError.value = undefined
+  if (! value || invalidFavicon.value) return
+  const controller = new AbortController()
+  const { signal } = controller
+  let localUrl: string | undefined
+  const timer = setTimeout(async () => {
+    try {
+      if (/^https?:\/\//i.test(value)) {
+        iconSrc.value = value
+      }
+      else if (value.startsWith('/')) {
+        // The data endpoint can be hosted on a different origin from the blog.
+        if (capabilities.value?.projectSettings) site ??= client.projectSettings().then(settings => settings.config.deployment?.site)
+        const base = await site
+        if (signal.aborted) return
+        if (! base) iconError.value = 'faviconNeedsSite'
+        else iconSrc.value = new URL(value.split('/').map(encodeURIComponent).join('/'), base).href
+      }
+      else {
+        const blob = await client.previewImage(value, signal, 'favicon')
+        if (signal.aborted) return
+        if (! blob) iconError.value = 'faviconUnavailable'
+        else {
+          localUrl = URL.createObjectURL(blob)
+          iconSrc.value = localUrl
+        }
+      }
+    }
+    catch {
+      if (! signal.aborted) iconError.value = 'faviconUnavailable'
+    }
+  }, 300)
+  onCleanup(() => {
+    clearTimeout(timer)
+    controller.abort()
+    if (localUrl) URL.revokeObjectURL(localUrl)
+  })
+}, { immediate: true })
 const html = ref('')
 const preview = ref(false)
 const busy = ref(false)
@@ -90,11 +136,18 @@ const save = async () => {
     <form v-if="original" class="fields" @submit.prevent="save">
       <label>{{ t('blogTitle') }}<input v-model="title" required :disabled="busy" /></label>
       <div>
-        <label>{{ t('blogFavicon') }}
-          <input v-model.trim="favicon" placeholder="images/favicon.svg" spellcheck="false" :disabled="busy"
+        <label :for="faviconId">{{ t('blogFavicon') }}</label>
+        <div class="favicon-field">
+          <input :id="faviconId" v-model.trim="favicon" placeholder="images/favicon.svg" spellcheck="false" :disabled="busy"
             :aria-invalid="invalidFavicon || undefined" :aria-describedby="faviconHelp" />
-        </label>
-        <p :id="faviconHelp" :class="invalidFavicon ? 'error' : 'muted'">{{ t(invalidFavicon ? 'invalidFavicon' : 'faviconHelp') }}</p>
+          <span class="favicon-preview">
+            <AppIcon v-if="invalidFavicon || iconError" name="x" />
+            <img v-else-if="iconSrc" :key="iconSrc" :src="iconSrc" :alt="t('faviconPreview')" referrerpolicy="no-referrer"
+              @error="iconError = 'faviconUnavailable'" />
+            <AppIcon v-else name="ellipsis" :label="t('loading')" />
+          </span>
+        </div>
+        <p :id="faviconHelp" :class="invalidFavicon ? 'error' : 'muted'" aria-live="polite">{{ t(invalidFavicon ? 'invalidFavicon' : iconError ?? 'faviconHelp') }}</p>
       </div>
       <label>{{ t('footerHtml') }}<textarea v-model="html" rows="4" spellcheck="false" :disabled="busy" /></label>
       <div class="actions">
@@ -112,6 +165,13 @@ const save = async () => {
 </template>
 
 <style scoped>
+.favicon-field { display: flex; gap: .5rem; margin-top: .3rem; font-size: .875rem; }
+.favicon-field input { min-width: 0; flex: 1; }
+.favicon-preview {
+  display: grid; place-items: center; width: var(--control-height); height: var(--control-height);
+  border: 1px solid var(--border); border-radius: .3rem; background: var(--input); color: var(--muted);
+}
+.favicon-preview img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
 .footer-preview { --pane-height: 10rem; }
 textarea { font-family: ui-monospace, monospace; }
 </style>
