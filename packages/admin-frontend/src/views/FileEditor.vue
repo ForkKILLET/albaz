@@ -17,6 +17,7 @@ const { client, toast, commitOnSave } = useAdmin()
 const { t, n, message, describeError } = useAdminI18n()
 const file = shallowRef<RepositoryFile>()
 const text = ref('')
+const editorText = computed(() => text.value.replaceAll('\r\n', '\n'))
 const base = ref<string | null>(null)
 const error = shallowRef<UiMessage>()
 const busy = ref(false)
@@ -33,9 +34,11 @@ const savingDraft = ref(false)
 const draftError = shallowRef<UiMessage>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let writes = Promise.resolve()
-const flush = () => {
+const flush = (force = false) => {
+  if (! timer && ! force) return writes
+  savingDraft.value = true
   clearTimeout(timer)
-  if (! savingDraft.value) return writes
+  timer = undefined
   const value = dirty.value ? { text: text.value, base: base.value } : null
   writes = writes.then(async () => {
     try {
@@ -48,7 +51,6 @@ const flush = () => {
   })
   const pending = writes
   void pending.then(() => { if (writes === pending && ! timer) savingDraft.value = false })
-  timer = undefined
   return writes
 }
 const persist = () => {
@@ -71,7 +73,7 @@ const restore = (value: string) => {
   toast.value = message('historicalDraftReady')
 }
 const load = async (discard = false) => {
-  if (discard && dirty.value && ! window.confirm(t('fileDraftClear'))) return
+  if (discard && file.value && dirty.value && ! window.confirm(t('fileDraftClear'))) return
   busy.value = true
   error.value = undefined
   try {
@@ -98,12 +100,12 @@ const save = async (commit: boolean, summary?: string) => {
     busy.value = true
     error.value = undefined
     try {
-      await flush()
+      // Revalidate our draft revision even if autosave has already finished.
+      await flush(true)
       if (draftError.value) return
       file.value = await client.saveRepositoryFile(props.path, { expected: base.value, text: text.value })
       base.value = file.value.revision
-      savingDraft.value = true
-      await flush()
+      await flush(true)
       toast.value = message('saved')
     }
     catch (cause) {
@@ -179,7 +181,7 @@ onBeforeUnmount(() => {
       <p v-if="blocked" class="muted">{{ t('fileCommitBlocked') }}</p>
       <p v-if="draftError" role="alert" class="error">{{ draftError() }} <button @click="persist">{{ t('retry') }}</button></p>
       <template v-if="tab === 'fileEditor'">
-        <textarea :value="text" :aria-label="path" :readonly="busy" spellcheck="false" @input="edit(($event.target as HTMLTextAreaElement).value)" />
+        <textarea :value="editorText" :aria-label="path" :readonly="busy" spellcheck="false" @input="edit(($event.target as HTMLTextAreaElement).value)" />
         <div class="actions muted">
           <small>{{ t('editorHint', { count: n(text.length) }, text.length) }}</small>
           <small v-if="! draftError && (savingDraft || draft)">{{ t(savingDraft ? 'localDraftSaving' : 'localDraftSaved') }}</small>

@@ -2340,6 +2340,34 @@ test('previews new ignore rules in a searchable tree before saving', async ({ pa
   expect(await fs.readFile(path.join(root, '.gitignore'), 'utf8')).toBe('*.tmp\n*.md\n')
 })
 
+test('preserves concurrent ignore drafts and the insertion point in CRLF files', async ({ page, context }) => {
+  const file = path.join(root, '.gitignore')
+  await fs.writeFile(file, 'first\r\nlast\r\n')
+  seedGit()
+  const open = async (tab: typeof page) => {
+    await tab.goto(launchUrl)
+    await tab.getByRole('link', { name: 'Settings', exact: true }).click()
+    await tab.getByRole('link', { name: 'Git', exact: true }).click()
+    await tab.getByRole('link', { name: /\.gitignore$/ }).filter({ hasText: /^\.gitignore$/ }).click()
+    return tab.getByRole('textbox', { name: '.gitignore', exact: true })
+  }
+  const editor = await open(page)
+  await editor.fill('change\nlast\n')
+  await expect(page.getByText('Draft saved on this machine')).toBeVisible()
+  const tab = await context.newPage()
+  const other = await open(tab)
+  await other.press('Control+Home')
+  await other.pressSequentially('abc')
+  await expect(other).toHaveValue('abcchange\nlast\n')
+  await expect(tab.getByText('Draft saved on this machine')).toBeVisible()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText(/The shared draft changed elsewhere/)).toBeVisible()
+  expect(await fs.readFile(file, 'utf8')).toBe('first\r\nlast\r\n')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Reload', exact: true }).click()
+  await expect(editor).toHaveValue('abcchange\nlast\n')
+})
+
 test('edits repository files with drafts, disk conflict review and independent commits', async ({ page }) => {
   const file = path.join(root, '.gitignore')
   await fs.writeFile(file, '*.bak\r\n')
