@@ -67,20 +67,35 @@ summary {
   cursor: pointer;
 }
 summary::-webkit-details-marker { display: none; }
-summary::before, .disclosure::before {
-  content: '';
-  display: inline-block;
-  inline-size: .45em;
-  block-size: .45em;
-  margin-inline: .15em .65em;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  vertical-align: .13em;
-  transform: rotate(-45deg);
-  color: var(--link);
-  flex: none;
+summary, .disclosure {
+  position: relative;
+  padding-inline-start: 1.75rem;
+  min-block-size: 1.5rem;
 }
-details[open] > summary::before, .disclosure[aria-expanded="true"]::before { transform: translateY(-.1em) rotate(45deg); }
+summary::before, .disclosure::before, summary::after, .disclosure::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: .75rem;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+summary::before, .disclosure::before {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+}
+summary:is(:hover, :focus-visible)::before, .disclosure:is(:hover, :focus-visible)::before {
+  background: var(--accent-soft);
+}
+summary::after, .disclosure::after {
+  inline-size: .5rem;
+  block-size: .5rem;
+  border: solid var(--link);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateX(-15%) rotate(-45deg);
+}
+details[open] > summary::after, .disclosure[aria-expanded="true"]::after { transform: translateY(-15%) rotate(45deg); }
 
 .search-field, .tag-editor label { display: flex; flex-direction: column; gap: .3rem; font-size: .875rem; min-width: 0; }
 .filter-input, .filter-button {

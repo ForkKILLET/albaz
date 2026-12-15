@@ -84,7 +84,7 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
         <thead><tr><th scope="col">{{ t('metadataField') }}</th><th scope="col">{{ t('diffBefore') }}</th><th scope="col">{{ t('diffAfter') }}</th></tr></thead>
         <tbody><tr v-for="row in rows" :key="row.key">
           <th scope="row">
-            <button v-if="row.key === 'content.revision'" type="button" class="hash-toggle" :aria-expanded="showHash" @click="showHash = ! showHash">
+            <button v-if="row.key === 'content.revision'" type="button" class="disclosure hash-toggle" :aria-expanded="showHash" @click="showHash = ! showHash">
               {{ t('metadataContentRevision') }}
             </button>
             <span v-else class="field-name">{{ Object.hasOwn(labels, row.key) ? t(labels[row.key as keyof typeof labels]) : row.key }}</span>
@@ -130,16 +130,14 @@ const json = (value?: Metadata) => value && JSON.stringify(value, null, 2) + '\n
 .metadata-changes { gap: .45rem; margin-block: .25rem; }
 table { width: 100%; border-collapse: collapse; text-align: start; font-size: .875rem; }
 .diff-heading { justify-content: space-between; }
-.disclosure { min-height: 1.75rem; border: 0; padding: 0; background: transparent; text-align: start; overflow-wrap: anywhere; }
+.disclosure { min-height: 1.75rem; border: 0; padding-block: 0; padding-inline-end: 0; background: transparent; text-align: start; overflow-wrap: anywhere; }
 .diff-modes { --group-control-height: 1.75rem; }
 .diff-modes button { padding: .2rem .55rem; font-size: .8rem; }
 th, td { vertical-align: top; border-block-end: 1px solid var(--border); padding: .35rem .5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 th:first-child { width: 1%; }
 thead th:not(:first-child) { width: 50%; }
 .field-name, .hash-toggle { display: inline-block; inline-size: max-content; max-inline-size: clamp(4rem, 18vw, 10rem); overflow-wrap: anywhere; }
-.hash-toggle { border: 0; background: transparent; color: var(--link); min-height: 0; padding: 0; font-weight: inherit; text-align: start; }
-.hash-toggle::after { content: ''; display: inline-block; inline-size: .4em; block-size: .4em; margin-inline-start: .45em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; vertical-align: .15em; transform: rotate(-45deg); }
-.hash-toggle[aria-expanded="true"]::after { transform: translateY(-.1em) rotate(45deg); }
+.hash-toggle { color: var(--link); min-height: 1.5rem; font-weight: inherit; }
 thead { color: var(--muted); }
 .diff-from { background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .diff-to { background: color-mix(in srgb, var(--success) 13%, transparent); }

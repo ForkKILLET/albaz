@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -17,6 +17,16 @@ let liveBody: Buffer
 let liveCover: Buffer | undefined
 const watchConfig = (root: string) => path.join(root, 'watch.config.json')
 const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trimEnd()
+const expectDisclosureHover = async (toggle: Locator) => {
+  await toggle.hover()
+  const circle = await toggle.evaluate(element => {
+    const style = getComputedStyle(element, '::before')
+    return { radius: style.borderRadius, background: style.backgroundColor, width: style.width, height: style.height }
+  })
+  expect(circle.radius).toBe('50%')
+  expect(circle.width).toBe(circle.height)
+  expect(circle.background).not.toBe('rgba(0, 0, 0, 0)')
+}
 const seedGit = () => {
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 'Albaz Test')
@@ -662,6 +672,7 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   const blog = batch.getByRole('region', { name: 'Blog', exact: true })
   const blogToggle = blog.getByRole('button', { name: 'Blog', exact: true })
   await expect(blog.getByRole('table')).toBeVisible()
+  await expectDisclosureHover(blogToggle)
   await blogToggle.click()
   await expect(blogToggle).toHaveAttribute('aria-expanded', 'false')
   await expect(blog.getByRole('table')).toBeHidden()
@@ -684,6 +695,7 @@ test('reviews a focused post in a multi-post reviewed publication without saving
   const content = firstGroup.getByRole('region', { name: 'Content diff', exact: true })
   await expect(content.locator('summary').getByText('posts/welcome.md', { exact: true })).toBeVisible()
   await expect(content.locator('summary').first()).toHaveCSS('list-style-type', 'none')
+  await expectDisclosureHover(content.locator('summary').first())
   expect(requests).toHaveLength(1)
   await json.press('Enter')
   await expect(json).toHaveAttribute('aria-pressed', 'true')
@@ -1762,11 +1774,7 @@ test('navigates import directories and returns focus to the directory left behin
   await expect(dialog.getByRole('button', { name: 'Up one level' })).toHaveCount(0)
   const expandPosts = row('posts').getByRole('button', { name: 'Expand posts' })
   const collapsePosts = row('posts').getByRole('button', { name: 'Collapse posts' })
-  const circle = expandPosts.locator('span')
-  const idleBackground = await circle.evaluate(element => getComputedStyle(element).backgroundColor)
-  await expandPosts.hover()
-  await expect(circle).toHaveCSS('border-radius', '50%')
-  await expect(circle).not.toHaveCSS('background-color', idleBackground)
+  await expectDisclosureHover(expandPosts)
   await expandPosts.click()
   await expect(node('posts')).toHaveAttribute('aria-expanded', 'true')
   await expect(node('posts')).toHaveAttribute('aria-selected', 'false')

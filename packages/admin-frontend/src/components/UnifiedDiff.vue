@@ -24,9 +24,8 @@ const digits = computed(() => {
 <template>
   <div v-if="sections?.length" class="unified-diff" role="region" :aria-label="label" :style="{ '--diff-digits': digits }">
     <template v-for="(section, index) in sections" :key="index">
-      <button v-if="section.folded" type="button" class="diff-fold" :aria-expanded="expanded.has(index)" :aria-controls="`${id}-${index}`"
+      <button v-if="section.folded" type="button" class="diff-fold disclosure" :aria-expanded="expanded.has(index)" :aria-controls="`${id}-${index}`"
         @click="expanded.has(index) ? expanded.delete(index) : expanded.add(index)">
-        <span class="fold-arrow" aria-hidden="true"></span>
         {{ t(expanded.has(index) ? 'diffHideContext' : 'diffShowContext', { count: n(section.lines.length) }, section.lines.length) }}
       </button>
       <div :id="section.folded ? `${id}-${index}` : undefined" :hidden="section.folded && ! expanded.has(index)">
@@ -74,14 +73,12 @@ const digits = computed(() => {
 .diff-marker { color: var(--diff-tone, var(--muted)); }
 .diff-note { color: var(--muted); font-style: italic; }
 .diff-fold {
-  display: flex; align-items: center; gap: .55rem; width: 100%; padding: .4rem .7rem;
+  width: 100%; padding: .4rem .7rem .4rem 2.25rem;
   color: var(--link); background: color-mix(in srgb, var(--color-primary) 10%, var(--input));
   border: 0; border-radius: 0; text-align: start; font-size: .85rem;
 }
-.diff-fold:hover { background: color-mix(in srgb, var(--color-primary) 18%, var(--input)); }
+.diff-fold::before, .diff-fold::after { inset-inline-start: 1.25rem; }
 .diff-fold:focus-visible { outline-offset: -2px; }
-.fold-arrow { width: .45rem; height: .45rem; flex: none; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.diff-fold[aria-expanded="true"] .fold-arrow { transform: rotate(225deg); }
 .raw-patch { padding: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .raw-diff summary { cursor: pointer; }
 .raw-diff[open] summary { margin-block-end: .5rem; }
