@@ -9,6 +9,7 @@ import { useAdminI18n, type UiMessage } from '../i18n'
 import IconButton from '../components/IconButton.vue'
 import SaveActions from '../components/SaveActions.vue'
 import UnifiedDiff from '../components/UnifiedDiff.vue'
+import IgnorePreview from '../components/IgnorePreview.vue'
 
 const props = defineProps<{ path: string, fromWorkspace: boolean }>()
 const { client, toast, commitOnSave } = useAdmin()
@@ -20,7 +21,7 @@ const error = shallowRef<UiMessage>()
 const busy = ref(false)
 const immersive = ref(false)
 const actions = useTemplateRef('actions')
-const tabs = ['fileEditor', 'fileDiff'] as const
+const tabs = ['fileEditor', 'fileDiff', 'preview'] as const
 const tab = ref<typeof tabs[number]>('fileEditor')
 const conflict = computed(() => file.value && base.value !== file.value.revision)
 const dirty = computed(() => text.value !== file.value?.text || conflict.value)
@@ -178,6 +179,7 @@ onBeforeUnmount(() => {
           <small v-if="! draftError && (savingDraft || draft)">{{ t(savingDraft ? 'localDraftSaving' : 'localDraftSaved') }}</small>
         </div>
       </template>
+      <IgnorePreview v-else-if="tab === 'preview'" :key="file.revision ?? ''" :path="path" :text="text" />
       <UnifiedDiff v-else-if="text !== file.text" :label="t('fileDiff')" :before="file.text" :after="text" />
       <p v-else class="muted">{{ t('noVersionDifferences') }}</p>
     </template>

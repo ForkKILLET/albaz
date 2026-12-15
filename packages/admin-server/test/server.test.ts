@@ -558,6 +558,26 @@ describe('local admin HTTP API', () => {
     expect(link).not.toContain('ignored content')
   })
 
+  it('previews ignore rules with Git including parent rules, exceptions and tracked files without writes', async () => {
+    git(root, 'init', '-q', '-b', 'main')
+    await fs.writeFile(path.join(root, '.gitignore'), '*.log\n')
+    await fs.writeFile(path.join(data, 'notes/.gitignore'), 'old.txt\n')
+    for (const file of ['old.txt', 'new.txt', 'keep.txt', 'trace.log']) await fs.writeFile(path.join(data, 'notes', file), '')
+    git(root, 'add', 'data/notes/hello.md')
+    const before = git(root, 'status', '--porcelain', '-uall')
+    const preview = await request('/git/file/preview?path=notes/.gitignore', 'POST', {
+      text: '*\n!.gitignore\n!old.txt\n!keep.txt\n!trace.log\n',
+    })
+    expect(preview).toMatchObject({ status: 200, body: {
+      ignored: ['notes/new.txt', 'notes/other.md'], included: ['notes/old.txt', 'notes/trace.log'], tracked: ['notes/hello.md'],
+    } })
+    expect(git(root, 'status', '--porcelain', '-uall')).toBe(before)
+    expect(await fs.readFile(path.join(data, 'notes/.gitignore'), 'utf8')).toBe('old.txt\n')
+    expect((await request('/git/file/preview?path=.gitignore', 'POST', { text: '*.txt\n' })).body.ignored)
+      .toEqual(['notes/keep.txt', 'notes/new.txt'])
+    expect((await request('/git/file/preview?path=notes/hello.md', 'POST', { text: '*' })).status).toBe(400)
+  })
+
   it('edits repository files with independent private drafts and checks disk revisions', async () => {
     initGit()
     const file = '/git/file?path=notes/.gitignore'

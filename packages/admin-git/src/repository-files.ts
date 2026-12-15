@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { revisionOf, withWriteLock } from '@albaz/admin-core'
-import type { RepositoryFile, WriteRepositoryFile } from '@albaz/schema'
+import { ManifestRelativePath, type RepositoryFile, type WriteRepositoryFile } from '@albaz/schema'
 import { isRepositoryFile } from './blog-files'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
@@ -25,7 +25,7 @@ export const repositoryTarget = async (adapter: GitAdapter, file: string) => {
   return { target, stat }
 }
 
-export const listRepositoryFiles = async (adapter: GitAdapter) => {
+export const listRepositoryFiles = async (adapter: GitAdapter, candidates?: string[]) => {
   const paths: string[] = []
   const directories: string[] = []
   const queue = ['']
@@ -35,6 +35,7 @@ export const listRepositoryFiles = async (adapter: GitAdapter) => {
     directories.push(dir)
     for (const entry of entries) {
       const file = path.posix.join(dir, entry.name)
+      if (candidates && entry.isFile() && ManifestRelativePath.safeParse(file).success) candidates.push(file)
       if (entry.isFile() && isRepositoryFile(file)) paths.push(file)
       if (entry.isDirectory() && entry.name.toLowerCase() !== '.git' && isRepositoryFile(file + '/.gitignore')) queue.push(file)
     }

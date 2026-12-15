@@ -5,7 +5,7 @@ import type {
 } from '@albaz/admin-core/models'
 import type { AdminApiError, AdminCapabilities, AdminCommit, AdminCreatePost, AdminImportPost, AdminMoveContent, AdminProjectSettings, AdminPublish, AdminRemovePost, AdminReword, AdminSyncContent, AdminUpdateBlog, AdminUpdateProject, AdminUpdatePost, ManifestMediaType } from '@albaz/schema'
 import type { CommitScope, BlogCommitPlan, DraftKey, DraftRecord, DraftWrite } from '@albaz/schema'
-import type { RepositoryFiles, RepositoryFile, WriteRepositoryFile, TextDraftRecord, TextDraftWrite } from '@albaz/schema'
+import type { IgnoreRulePreview, RepositoryFiles, RepositoryFile, WriteRepositoryFile, TextDraftRecord, TextDraftWrite } from '@albaz/schema'
 
 export class ApiError extends Error {
   readonly status: number
@@ -135,6 +135,8 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     commitPatch: (hash: string, file: string) => cachedGet<{ patch: string }>('/git/commit/changes?' + new URLSearchParams({ hash, file })),
     workspacePatch: (file: string) => json<{ patch: string }>('/git/workspace/patch?' + new URLSearchParams({ file })),
     repositoryFiles: () => json<RepositoryFiles>('/git/files'),
+    previewIgnoreRules: (path: string, text: string) =>
+      json<IgnoreRulePreview>('/git/file/preview?' + new URLSearchParams({ path }), 'POST', { text }),
     repositoryFile: (path: string) => json<RepositoryFile>('/git/file?' + new URLSearchParams({ path })),
     saveRepositoryFile: (path: string, input: WriteRepositoryFile) =>
       json<RepositoryFile>('/git/file?' + new URLSearchParams({ path }), 'PUT', input),

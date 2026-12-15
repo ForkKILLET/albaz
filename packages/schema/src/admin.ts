@@ -6,7 +6,13 @@ const id = z.string().min(1)
 const revision = { expectedManifestRevision: ContentRevision }
 const commit = { commit: z.boolean().optional(), message: z.string().trim().min(1).optional() }
 
-export const WriteRepositoryFile = z.strictObject({ expected: ContentRevision.nullable(), text: z.string() })
+export const PreviewIgnoreRules = z.strictObject({ text: z.string() })
+export interface IgnoreRulePreview {
+  ignored: string[]
+  included: string[]
+  tracked: string[]
+}
+export const WriteRepositoryFile = PreviewIgnoreRules.extend({ expected: ContentRevision.nullable() })
 export type WriteRepositoryFile = z.infer<typeof WriteRepositoryFile>
 export interface RepositoryFile {
   path: string

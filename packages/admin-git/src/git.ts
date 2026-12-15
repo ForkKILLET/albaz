@@ -15,7 +15,7 @@ import { assetMessage, isRepositoryFile, localFavicon } from './blog-files'
 
 const execute = promisify(execFile)
 
-export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal, input?: string | Buffer, index?: string): Promise<Buffer> => {
+export const git = async (cwd: string, args: readonly string[], signal?: AbortSignal, input?: string | Buffer, index?: string, gitDir?: string): Promise<Buffer> => {
   // Resolve the repository from the data directory, not an inherited Git index.
   const env = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' }
   if (signal) Object.assign(env, { GIT_TERMINAL_PROMPT: '0' })
@@ -23,6 +23,7 @@ export const git = async (cwd: string, args: readonly string[], signal?: AbortSi
     delete (env as NodeJS.ProcessEnv)[key]
   }
   if (index) Object.assign(env, { GIT_INDEX_FILE: index })
+  if (gitDir) Object.assign(env, { GIT_DIR: gitDir, GIT_WORK_TREE: cwd })
   const execution = execute('git', [...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), '-C', cwd, ...args], {
     env, signal, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024,
   })
@@ -91,12 +92,13 @@ export class GitAdapter implements VersionControlAdapter {
     return path.posix.relative(this.scope, repoPath)
   }
 
-  async pathsMatchingIgnoreRules(paths: readonly string[]): Promise<Set<string>> {
+  async pathsMatchingIgnoreRules(paths: readonly string[], previewRoot?: string): Promise<Set<string>> {
     if (! paths.length) return new Set()
     // The picker uses ignore rules for visibility even when a file is tracked.
     const input = paths.map(file => `./${this.repoPath(file)}\0`).join('')
     try {
-      const output = await git(this.root, ['check-ignore', '--no-index', '-z', '--stdin'], undefined, input)
+      const gitDir = previewRoot ? await this.text(['rev-parse', '--absolute-git-dir']) : undefined
+      const output = await git(previewRoot ?? this.root, ['check-ignore', '--no-index', '-z', '--stdin'], undefined, input, undefined, gitDir)
       return new Set(output.toString('utf8').split('\0').filter(Boolean).map(file => this.dataPath(file.slice(2))))
     }
     catch (cause) {

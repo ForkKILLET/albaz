@@ -2288,6 +2288,28 @@ test('restores a historical article as a draft without changing its current path
   expect(git('rev-parse', 'HEAD^')).toBe(head)
 })
 
+test('previews new ignore rules in a searchable tree before saving', async ({ page }) => {
+  seedGit()
+  await fs.writeFile(path.join(root, 'posts/test.tmp'), 'temp')
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Git', exact: true }).click()
+  await page.getByRole('link', { name: 'New .gitignore' }).click()
+  await page.getByRole('textbox', { name: '.gitignore', exact: true }).fill('*.tmp\n*.md\n')
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(page.getByRole('button', { name: 'Newly ignored 1' })).toBeVisible()
+  const tree = page.getByRole('tree')
+  await tree.getByText('posts').click()
+  await tree.getByText('posts').click()
+  await expect(tree.getByText('test.tmp')).toBeVisible()
+  await page.getByRole('button', { name: /Already tracked/ }).click()
+  await expect(page.getByText(/Git will continue tracking/)).toBeVisible()
+  await expect(fs.stat(path.join(root, '.gitignore'))).rejects.toMatchObject({ code: 'ENOENT' })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Newly ignored 0' })).toBeVisible()
+  expect(await fs.readFile(path.join(root, '.gitignore'), 'utf8')).toBe('*.tmp\n*.md\n')
+})
+
 test('edits repository files with drafts, disk conflict review and independent commits', async ({ page }) => {
   const file = path.join(root, '.gitignore')
   await fs.writeFile(file, '*.bak\r\n')

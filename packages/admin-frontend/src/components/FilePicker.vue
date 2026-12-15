@@ -16,10 +16,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [path: string] }>()
 defineSlots<{
-  options(): unknown
-  'file-suffix'(props: { path: string }): unknown
+  options?(): unknown
+  'file-suffix'?(props: { path: string }): unknown
   empty(props: { searching: boolean }): unknown
-  actions(props: { selection?: 'directory' | 'file', confirm: () => void }): unknown
+  actions?(props: { selection?: 'directory' | 'file', confirm: () => void }): unknown
 }>()
 const query = ref('')
 const browsePath = ref('')

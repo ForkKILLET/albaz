@@ -20,8 +20,8 @@ import type { AdminCapabilities, AdminProjectSettings } from '@albaz/schema'
 
 import { version as serverVersion } from '../package.json'
 import { openTextDraftStore } from '@albaz/admin-core'
-import { isRepositoryFile, listRepositoryFiles, readRepositoryFile, saveRepositoryFile } from '@albaz/admin-git'
-import { TextDraftWrite, WriteRepositoryFile } from '@albaz/schema'
+import { isRepositoryFile, listRepositoryFiles, previewIgnoreRules, readRepositoryFile, saveRepositoryFile } from '@albaz/admin-git'
+import { PreviewIgnoreRules, TextDraftWrite, WriteRepositoryFile } from '@albaz/schema'
 import { HttpError } from './errors'
 import { decodeId, readJson, readLimit } from './request'
 
@@ -316,6 +316,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
       case 'GET /api/v1/git/status': return (await openGit()).status()
       case 'GET /api/v1/git/files': return { ...await listRepositoryFiles(await openGit()), drafts: await (await fileDrafts()).keys() }
       case 'GET /api/v1/git/file': return readRepositoryFile(await openGit(), managedPath(url))
+      case 'POST /api/v1/git/file/preview': return previewIgnoreRules(await openGit(), managedPath(url), (await readJson(request, PreviewIgnoreRules)).text)
       case 'PUT /api/v1/git/file': return saveRepositoryFile(await openGit(), managedPath(url), await readJson(request, WriteRepositoryFile))
       case 'GET /api/v1/git/file/draft': return (await fileDrafts()).read(managedPath(url))
       case 'PUT /api/v1/git/file/draft': return (await fileDrafts()).write(managedPath(url), await readJson(request, TextDraftWrite))
