@@ -864,7 +864,7 @@ test('shares save options with blog settings and commits local favicon replaceme
   await options.click()
   await page.getByRole('checkbox', { name: 'Custom commit message' }).uncheck()
   await commit.click()
-  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('albaz: update blog settings')
+  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('albaz: update blog favicon')
   expect(git('diff', '--name-only', 'HEAD^', 'HEAD')).toBe('logo.svg')
   const head = git('rev-parse', 'HEAD')
   const title = page.getByLabel('Blog title')

@@ -404,10 +404,11 @@ describe('local admin HTTP API', () => {
     await fs.writeFile(path.join(data, icon), 'two')
     const pending = (await request('/blog/commit-plan')).body
     expect(pending).toMatchObject({ settingsChanged: false, faviconChanged: true })
-    expect((await request('/git/commit/plan')).body.files).toContainEqual(expect.objectContaining({ path: icon }))
+    const global = (await request('/git/commit/plan')).body
+    expect(global.files).toContainEqual(expect.objectContaining({ path: icon }))
     await fs.writeFile(path.join(data, icon), 'three')
     expect(await patch({ expectedCommitRevision: pending.revision })).toMatchObject({ status: 409, body: { error: { code: 'git_commit_plan_stale' } } })
-    expect(await patch({ message: 'New logo' })).toMatchObject({ body: { gitCommit: { message: 'New logo', paths: [icon] } } })
+    expect(await patch({})).toMatchObject({ body: { gitCommit: { message: 'albaz: update blog favicon', paths: [icon] } } })
     expect(git(data, 'show', 'HEAD:' + icon)).toBe('three')
     expect(await patch({ commit: false, favicon: '/site.ico' })).toMatchObject({ status: 200 })
     expect((await request('/blog/commit-plan')).body).toMatchObject({ settingsChanged: true, faviconChanged: false })
@@ -435,6 +436,19 @@ describe('local admin HTTP API', () => {
     expect(git(data, 'show', ':' + index)).toBe(staged)
     expect(await snapshot()).toEqual(current)
     expect(await plan()).toMatchObject({ settingsChanged: true, faviconChanged: false })
+  })
+
+  it('suggests the same message for the same favicon across commit scopes', async () => {
+    initGit()
+    const icon = 'logo.svg'
+    const patch = async (favicon?: string) => request('/blog', 'PATCH', {
+      expectedManifestRevision: (await snapshot()).revision, favicon, commit: true,
+    })
+    await fs.writeFile(path.join(data, icon), 'first')
+    expect((await patch(icon)).body.gitCommit.message).toBe('albaz: update blog settings')
+    await fs.writeFile(path.join(data, icon), 'second')
+    expect((await request('/git/commit/plan')).body.message).toBe('albaz: update blog favicon')
+    expect((await patch()).body.gitCommit.message).toBe('albaz: update blog favicon')
   })
 
   it('allows saving locally when Git cannot include the favicon', async () => {

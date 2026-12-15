@@ -8,7 +8,7 @@ import {
 } from '@albaz/admin-core'
 import type { AdminService, ResolveDeploymentEndpoint } from '@albaz/admin-core'
 import {
-  addDeploymentDirections, blogDataCommitMessage, blogSettingsMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
+  addDeploymentDirections, blogDataCommitMessage, GitAdapter, GitAdapterError, GitCommitError, GitPublishAdapter,
   localFavicon, planCommitReword, postUpdateCommitMessage, prepareBlogCommit, rewordCommit, withGitCommit,
 } from '@albaz/admin-git'
 import type { GitCommitMessage, GitPublishOptions } from '@albaz/admin-git'
@@ -247,7 +247,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const prepared = await prepareBlogCommit(await openGit(), await admin.getSnapshot(), favicon)
         if (expectedRevision !== prepared.plan.revision) throw new HttpError(409, 'git_commit_plan_stale', 'The branch or favicon changed')
         if (! prepared.plan.faviconChanged) throw new HttpError(409, 'git_no_changes', 'No pending local favicon')
-        return prepared.commitFavicon(message ?? options.commitMessage ?? 'albaz: update blog favicon')
+        return prepared.commitFavicon(message ?? options.commitMessage)
       }
       case 'PATCH /api/v1/blog': {
         const { commit, message, expectedCommitRevision, ...command } = await readJson(request, AdminUpdateBlog)
@@ -264,7 +264,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         try {
           const saved = await admin.getSnapshot()
           if (saved.revision !== result.manifestRevision) throw new HttpError(409, 'git_commit_plan_stale', 'The index changed after saving')
-          const gitCommit = await prepared.commit(saved, message ?? options.commitMessage ?? blogSettingsMessage)
+          const gitCommit = await prepared.commit(saved, message ?? options.commitMessage)
           return { ...result, gitCommit }
         }
         catch (cause) {

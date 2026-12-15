@@ -7,6 +7,7 @@ import { MANIFEST_PATH } from '@albaz/schema'
 import type { ManifestPostV1, ManifestV1 } from '@albaz/schema'
 import { GitAdapterError } from './errors'
 import type { GitAdapter } from './git'
+import { blogSettingsMessage, faviconMessage } from './blog-files'
 
 export class GitCommitError extends GitAdapterError {
   readonly result: MutationResult
@@ -30,6 +31,10 @@ const articleCommitAction = (before?: ManifestPostV1, after?: ManifestPostV1): s
 }
 
 export const suggestCommitMessage = (changes: CommitChanges): string | null => {
+  if (! changes.posts.length && changes.otherFiles.every(file => file.path === changes.faviconPath)) {
+    if (changes.blog) return blogSettingsMessage
+    if (changes.otherFiles.length) return faviconMessage
+  }
   if (! changes.blog && ! changes.manifest && ! changes.posts.length) return null
   if (changes.blog || changes.posts.length !== 1 || changes.otherFiles.length) {
     const actions = changes.posts.map(post => `- ${articleCommitAction(post.before, post.after)}`)

@@ -7,8 +7,8 @@ import { git, type GitAdapter } from './git'
 import { GitAdapterError } from './errors'
 import { commitPartial, indexEntry, type PartialFile } from './partial'
 
-export const blogSettingsMessage = 'albaz: update blog settings'
-export const localFavicon = (value?: string) => value && ! /^(?:https?:\/\/|\/)/i.test(value) ? value : undefined
+import { blogSettingsMessage, faviconMessage, localFavicon } from './blog-files'
+
 const stale = () => new GitAdapterError('git_commit_plan_stale', 'The branch, settings or favicon changed. Review them before committing.')
 
 const readIndexManifest = async (adapter: GitAdapter, hash: string) => {
@@ -65,7 +65,7 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
     })
     return { state: 'committed', hash, message, paths }
   }
-  const commit = async (saved: BlogSnapshot, message: string): Promise<VersionCommitResult> => {
+  const commit = async (saved: BlogSnapshot, message?: string): Promise<VersionCommitResult> => {
     const { blog } = saved.manifest
     if (localFavicon(blog.favicon) !== file) throw stale()
     const files: PartialFile[] = []
@@ -85,7 +85,7 @@ export const prepareBlogCommit = async (adapter: GitAdapter, snapshot: BlogSnaps
         staged: isDeepStrictEqual({ ...index, blog }, committed) ? bytes : serializeManifest({ ...index, blog }),
       })
     }
-    return commitFiles(message, files, saved)
+    return commitFiles(message ?? (files.length ? blogSettingsMessage : faviconMessage), files, saved)
   }
-  return { plan, commit, commitFavicon: (message: string) => commitFiles(message, []) }
+  return { plan, commit, commitFavicon: (message = faviconMessage) => commitFiles(message, []) }
 }

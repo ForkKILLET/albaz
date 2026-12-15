@@ -11,6 +11,7 @@ import type { ManifestPostV1 } from '@albaz/schema'
 import type { CommitChanges, CommitFile } from '@albaz/admin-core/models'
 import { GitAdapterError } from './errors'
 import { suggestCommitMessage } from './mutation'
+import { localFavicon } from './blog-files'
 
 const execute = promisify(execFile)
 
@@ -390,7 +391,9 @@ export class GitAdapter implements VersionControlAdapter {
       })
       if (metadataChanged || changes.length) posts.push({ id, title: post.title, before, after, metadataChanged, files: changes })
     }
-    return { posts, otherFiles: otherFiles.filter(file => ! assigned.has(file.path)), manifest, blog }
+    const icon = localFavicon(after?.blog.favicon)
+    return { posts, otherFiles: otherFiles.filter(file => ! assigned.has(file.path)), manifest, blog,
+      ...(icon && filesByPath.has(this.repoPath(icon)) ? { faviconPath: this.repoPath(icon) } : {}) }
   }
 
   async commitPatch(hash: string, file: string): Promise<string> {

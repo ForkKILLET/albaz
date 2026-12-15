@@ -19,6 +19,7 @@ export interface CommitPostChanges {
 }
 
 export interface CommitChanges {
+  faviconPath?: string
   posts: CommitPostChanges[]
   otherFiles: CommitFile[]
   manifest?: CommitFile
