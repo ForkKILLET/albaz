@@ -531,12 +531,29 @@ describe('local admin HTTP API', () => {
     expect(plan.files).toEqual([])
     expect(plan.excluded).toHaveLength(3)
     expect(plan.excluded.every((file: object) => ! ('patch' in file))).toBe(true)
-    await fs.writeFile(path.join(data, '.env'), 'private')
-    await fs.writeFile(path.join(data, '@albaz/private'), 'private')
-    await fs.symlink(path.join(data, '.env'), path.join(data, 'alias'))
-    for (const file of ['notes', 'notes/hello.md', '../outside', '.env', '@albaz/private', 'alias']) {
+    for (const file of ['notes', 'notes/hello.md', '../outside', '.git/config', 'notes/.git/HEAD']) {
       expect(await patch(file)).toMatchObject({ status: 409 })
     }
+  })
+
+  it('previews dotfiles and other Git-visible files but not ignored files or symlink targets', async () => {
+    await fs.writeFile(path.join(data, '.tracked'), 'original')
+    initGit()
+    await fs.writeFile(path.join(data, '.gitignore'), '.tracked\n.env\n')
+    await fs.writeFile(path.join(data, '.tracked'), 'changed')
+    await fs.writeFile(path.join(data, '.env'), 'ignored content')
+    await fs.writeFile(path.join(data, '@albaz/other#1'), 'extra')
+    await fs.symlink('.env', path.join(data, 'alias'))
+    const patch = (file: string) => request('/git/workspace/patch?' + new URLSearchParams({ file }))
+    const plan = (await request('/git/commit/plan')).body
+    expect(plan.excluded.map((file: { path: string }) => file.path).sort()).toEqual(['.gitignore', '.tracked', '@albaz/other#1', 'alias'])
+    expect((await patch('.gitignore')).body.patch).toContain('+.env')
+    expect((await patch('.tracked')).body.patch).toContain('+changed')
+    expect((await patch('@albaz/other#1')).body.patch).toContain('+extra')
+    expect((await patch('.env')).status).toBe(409)
+    const link = (await patch('alias')).body.patch
+    expect(link).toContain('+.env')
+    expect(link).not.toContain('ignored content')
   })
 
   it('commits a reviewed set of blog files and leaves unrelated staged changes alone', async () => {

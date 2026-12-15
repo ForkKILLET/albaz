@@ -231,26 +231,40 @@ export class GitAdapter implements VersionControlAdapter {
     }
   }
 
-  async workspacePatch(path: string): Promise<string> {
-    // A status entry is not permission to preview a private file or an entire directory.
-    if (! ContentDependency.shape.path.safeParse(path).success) {
-      throw new GitAdapterError('git_path_invalid', 'Only public data files can be previewed')
+  async workspacePatch(name: string): Promise<string> {
+    // Git status, not the public content schema, defines the workspace file list.
+    const parts = name.split('/')
+    if (parts.some(part => ! part || part === '.' || part === '..' || part.toLowerCase() === '.git')) {
+      throw new GitAdapterError('git_path_invalid', 'Invalid workspace path')
     }
     const status = await this.status()
-    const file = status.files.find(entry => entry.path === path)
+    const file = status.files.find(entry => entry.path === name)
     if (! file) throw new GitAdapterError('git_file_missing', 'This file is no longer in the workspace changes')
-    await this.assertFilePath(path)
+    // Git diffs a symlink itself. Never traverse it or let --no-index compare a directory.
+    let target = this.dataRoot
+    for (const [index, part] of parts.entries()) {
+      target = path.join(target, part)
+      try {
+        const stat = await fs.lstat(target)
+        const valid = index === parts.length - 1 ? stat.isFile() || stat.isSymbolicLink() : stat.isDirectory()
+        if (! valid) throw new GitAdapterError('git_path_invalid', 'Expected a workspace file')
+      }
+      catch (cause) {
+        if (isAbsent(cause)) break // Deleted file or parent.
+        throw cause
+      }
+    }
     return this.worktreePatch(status, file)
   }
 
   private async worktreePatch(status: GitStatus, file: GitFileStatus): Promise<string> {
     // Include unchanged lines so the review UI can expand the context without rereading the file.
     const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--unified=33554432']
-    const repoPath = this.repoPath(file.path)
+    const repoPath = path.posix.join(this.scope, file.path)
     if (! ['?', 'A'].includes(file.worktree) && status.head) {
       return (await this.run(['diff', ...flags, status.head, '--', repoPath])).toString('utf8')
     }
-    try { return (await git(this.root, ['diff', '--no-index', ...flags, '--', '/dev/null', repoPath])).toString('utf8') }
+    try { return (await git(this.root, ['diff', '--no-index', ...flags, '--', '/dev/null', './' + repoPath])).toString('utf8') }
     catch (cause) {
       // --no-index exits 1 when the comparison has differences.
       if (exitCodeIs(cause, 1) && typeof cause === 'object' && cause !== null && 'stdout' in cause && Buffer.isBuffer(cause.stdout)) {
