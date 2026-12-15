@@ -62,7 +62,9 @@ watch(favicon, (value, _, onCleanup) => {
   })
 }, { immediate: true })
 const html = ref('')
+const footerId = useId()
 const preview = ref(false)
+const showPreview = computed(() => preview.value && !! html.value.trim())
 const busy = ref(false)
 const stale = ref(false)
 const error = shallowRef<UiMessage>()
@@ -149,11 +151,16 @@ const save = async () => {
         </div>
         <p :id="faviconHelp" :class="invalidFavicon ? 'error' : 'muted'" aria-live="polite">{{ t(invalidFavicon ? 'invalidFavicon' : iconError ?? 'faviconHelp') }}</p>
       </div>
-      <label>{{ t('footerHtml') }}<textarea v-model="html" rows="4" spellcheck="false" :disabled="busy" /></label>
-      <div class="actions">
-        <button type="button" :disabled="! html.trim()" :aria-pressed="preview" @click="preview = ! preview">{{ t('preview') }}</button>
+      <div class="footer-field">
+        <div class="footer-heading">
+          <label :for="footerId">{{ t('footerHtml') }}</label>
+          <button type="button" class="preview-toggle" :disabled="! html.trim()" :aria-expanded="showPreview" @click="preview = ! preview">
+            <AppIcon name="eye" />{{ t('preview') }}
+          </button>
+        </div>
+        <textarea :id="footerId" v-model="html" rows="4" spellcheck="false" :disabled="busy" />
+        <ContentPreview v-if="showPreview" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       </div>
-      <ContentPreview v-if="preview && html.trim()" class="footer-preview" :text="html" media-type="text/html" :label="t('footerPreview')" />
       <p v-if="error" class="error" role="alert">{{ error() }}</p>
       <div class="actions">
         <button type="submit" class="primary" :disabled="! canSave">{{ t(busy ? 'saving' : 'save') }}</button>
@@ -172,6 +179,14 @@ const save = async () => {
   border: 1px solid var(--border); border-radius: .3rem; background: var(--input); color: var(--muted);
 }
 .favicon-preview img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
-.footer-preview { --pane-height: 10rem; }
+.footer-field { display: flex; flex-direction: column; font-size: .875rem; }
+.footer-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; }
+.preview-toggle {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 1.875rem;
+  padding: .2rem .5rem; border: 0; background: transparent; color: var(--link);
+}
+.preview-toggle:hover:not(:disabled), .preview-toggle[aria-expanded="true"] { background: var(--accent-soft); }
+@media (pointer: coarse) { .preview-toggle { min-height: 2.75rem; } }
+.footer-preview { --pane-height: 10rem; margin-top: .5rem; }
 textarea { font-family: ui-monospace, monospace; }
 </style>
