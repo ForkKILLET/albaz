@@ -76,7 +76,7 @@ watch(() => [props.text, props.mediaType, props.contentPath, props.typstRenderer
       await new Promise<void>(resolve => { timeout = setTimeout(resolve, 300); signal.addEventListener('abort', () => resolve(), { once: true }) })
       if (signal.aborted) return
       if (renderer === 'svg') {
-        const result = await client.previewTypstSvg(draftPath, text, capabilities.value?.typstFonts)
+        const result = await client.previewTypstSvg(draftPath, text, capabilities.value?.typstFonts, capabilities.value?.typstPackageEndpoint)
         if (signal.aborted) return
         resources.value = result.reads
         if (result.svg === undefined) throw new Error(result.error ?? 'Typst compilation failed')

@@ -1,4 +1,4 @@
-import { ManifestRelativePath } from '@albaz/schema'
+import { DEFAULT_TYPST_PACKAGE_ENDPOINT, ManifestRelativePath } from '@albaz/schema'
 import { TypstSnippet } from '@myriaddreamin/typst.ts/contrib/snippet'
 import { FetchAccessModel } from '@myriaddreamin/typst.ts/fs/fetch'
 import { FetchPackageRegistry } from '@myriaddreamin/typst.ts/fs/package'
@@ -101,9 +101,14 @@ class BlogFiles extends FetchAccessModel {
 
 class BlogPackages extends FetchPackageRegistry {
   private files: BlogFiles
-  constructor(files: BlogFiles) {
+  private endpoint: string
+  constructor(files: BlogFiles, endpoint = DEFAULT_TYPST_PACKAGE_ENDPOINT) {
     super(files)
     this.files = files
+    this.endpoint = endpoint
+  }
+  override resolvePath(spec: Parameters<FetchPackageRegistry['resolvePath']>[0]) {
+    return new URL(`preview/${encodeURIComponent(spec.name)}-${encodeURIComponent(spec.version)}.tar.gz`, this.endpoint).href
   }
   override pullPackageData(spec: Parameters<FetchPackageRegistry['pullPackageData']>[0]) {
     this.files.report?.({ stage: 'dependency', path: `@${spec.namespace}/${spec.name}:${spec.version}` })
@@ -115,7 +120,7 @@ class BlogPackages extends FetchPackageRegistry {
 
 let state: ReturnType<typeof open> | undefined
 let queue = Promise.resolve()
-const open = (key: string, files: BlogFiles, fonts: string[], resources: TypstResources, update: () => void) => {
+const open = (key: string, files: BlogFiles, fonts: string[], resources: TypstResources, update: () => void, packageEndpoint?: string) => {
   const instance = new TypstSnippet()
   const engine = trackDownload('engine', resources, update)(compilerWasm)
   const renderer = trackDownload('renderer', resources, update)(rendererWasm)
@@ -150,7 +155,7 @@ const open = (key: string, files: BlogFiles, fonts: string[], resources: TypstRe
     ],
   })
   instance.setRendererInitOptions({ getModule: () => renderer })
-  instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.withPackageRegistry(new BlogPackages(files)))
+  instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.withPackageRegistry(new BlogPackages(files, packageEndpoint)))
   const compilerReady = Promise.all([instance.getCompiler(), engine, fontsReady]).then(([compiler]) => compiler)
   const rendererReady = Promise.all([instance.getRenderer(), renderer]).then(() => {
     resources.renderer.ready = true
@@ -173,11 +178,11 @@ const preload = async (files: BlogFiles, dependencies: string[], resources: Typs
 }
 
 self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
-  const { id, endpoint, path, fonts = [], dependencies = [], draft } = data
+  const { id, endpoint, path, fonts = [], dependencies = [], draft, packageEndpoint } = data
   queue = queue.then(async () => {
     const authorization = draft?.authorization
     if (authorization && new URL(endpoint).origin !== self.location.origin) throw new Error('Expected a same-origin Typst preview endpoint')
-    const key = JSON.stringify([endpoint, fonts, authorization])
+    const key = JSON.stringify([endpoint, fonts, authorization, packageEndpoint])
     const cached = state?.key === key ? state : undefined
     const files = cached?.files ?? new BlogFiles(endpoint, { fullyCached: true })
     files.main = path
@@ -193,7 +198,7 @@ self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
       if (preparing) files.report?.({ stage: 'prepare', resources })
     }
     update()
-    const session = cached ?? open(key, files, fonts, resources, update)
+    const session = cached ?? open(key, files, fonts, resources, update, packageEndpoint)
     const compile = async () => {
       const [compiler] = await Promise.all([session.compilerReady, draft ? undefined : preload(files, dependencies, resources, update)])
       preparing = false

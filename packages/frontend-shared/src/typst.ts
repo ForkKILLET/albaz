@@ -38,6 +38,7 @@ export interface TypstRequest {
   endpoint: string
   fonts?: string[]
   dependencies?: string[]
+  packageEndpoint?: string
   draft?: TypstDraft
 }
 
@@ -60,15 +61,16 @@ const run = (input: TypstRequest, report?: ProgressHandler): Promise<TypstBrowse
   const id = nextId++
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject, report })
-    worker!.postMessage({ ...input, id, endpoint: new URL(input.endpoint, location.href).href })
+    const packageEndpoint = input.packageEndpoint && new URL(input.packageEndpoint.replace(/\/?$/, '/'), document.baseURI).href
+    worker!.postMessage({ ...input, id, packageEndpoint, endpoint: new URL(input.endpoint, location.href).href })
   })
 }
 
-export const compileTypstInBrowser = (path: string, endpoint: string, fonts?: string[], draft?: TypstDraft, report?: ProgressHandler) =>
-  run({ path, endpoint, fonts, draft }, report)
+export const compileTypstInBrowser = (path: string, endpoint: string, fonts?: string[], draft?: TypstDraft, report?: ProgressHandler, packageEndpoint?: string) =>
+  run({ path, endpoint, fonts, draft, packageEndpoint }, report)
 
-export const renderTypstInBrowser = async (path: string, endpoint: string, fonts?: string[], report?: ProgressHandler, dependencies?: string[]): Promise<string> => {
-  const { svg, error } = await run({ path, endpoint, fonts, dependencies }, report)
+export const renderTypstInBrowser = async (path: string, endpoint: string, fonts?: string[], report?: ProgressHandler, dependencies?: string[], packageEndpoint?: string): Promise<string> => {
+  const { svg, error } = await run({ path, endpoint, fonts, dependencies, packageEndpoint }, report)
   if (svg === undefined) throw new Error(error ?? 'Typst compilation failed')
   return svg
 }

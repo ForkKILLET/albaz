@@ -55,6 +55,8 @@ pnpm dev:frontend
 
 默认在构建或导出时用本机 Typst（0.15 或更新版本）编译，正文或依赖变化后需要重新生成站点产物。也可以设置 `typst.render: browser`，让浏览器按需渲染；此时正文、导入文件和图片都需要随数据发布。
 
+浏览器渲染和 Admin SVG 预览默认从 Typst 官方源下载外部包。可在「设置 → Typst」或 `typst.packages.endpoint` 指定镜像，例如 `https://cdn.example.org/typst/`。镜像须提供 `preview/包名-版本.tar.gz` 并允许跨域读取。相对路径按当前站点解析，需自行部署镜像；此设置不影响本机 Typst CLI。
+
 ## 文档与限制
 
 - [管理界面](packages/admin-frontend/README.md)：编辑、导入、版本和发布。

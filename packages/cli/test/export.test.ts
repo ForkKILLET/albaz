@@ -82,12 +82,13 @@ describe('export runtime config', () => {
 typst:
   render: browser
   fonts: [fonts/text.otf]
+  packages: { endpoint: ./packages }
 `)
     await exportSite()
     expect(JSON.parse(await fs.readFile(path.join('dist', RUNTIME_CONFIG_PATH), 'utf8'))).toEqual({
       version: 1,
       dataEndpoint: 'https://example.test/blog',
-      typst: { render: 'browser', fonts: ['fonts/text.otf'] },
+      typst: { render: 'browser', fonts: ['fonts/text.otf'], packages: { endpoint: './packages' } },
     })
   })
 

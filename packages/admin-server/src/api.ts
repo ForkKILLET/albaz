@@ -118,6 +118,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
     return { workspaceId, serverVersion, cliVersion: options.cliVersion,
       autoCommit: autoCommit(current.settings), git, deployment: !! current.resolve, deploymentUrl: current.url, publish: git && !! current.publish,
       typstFonts: current.settings?.config.typst?.fonts,
+      typstPackageEndpoint: current.settings?.config.typst?.packages?.endpoint,
       ...(options.projectEditor ? { projectSettings: true } : {}) }
   }
   const projectSettings = async (): Promise<AdminProjectSettings> => {

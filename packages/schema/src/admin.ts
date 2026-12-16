@@ -200,6 +200,7 @@ export interface AdminCapabilities {
   deploymentUrl?: string
   projectSettings?: boolean
   typstFonts?: string[]
+  typstPackageEndpoint?: string
   publish: boolean
 }
 
