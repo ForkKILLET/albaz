@@ -15,6 +15,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ commit: [path: string] }>()
 const model = defineModel<ContentDependency[]>()
+const packages = defineModel<string[]>('packages')
 const { client, capabilities } = useAdmin()
 const { t, describeError } = useAdminI18n()
 const input = ref('')
@@ -93,11 +94,12 @@ const scan = async () => {
   error.value = undefined
   scanned.value = false
   try {
-    const { paths } = await client.scanDependencies(props.path, props.mediaType, props.text, controller.signal)
+    const { paths, packages: found } = await client.scanDependencies(props.path, props.mediaType, props.text, controller.signal)
     if (controller.signal.aborted) return
     const manual = candidates.value.filter(entry => entry.source === 'manual')
     const kept = new Set(manual.map(entry => entry.path))
     setEntries([...manual, ...paths.filter(path => ! kept.has(path)).map(path => ({ path, source: 'auto' as const }))])
+    if (found) packages.value = found.length ? found : undefined
     scanned.value = true
   }
   catch (cause) { if (! controller.signal.aborted) error.value = describeError(cause) }
@@ -153,6 +155,12 @@ const scan = async () => {
           @click="setEntries(candidates.filter(candidate => candidate.path !== entry.path))" />
       </li>
     </ul>
+    <template v-if="mediaType === 'text/typst' && packages?.length">
+      <span>{{ t('typstPackages') }}</span>
+      <ul class="dependency-list">
+        <li v-for="spec in packages" :key="spec" class="dependency-row"><code>{{ spec }}</code></li>
+      </ul>
+    </template>
   </div>
 </template>
 

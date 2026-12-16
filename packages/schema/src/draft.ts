@@ -1,5 +1,5 @@
 import z from 'zod'
-import { ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath, type ManifestPostV1 } from './manifest'
+import { ContentDependencies, ContentRevision, ManifestMediaType, ManifestRelativePath, TypstPackages, type ManifestPostV1 } from './manifest'
 
 export const DraftKey = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('new') }),
@@ -22,6 +22,7 @@ const DraftMetadata = z.strictObject({
   contentPath: z.string(),
   mediaType: ManifestMediaType,
   dependencies: ContentDependencies.optional(),
+  typstPackages: TypstPackages.optional(),
 })
 export const ArticleDraft = z.strictObject({
   draft: DraftMetadata.extend({ text: z.string() }),
@@ -53,4 +54,5 @@ export const metadataForDraft = (post: ManifestPostV1): z.infer<typeof DraftMeta
   title: post.title, summary: post.summary, tags: [...post.tags], routePath: post.route.path,
   contentPath: post.content.path, mediaType: post.content.mediaType,
   ...(post.content.dependencies?.length ? { dependencies: post.content.dependencies } : {}),
+  ...(post.content.typst?.packages?.length ? { typstPackages: post.content.typst.packages } : {}),
 })

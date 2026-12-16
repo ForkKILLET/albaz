@@ -11,6 +11,7 @@ export interface PostDraft {
   mediaType: ManifestMediaType
   text: string
   dependencies?: ContentDependency[]
+  typstPackages?: string[]
 }
 
 export const emptyDraft = (): PostDraft => ({
@@ -28,8 +29,8 @@ export const restorePostDraft = (current: PostDraft, historical: Pick<PostSnapsh
 
 export const draftChanges = ({ text: beforeText, ...before }: PostDraft, { text: afterText, ...after }: PostDraft) => ({
   content: beforeText !== afterText,
-  metadata: JSON.stringify({ ...before, dependencies: before.dependencies ?? [] })
-    !== JSON.stringify({ ...after, dependencies: after.dependencies ?? [] }),
+  metadata: JSON.stringify({ ...before, dependencies: before.dependencies ?? [], typstPackages: before.typstPackages ?? [] })
+    !== JSON.stringify({ ...after, dependencies: after.dependencies ?? [], typstPackages: after.typstPackages ?? [] }),
 })
 
 export const createCommand = (revision: string, draft: PostDraft): AdminCreatePost => ({
@@ -37,6 +38,7 @@ export const createCommand = (revision: string, draft: PostDraft): AdminCreatePo
   tags: draft.tags, routePath: draft.routePath,
   content: { path: draft.contentPath, mediaType: draft.mediaType, text: draft.text },
   ...(draft.dependencies?.length ? { dependencies: draft.dependencies } : {}),
+  ...(draft.typstPackages?.length ? { typstPackages: draft.typstPackages } : {}),
 })
 
 export const updateCommand = (snapshot: PostSnapshot, draft: PostDraft): AdminUpdatePost => {
@@ -47,6 +49,7 @@ export const updateCommand = (snapshot: PostSnapshot, draft: PostDraft): AdminUp
   if (JSON.stringify(before.tags) !== JSON.stringify(draft.tags)) patch.tags = draft.tags
   if (before.routePath !== draft.routePath) patch.routePath = draft.routePath
   if (JSON.stringify(before.dependencies ?? []) !== JSON.stringify(draft.dependencies ?? [])) patch.dependencies = draft.dependencies ?? []
+  if (JSON.stringify(before.typstPackages ?? []) !== JSON.stringify(draft.typstPackages ?? [])) patch.typstPackages = draft.typstPackages ?? []
   if (before.text !== draft.text || before.mediaType !== draft.mediaType) {
     patch.content = { text: draft.text, ...(before.mediaType !== draft.mediaType ? { mediaType: draft.mediaType } : {}) }
   }

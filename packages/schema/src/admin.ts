@@ -1,5 +1,5 @@
 import z from 'zod'
-import { BlogFavicon, BlogFooter, ContentDependencies, ContentDependency, ContentRevision, ManifestMediaType, ManifestRelativePath } from './manifest'
+import { BlogFavicon, BlogFooter, ContentDependencies, ContentDependency, ContentRevision, ManifestMediaType, ManifestRelativePath, TypstPackages } from './manifest'
 import { TypstConfig } from './runtime'
 
 const id = z.string().min(1)
@@ -65,6 +65,7 @@ const newPost = {
   tags: z.array(z.string()),
   routePath: ManifestRelativePath,
   dependencies: ContentDependencies.optional(),
+  typstPackages: TypstPackages.optional(),
   createdAt: z.iso.datetime({ offset: true }).optional(),
 }
 export const AdminCreatePost = z.strictObject({
@@ -95,6 +96,7 @@ export const AdminUpdatePost = z.strictObject({
     tags: z.array(z.string()).optional(),
     routePath: ManifestRelativePath.optional(),
     dependencies: ContentDependencies.optional(),
+    typstPackages: TypstPackages.optional(),
     content: z.strictObject({ text: z.string(), mediaType: ManifestMediaType.optional() }).optional(),
   }),
 })

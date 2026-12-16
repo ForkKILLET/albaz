@@ -2686,6 +2686,35 @@ test('keeps raw HTML preview isolated and supports a narrow light-mode layout', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
 })
 
+test('saves scanned Typst packages separately and removes stale entries on rescan', async ({ page }) => {
+  const spec = '@preview/demo:0.1.0'
+  let packages = [spec]
+  await page.route('**/api/v1/dependencies/scan', route => route.fulfill({ json: { paths: [], packages } }))
+  await page.goto(launchUrl)
+  await page.getByRole('link', { name: 'New post', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Packages')
+  await page.getByLabel('Route path').fill('demo')
+  await page.getByRole('combobox', { name: 'Media type' }).click()
+  await page.getByRole('option', { name: 'Typst', exact: true }).click()
+  const scan = page.getByRole('button', { name: 'Scan dependencies' })
+  await scan.click()
+  await expect(page.getByText(spec)).toBeVisible()
+  await page.getByRole('button', { name: 'Create post', exact: true }).click()
+  await expect(page).toHaveURL(/#\/post\/demo$/)
+  const saved = async () => JSON.parse(await fs.readFile(path.join(root, '@albaz/index.json'), 'utf8')).posts.find(
+    (post: { title: string }) => post.title === 'Packages').content
+  expect((await saved()).typst.packages).toEqual(packages)
+  expect((await saved()).dependencies).toBeUndefined()
+  await page.reload()
+  await page.getByRole('tab', { name: 'Metadata' }).click()
+  await expect(page.getByText(spec)).toBeVisible()
+  packages = []
+  await scan.click()
+  await expect(page.getByText(spec)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => (await saved()).typst).toBeUndefined()
+})
+
 test('previews a new Typst draft and writes the source only on creation', async ({ page }) => {
   test.skip(spawnSync('typst', ['compile', '--features', 'html', '--format', 'html', '-', '-'], { input: '= Test' }).status !== 0, 'Typst CLI with HTML support not installed')
   const file = path.join(root, 'drafts/sample.typ')

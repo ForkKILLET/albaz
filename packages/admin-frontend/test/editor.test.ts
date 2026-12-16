@@ -15,6 +15,17 @@ const snapshot: PostSnapshot = {
 }
 
 describe('admin editor commands', () => {
+  it('keeps scanned Typst packages in drafts and clears them on rescan', () => {
+    const packages = ['@preview/example:1.2.3']
+    const saved: PostSnapshot = { ...snapshot, post: { ...snapshot.post, content: {
+      path: 'hello.typ', mediaType: 'text/typst', typst: { packages },
+    } } }
+    const draft = postDraft(saved)
+    expect(createCommand('revision', draft).typstPackages).toEqual(packages)
+    expect(updateCommand(saved, draft).patch).toEqual({})
+    expect(updateCommand(saved, { ...draft, typstPackages: undefined }).patch).toEqual({ typstPackages: [] })
+  })
+
   it('uses the original manifest revision and emits only changed fields', () => {
     const original = postDraft(snapshot)
     const draft = { ...original, title: 'New title' }

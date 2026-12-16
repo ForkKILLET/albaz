@@ -275,7 +275,7 @@ export const createAdminApi = (admin: AdminService, options: AdminApiOptions) =>
         const controller = new AbortController()
         const cancel = () => controller.abort()
         request.socket.once('close', cancel)
-        try { return { paths: await scanTypstDependencies(options.dataDir, path, text, controller.signal) } }
+        try { return await scanTypstDependencies(options.dataDir, path, text, controller.signal) }
         catch (cause) {
           if (cause instanceof TypstCompileError) throw new HttpError(422, cause.code, cause.message)
           throw cause

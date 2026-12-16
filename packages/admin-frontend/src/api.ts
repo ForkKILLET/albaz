@@ -106,7 +106,7 @@ export const createAdminClient = (token: string | (() => string), request: typeo
     writeDraft: (key: DraftKey, body: DraftWrite) => json<DraftRecord | null>('/draft?' + new URLSearchParams(key), 'PUT', body),
     previewTypst: (path: string, text: string, signal: AbortSignal) => json<{ html: string, dependencies: string[] }>('/preview/typst', 'POST', { path, text }, signal),
     scanDependencies: (path: string, mediaType: ManifestMediaType, text: string, signal: AbortSignal) =>
-      json<{ paths: string[] }>('/dependencies/scan', 'POST', { path, mediaType, text }, signal),
+      json<{ paths: string[], packages?: string[] }>('/dependencies/scan', 'POST', { path, mediaType, text }, signal),
     previewTypstSvg: async (path: string, text: string, fonts?: string[], packageEndpoint?: string) => {
       const { compileTypstInBrowser } = await import('@albaz/frontend-shared/typst')
       return compileTypstInBrowser(path, '/api/v1/preview/typst-resource', fonts, { text, authorization: authorization() }, undefined, packageEndpoint)

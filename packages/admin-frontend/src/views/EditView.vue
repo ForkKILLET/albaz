@@ -162,7 +162,7 @@ watch(error, failure => {
   }
 })
 const syncDraft = (next: PostDraft) => {
-  Object.assign(draft, next, { tags: [...next.tags], dependencies: next.dependencies })
+  Object.assign(draft, next, { tags: [...next.tags], dependencies: next.dependencies, typstPackages: next.typstPackages })
   baseline.value = { ...next, tags: [...next.tags] }
 }
 
@@ -235,7 +235,7 @@ const load = async (discard = false) => {
     sharedDraftConflict.value = !! stored.conflict
     draftStatus.value = stored.conflict ? 'sharedDraftConflict' : undefined
     if (retained) {
-      Object.assign(draft, retained.draft, { dependencies: retained.draft.dependencies })
+      Object.assign(draft, retained.draft, { dependencies: retained.draft.dependencies, typstPackages: retained.draft.typstPackages })
       if (importing.value) draft.text = baseline.value.text
       tagInput.value = retained.tag
       contentPathEdited.value = retained.contentPathEdited
@@ -301,7 +301,8 @@ const persistDraft = () => {
 
 const restoreDraft = async (historical: Pick<PostSnapshot, 'post' | 'content'>) => {
   if (! original.value || actionDisabled.value) return
-  Object.assign(draft, restorePostDraft(baseline.value, historical), { dependencies: historical.post.content.dependencies })
+  const restored = restorePostDraft(baseline.value, historical)
+  Object.assign(draft, restored, { dependencies: restored.dependencies, typstPackages: restored.typstPackages })
   tagInput.value = ''
   error.value = undefined
   validation.value = {}
@@ -313,6 +314,7 @@ const restoreDraft = async (historical: Pick<PostSnapshot, 'post' | 'content'>) 
 }
 
 watch(() => [draft.routePath, draft.mediaType] as const, ([routePath, mediaType]) => {
+  if (mediaType !== 'text/typst') draft.typstPackages = undefined
   if (isNew.value && ! importing.value && ! contentPathEdited.value) {
     const extension = contentExtension[mediaType]
     draft.contentPath = routePath ? routePath.endsWith(extension) ? routePath : routePath + extension : ''
@@ -423,7 +425,7 @@ const save = async (commit = false, summary?: string, versions?: CommitVersions)
   const command = props.importPath !== undefined
     ? AdminImportPost.safeParse({ expectedManifestRevision: creationRevision.value, expectedContentRevision: importRevision.value,
       contentPath: props.importPath, routePath: draft.routePath, title: draft.title, summary: draft.summary, tags: draft.tags,
-      dependencies: draft.dependencies, ...commitOptions })
+      dependencies: draft.dependencies, typstPackages: draft.typstPackages, ...commitOptions })
     : isNew.value
     ? AdminCreatePost.safeParse({ ...createCommand(creationRevision.value, draft), createdAt: draftCreatedAt, ...commitOptions })
     : AdminUpdatePost.safeParse({ ...updateCommand(original.value!, draft), ...commitOptions })
@@ -603,8 +605,9 @@ onBeforeUnmount(() => {
 })
 
 const fieldError = (...keys: string[]) => keys.map(key => validation.value[key]).find(Boolean)?.()
-const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType, dependencies }: PostDraft) => ({
-  title, summary, tags, route: { path: routePath }, content: { path: contentPath, mediaType, dependencies },
+const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType, dependencies, typstPackages }: PostDraft) => ({
+  title, summary, tags, route: { path: routePath }, content: { path: contentPath, mediaType, dependencies,
+    ...(typstPackages?.length ? { typst: { packages: typstPackages } } : {}) },
 })
 </script>
 
@@ -707,7 +710,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
             </dl>
             <AppSelect v-else v-model="draft.mediaType" :label="t('mediaType')" :options="mediaOptions" :disabled="busy || savedButUnavailable" />
           </div>
-          <ContentDependencies v-model="draft.dependencies" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType" :active="activeTab === 'metadata'"
+          <ContentDependencies v-model="draft.dependencies" v-model:packages="draft.typstPackages" class="full-width" :path="draft.contentPath" :media-type="draft.mediaType" :active="activeTab === 'metadata'"
             :pending-assets="assets" :committing="activeFile" :commit-disabled="actionDisabled || ! pendingCommit?.branch" @commit="commitAsset"
             :text="draft.text" :disabled="busy || movingContent || savedButUnavailable" :post-id="id"
             :saved-paths="baseline.dependencies?.map(entry => entry.path)" :saved-revision="original?.manifestRevision" />

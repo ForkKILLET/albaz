@@ -335,7 +335,11 @@ export class AdminService {
       createdAt: command.createdAt ?? now,
       updatedAt: now,
       tags: [...command.tags],
-      content: { ...content, ...(command.dependencies?.length ? { dependencies: command.dependencies } : {}) },
+      content: {
+        ...content,
+        ...(command.dependencies?.length ? { dependencies: command.dependencies } : {}),
+        ...(content.mediaType === 'text/typst' && command.typstPackages?.length ? { typst: { packages: command.typstPackages } } : {}),
+      },
     }
     const manifest = validateManifest({
       ...snapshot.manifest,
@@ -409,6 +413,13 @@ export class AdminService {
     if (command.patch.dependencies) {
       nextPost.content = { ...nextPost.content, dependencies: command.patch.dependencies }
       if (! command.patch.dependencies.length) delete nextPost.content.dependencies
+    }
+    if (command.patch.typstPackages || (current.content.typst?.packages && nextPost.content.mediaType !== 'text/typst')) {
+      const typst = { ...current.content.typst }
+      if (nextPost.content.mediaType === 'text/typst' && command.patch.typstPackages?.length) typst.packages = command.patch.typstPackages
+      else delete typst.packages
+      nextPost.content = { ...nextPost.content, typst }
+      if (! Object.keys(typst).length) delete nextPost.content.typst
     }
     const postChanged = JSON.stringify(nextPost) !== JSON.stringify(current)
     if (! postChanged && ! contentChanged) {

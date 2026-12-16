@@ -252,9 +252,10 @@ export const createPost = async (
     try {
       const { title, summary, tags, routePath, contentPath, mediaType, createdAt } = resolved
       const dependencies = current?.value.draft.dependencies
+      const typstPackages = mediaType === 'text/typst' ? current?.value.draft.typstPackages : undefined
       if (! ignore && (current || options.draftOnly || editedFile)) {
         pending = await store.write(key, { expected: current?.revision ?? null, value: {
-          draft: { title, summary, tags, routePath, contentPath, mediaType, text, dependencies },
+          draft: { title, summary, tags, routePath, contentPath, mediaType, text, dependencies, typstPackages },
           tag: '', contentPathEdited: true, createdAt,
         } })
       }
@@ -275,6 +276,7 @@ export const createPost = async (
         },
         createdAt: resolved.createdAt,
         dependencies,
+        typstPackages,
       })
     }
     catch (cause) {

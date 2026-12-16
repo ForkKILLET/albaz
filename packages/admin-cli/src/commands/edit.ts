@@ -199,6 +199,7 @@ export const editPost = async (
         ...(! isDeepStrictEqual(tags, metadata.tags) ? { tags } : {}),
         ...(draft.routePath !== metadata.routePath ? { routePath: draft.routePath } : {}),
         ...(! isDeepStrictEqual(draft.dependencies ?? [], metadata.dependencies ?? []) ? { dependencies: draft.dependencies ?? [] } : {}),
+        ...(! isDeepStrictEqual(draft.typstPackages ?? [], metadata.typstPackages ?? []) ? { typstPackages: draft.typstPackages ?? [] } : {}),
         ...(diff || mediaType !== metadata.mediaType ? { content: { text, mediaType } } : {}),
       })
     }

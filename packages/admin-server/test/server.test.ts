@@ -4,7 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { revisionOf } from '@albaz/admin-core'
 import { ManifestV1 } from '@albaz/schema'
 import { startAdminServer } from '../src'
@@ -63,6 +63,7 @@ describe('local admin HTTP API', () => {
     await start()
   })
   afterEach(async () => {
+    vi.unstubAllEnvs()
     await service?.close()
     if (remoteServer) {
       await new Promise<void>((resolve, reject) => remoteServer!.close(error => error ? reject(error) : resolve()))
@@ -267,6 +268,31 @@ describe('local admin HTTP API', () => {
       expect.objectContaining({ code: 'content_dependency_unavailable', path: 'manual.bib', postId: id }),
     ]) } })
     expect(await fs.readFile(path.join(data, 'notes/hello.md'), 'utf8')).toBe(original)
+  })
+
+  it.skipIf(spawnSync('typst', ['--version']).status !== 0)('collects external Typst packages separately from data files', async () => {
+    const registry = path.join(root, 'packages')
+    vi.stubEnv('TYPST_PACKAGE_PATH', registry)
+    for (const name of ['parent', 'child']) {
+      const dir = path.join(registry, 'preview', name, '1.0.0')
+      await fs.mkdir(dir, { recursive: true })
+      await fs.writeFile(path.join(dir, 'typst.toml'), `[package]\nname = "${name}"\nversion = "1.0.0"\nentrypoint = "lib.typ"`)
+      await fs.writeFile(path.join(dir, 'lib.typ'), name === 'parent' ? '#import "@preview/child:1.0.0": greeting' : '#let greeting = [Hello]')
+    }
+    const content = { path: 'notes/demo.typ', mediaType: 'text/typst', text: '#import "@preview/parent:1.0.0": greeting\n#greeting' }
+    const scan = await request('/dependencies/scan', 'POST', content)
+    const packages = ['@preview/child:1.0.0', '@preview/parent:1.0.0']
+    expect(scan.body).toEqual({ paths: [], packages })
+    const create = await request('/posts', 'POST', { expectedManifestRevision: (await snapshot()).revision, title: 'Demo',
+      summary: '', tags: [], routePath: 'demo', content, typstPackages: packages })
+    const file = '/posts/' + create.body.id
+    const saved = (await request(file)).body
+    expect(saved.post.content.typst).toEqual({ packages })
+    expect(saved.post.content.dependencies).toBeUndefined()
+    const update = (typstPackages: string[]) => request(file, 'PATCH', { expected: { manifestRevision: saved.manifestRevision }, patch: { typstPackages } })
+    expect((await update(['@preview/../a:1.0.0'])).status).toBe(400)
+    expect((await update([])).status).toBe(200)
+    expect((await request(file)).body.post.content.typst).toBeUndefined()
   })
 
   it.skipIf(spawnSync('typst', ['--version']).status !== 0)('scans actual Typst reads from an unsaved draft, including transitive imports', { timeout: 15_000 }, async () => {

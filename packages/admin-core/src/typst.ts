@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { ContentDependency, ManifestRelativePath } from '@albaz/schema'
+import { ContentDependency, ManifestRelativePath, TypstPackage } from '@albaz/schema'
 import { resolveDataPathForWrite, resolveExistingDataPath } from './adapters/filesystem/paths'
 
 const execute = promisify(execFile)
@@ -47,8 +47,9 @@ export function previewTypstDraft(root: string, contentPath: string, text: strin
   return compileWithDependencies(root, contentPath, text, 'html', signal)
 }
 
-export async function scanTypstDependencies(root: string, contentPath: string, text: string, signal?: AbortSignal): Promise<string[]> {
-  return (await compileWithDependencies(root, contentPath, text, 'pdf', signal)).dependencies
+export async function scanTypstDependencies(root: string, contentPath: string, text: string, signal?: AbortSignal) {
+  const { dependencies, packages } = await compileWithDependencies(root, contentPath, text, 'pdf', signal)
+  return { paths: dependencies, packages }
 }
 
 function compileWithDependencies(root: string, contentPath: string, text: string, format: 'html' | 'pdf', signal?: AbortSignal) {
@@ -60,14 +61,23 @@ function compileWithDependencies(root: string, contentPath: string, text: string
         [...(format === 'html' ? ['--features', 'html'] : []), '--format', format, '--deps', '-', '--deps-format', 'json'], output, signal)
       const { inputs } = JSON.parse(result) as { inputs: string[] }
       const paths = new Set<string>()
+      const packages = new Set<string>()
       for (const input of inputs) {
         const file = path.relative(workspace, path.resolve(workspace, input)).split(path.sep).join('/')
+        // Typst lists a package manifest for every resolved import, including transitive ones.
+        if (file.startsWith('../') || path.isAbsolute(file)) {
+          const match = /(?:^|\/)preview\/([^/]+)\/([^/]+)\/typst\.toml$/.exec(file)
+          if (match) {
+            const spec = TypstPackage.safeParse(`@preview/${match[1]}:${match[2]}`)
+            if (spec.success) packages.add(spec.data)
+          }
+          continue
+        }
         if (file === relative || ! ContentDependency.shape.path.safeParse(file).success) continue
-        // Package-cache paths are outside the data root; don't put them in the index.
         await resolveExistingDataPath(root, file)
         paths.add(file)
       }
-      return { dependencies: [...paths].sort(), html: format === 'html' ? await fs.readFile(output, 'utf8') : undefined }
+      return { dependencies: [...paths].sort(), packages: [...packages].sort(), html: format === 'html' ? await fs.readFile(output, 'utf8') : undefined }
     }
     finally { await fs.rm(sidecar, { recursive: true, force: true }) }
   })

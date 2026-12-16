@@ -81,6 +81,7 @@
   "dependencyHelp": "Paths are relative to the data directory. Rescanning preserves manual entries.",
   "invalidDependency": "Enter a new relative path within the data directory, other than the article itself.",
   "addDependency": "Add dependency",
+  "typstPackages": "External Typst packages",
   "scanDependencies": "Scan dependencies",
   "scanningDependencies": "Scanning dependencies…",
   "dependenciesScanned": "Dependency scan complete.",

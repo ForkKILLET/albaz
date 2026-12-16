@@ -81,6 +81,7 @@
   "dependencyHelp": "填写相对于数据目录的路径。重新扫描会保留手动添加的依赖。",
   "invalidDependency": "请输入数据目录内尚未添加的相对路径，不能是正文自身。",
   "addDependency": "添加依赖",
+  "typstPackages": "Typst 外部包",
   "scanDependencies": "扫描依赖",
   "scanningDependencies": "正在扫描依赖…",
   "dependenciesScanned": "依赖扫描完成。",

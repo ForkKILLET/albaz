@@ -16,6 +16,7 @@ export interface CreatePostCommand {
   tags: string[]
   routePath: string
   dependencies?: ContentDependency[]
+  typstPackages?: string[]
   content: {
     path: string
     mediaType: ManifestMediaType
@@ -41,6 +42,7 @@ export interface UpdatePostCommand {
     tags?: string[]
     routePath?: string
     dependencies?: ContentDependency[]
+    typstPackages?: string[]
     content?: {
       text: string
       mediaType?: ManifestMediaType

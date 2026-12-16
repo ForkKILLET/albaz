@@ -34,6 +34,10 @@ export const TYPST_ARTIFACT_DIR = '@albaz/typst'
 export const typstArtifactPath = (contentPath: string) => `${TYPST_ARTIFACT_DIR}/${contentPath}.json`
 export const ContentRevision = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 export const TypstArtifact = z.object({ html: z.string(), revision: ContentRevision })
+export const TypstPackage = z.string().regex(/^@preview\/[a-zA-Z0-9_-]+:\d+\.\d+\.\d+$/)
+export const TypstPackages = z.array(TypstPackage).refine(
+  entries => new Set(entries).size === entries.length, 'Typst packages must be unique',
+)
 export type ContentRevision = z.infer<typeof ContentRevision>
 
 const publicFilePath = ManifestRelativePath.refine(file => ! file.split('/').some(segment => segment.startsWith('.') || segment === '@albaz'), 'must reference a public data file')
@@ -52,6 +56,7 @@ export const PostContentReference = z.object({
   mediaType: ManifestMediaType,
   revision: ContentRevision.optional(),
   dependencies: ContentDependencies.optional(),
+  typst: z.object({ packages: TypstPackages.optional() }).passthrough().optional(),
 }).passthrough().refine(content => ! content.dependencies?.some(dependency => dependency.path === content.path), {
   path: ['dependencies'], message: 'dependencies must not include the main content file',
 })

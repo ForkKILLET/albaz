@@ -16,6 +16,7 @@ const labels = {
   id: 'postId', title: 'title', summary: 'summary', tags: 'tags', 'route.path': 'routePath',
   createdAt: 'created', updatedAt: 'updated', 'content.path': 'contentPath', 'content.mediaType': 'mediaType',
   'content.dependencies': 'contentDependencies',
+  'content.typst.packages': 'typstPackages',
   'content.revision': 'metadataContentRevision', favicon: 'blogFavicon', 'footer.html': 'footerHtml',
 } as const
 const fields = (object?: Metadata, prefix = ''): [string, unknown][] => Object.entries(object ?? {}).flatMap(([key, value]) => {
@@ -48,7 +49,7 @@ const rows = computed(() => {
     const from = before.get(key)
     const to = after.get(key)
     if (JSON.stringify(from) === JSON.stringify(to)) return []
-    const tags = key === 'tags' ? { from: tagChanges(from, to), to: tagChanges(to, from) } : undefined
+    const tags = key === 'tags' || key === 'content.typst.packages' ? { from: tagChanges(from, to), to: tagChanges(to, from) } : undefined
     const dependencies = key === 'content.dependencies' ? { from: dependencyChanges(from, to), to: dependencyChanges(to, from) } : undefined
     if (dependencies && ! [...dependencies.from, ...dependencies.to].some(entry => entry.changed)) return []
     return [{ key, from, to, tags, dependencies }]
