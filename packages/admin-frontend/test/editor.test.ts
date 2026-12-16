@@ -21,6 +21,7 @@ describe('admin editor commands', () => {
       path: 'hello.typ', mediaType: 'text/typst', typst: { packages },
     } } }
     const draft = postDraft(saved)
+    expect(draftChanges(draft, { dependencies: undefined, ...draft }).metadata).toBe(false)
     expect(createCommand('revision', draft).typstPackages).toEqual(packages)
     expect(updateCommand(saved, draft).patch).toEqual({})
     expect(updateCommand(saved, { ...draft, typstPackages: undefined }).patch).toEqual({ typstPackages: [] })

@@ -27,10 +27,12 @@ export const restorePostDraft = (current: PostDraft, historical: Pick<PostSnapsh
   ...postDraft(historical), routePath: current.routePath, contentPath: current.contentPath,
 })
 
-export const draftChanges = ({ text: beforeText, ...before }: PostDraft, { text: afterText, ...after }: PostDraft) => ({
-  content: beforeText !== afterText,
-  metadata: JSON.stringify({ ...before, dependencies: before.dependencies ?? [], typstPackages: before.typstPackages ?? [] })
-    !== JSON.stringify({ ...after, dependencies: after.dependencies ?? [], typstPackages: after.typstPackages ?? [] }),
+const metadataKey = ({ text: _, dependencies = [], typstPackages = [], ...metadata }: PostDraft) =>
+  JSON.stringify({ ...metadata, dependencies, typstPackages })
+
+export const draftChanges = (before: PostDraft, after: PostDraft) => ({
+  content: before.text !== after.text,
+  metadata: metadataKey(before) !== metadataKey(after),
 })
 
 export const createCommand = (revision: string, draft: PostDraft): AdminCreatePost => ({

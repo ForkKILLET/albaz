@@ -2708,6 +2708,7 @@ test('saves scanned Typst packages separately and removes stale entries on resca
   await page.reload()
   await page.getByRole('tab', { name: 'Metadata' }).click()
   await expect(page.getByText(spec)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
   packages = []
   await scan.click()
   await expect(page.getByText(spec)).toHaveCount(0)
