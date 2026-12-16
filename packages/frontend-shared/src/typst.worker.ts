@@ -1,4 +1,4 @@
-import { DEFAULT_TYPST_PACKAGE_ENDPOINT, ManifestRelativePath } from '@albaz/schema'
+import { DEFAULT_TYPST_PACKAGE_ENDPOINT, ManifestRelativePath, TypstPackage } from '@albaz/schema'
 import { TypstSnippet } from '@myriaddreamin/typst.ts/contrib/snippet'
 import { FetchAccessModel } from '@myriaddreamin/typst.ts/fs/fetch'
 import { FetchPackageRegistry } from '@myriaddreamin/typst.ts/fs/package'
@@ -100,6 +100,7 @@ class BlogFiles extends FetchAccessModel {
 }
 
 class BlogPackages extends FetchPackageRegistry {
+  private archives = new Map<string, Uint8Array>()
   private files: BlogFiles
   private endpoint: string
   constructor(files: BlogFiles, endpoint = DEFAULT_TYPST_PACKAGE_ENDPOINT) {
@@ -110,7 +111,30 @@ class BlogPackages extends FetchPackageRegistry {
   override resolvePath(spec: Parameters<FetchPackageRegistry['resolvePath']>[0]) {
     return new URL(`preview/${encodeURIComponent(spec.name)}-${encodeURIComponent(spec.version)}.tar.gz`, this.endpoint).href
   }
+  async preload(spec: string): Promise<boolean> {
+    if (! TypstPackage.safeParse(spec).success) return false
+    const [name, version] = spec.slice('@preview/'.length).split(':')
+    const url = this.resolvePath({ namespace: 'preview', name, version })
+    if (this.cache.has(url) || this.archives.has(url)) return true
+    try {
+      // The list is a hint: a stale or unavailable package must not prevent compilation.
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+      if (! response.ok) return false
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return false
+      this.archives.set(url, bytes)
+      return true
+    }
+    catch { return false }
+  }
   override pullPackageData(spec: Parameters<FetchPackageRegistry['pullPackageData']>[0]) {
+    const url = this.resolvePath(spec)
+    const bytes = this.archives.get(url)
+    if (bytes) {
+      // The parent registry caches extracted files after resolving the import.
+      this.archives.delete(url)
+      return bytes
+    }
     this.files.report?.({ stage: 'dependency', path: `@${spec.namespace}/${spec.name}:${spec.version}` })
     const data = super.pullPackageData(spec)
     this.files.report?.({ stage: 'compile' })
@@ -155,13 +179,14 @@ const open = (key: string, files: BlogFiles, fonts: string[], resources: TypstRe
     ],
   })
   instance.setRendererInitOptions({ getModule: () => renderer })
-  instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.withPackageRegistry(new BlogPackages(files, packageEndpoint)))
+  const registry = new BlogPackages(files, packageEndpoint)
+  instance.use(TypstSnippet.withAccessModel(files), TypstSnippet.withPackageRegistry(registry))
   const compilerReady = Promise.all([instance.getCompiler(), engine, fontsReady]).then(([compiler]) => compiler)
   const rendererReady = Promise.all([instance.getRenderer(), renderer]).then(() => {
     resources.renderer.ready = true
     update()
   })
-  return { instance, files, key, compilerReady, rendererReady }
+  return { instance, files, key, compilerReady, rendererReady, registry }
 }
 
 const preload = async (files: BlogFiles, dependencies: string[], resources: TypstResources, update: () => void) => {
@@ -178,7 +203,7 @@ const preload = async (files: BlogFiles, dependencies: string[], resources: Typs
 }
 
 self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
-  const { id, endpoint, path, fonts = [], dependencies = [], draft, packageEndpoint } = data
+  const { id, endpoint, path, fonts = [], dependencies = [], draft, packageEndpoint, packages = [] } = data
   queue = queue.then(async () => {
     const authorization = draft?.authorization
     if (authorization && new URL(endpoint).origin !== self.location.origin) throw new Error('Expected a same-origin Typst preview endpoint')
@@ -192,6 +217,7 @@ self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
       engine: { ready: !! cached }, renderer: { ready: !! cached }, fonts: { ready: !! cached },
       content: { path, ready: false },
       dependencies: { loaded: 0, total: dependencies.length, failed: 0 },
+      packages: { loaded: 0, total: packages.length, failed: 0 },
     }
     let preparing = true
     const update = () => {
@@ -200,7 +226,15 @@ self.onmessage = ({ data }: MessageEvent<TypstRequest & { id: number }>) => {
     update()
     const session = cached ?? open(key, files, fonts, resources, update, packageEndpoint)
     const compile = async () => {
-      const [compiler] = await Promise.all([session.compilerReady, draft ? undefined : preload(files, dependencies, resources, update)])
+      const [compiler] = await Promise.all([
+        session.compilerReady,
+        draft ? undefined : preload(files, dependencies, resources, update),
+        ...packages.map(async spec => {
+          if (await session.registry.preload(spec)) resources.packages.loaded++
+          else resources.packages.failed++
+          update()
+        }),
+      ])
       preparing = false
       if (draft) {
         files.reads.clear()

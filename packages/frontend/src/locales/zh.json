@@ -9,6 +9,7 @@
     "engine": "编译器",
     "fonts": "字体",
     "dependencies": "依赖",
+    "packages": "外部包",
     "fallback": "按需读取",
     "dependency": "正在加载 Typst 依赖…",
     "compile": "正在编译 Typst 正文…",

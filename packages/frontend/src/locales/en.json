@@ -9,6 +9,7 @@
     "engine": "Compiler",
     "fonts": "Fonts",
     "dependencies": "Dependencies",
+    "packages": "External packages",
     "fallback": "On demand",
     "dependency": "Loading Typst dependency…",
     "compile": "Compiling Typst post…",

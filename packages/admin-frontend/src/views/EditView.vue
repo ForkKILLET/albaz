@@ -751,7 +751,7 @@ const draftMetadata = ({ title, summary, tags, routePath, contentPath, mediaType
           <PaneDivider v-if="mode === 'split'" v-model="sourceWidth" v-bind="sourceBounds" class="editor-resize" unit="%"
             :controls="`${editorId}-source`" :label="t('resizeEditorSplit')" @settled="rememberSourceWidth" />
           <ContentPreview v-if="mode !== 'source' && (! importing || activeTab === 'content')" ref="preview" :text="draft.text" :media-type="draft.mediaType" :content-path="draft.contentPath" :typst-renderer="typstRenderer"
-            :dependencies="draft.dependencies" :can-add-dependencies="! busy && ! savedButUnavailable" :zoom="zoom / 100"
+            :dependencies="draft.dependencies" :typst-packages="draft.typstPackages" :can-add-dependencies="! busy && ! savedButUnavailable" :zoom="zoom / 100"
             @add-dependency="addPreviewDependency" @scroll="syncScroll($event, source)" @ready="syncScroll(source, preview?.getScroller())" />
         </div>
         <div class="editor-hint muted">

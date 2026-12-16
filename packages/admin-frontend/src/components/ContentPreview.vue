@@ -6,7 +6,7 @@ import { useAdmin } from '../context'
 import { useAdminI18n, type UiMessage } from '../i18n'
 
 const props = defineProps<{ text: string, mediaType: ManifestMediaType, label?: string, contentPath?: string,
-  typstRenderer?: 'html' | 'svg', dependencies?: ContentDependency[], canAddDependencies?: boolean, zoom?: number }>()
+  typstRenderer?: 'html' | 'svg', dependencies?: ContentDependency[], typstPackages?: string[], canAddDependencies?: boolean, zoom?: number }>()
 const { client, capabilities } = useAdmin()
 const { t, message } = useAdminI18n()
 const emit = defineEmits<{ scroll: [element: Element], ready: [], addDependency: [path: string] }>()
@@ -76,7 +76,7 @@ watch(() => [props.text, props.mediaType, props.contentPath, props.typstRenderer
       await new Promise<void>(resolve => { timeout = setTimeout(resolve, 300); signal.addEventListener('abort', () => resolve(), { once: true }) })
       if (signal.aborted) return
       if (renderer === 'svg') {
-        const result = await client.previewTypstSvg(draftPath, text, capabilities.value?.typstFonts, capabilities.value?.typstPackageEndpoint)
+        const result = await client.previewTypstSvg(draftPath, text, capabilities.value?.typstFonts, capabilities.value?.typstPackageEndpoint, props.typstPackages)
         if (signal.aborted) return
         resources.value = result.reads
         if (result.svg === undefined) throw new Error(result.error ?? 'Typst compilation failed')

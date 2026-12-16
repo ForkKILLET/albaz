@@ -15,22 +15,24 @@ const stage = computed(() => props.progress?.stage ?? 'index')
 const rows = computed<Row[]>(() => {
   if (props.progress?.stage !== 'prepare') return []
   const { resources } = props.progress
-  const { content, dependencies } = resources
+  const { content } = resources
   const downloads = (['engine', 'fonts', 'renderer'] as const).map(name => {
     const { ready, bytes, total } = resources[name]
     const percent = bytes && total && bytes <= total ? Math.floor(bytes / total * 100) : undefined
     const size = bytes ? (bytes / 1048576).toFixed(1) + ' MiB' : ''
     return { name, ready, percent, detail: percent === undefined ? size : percent + '% · ' + size }
   })
-  const { loaded, total, failed } = dependencies
   const items: Row[] = [
     { name: 'source', ...content, detail: content.path },
     ...downloads,
   ]
-  if (total) items.push({
-    name: 'dependencies', ready: loaded === total, failed: failed > 0 && loaded + failed === total,
-    detail: loaded + ' / ' + total, percent: Math.floor(loaded / total * 100),
-  })
+  for (const name of ['dependencies', 'packages'] as const) {
+    const { loaded, total, failed } = resources[name]
+    if (total) items.push({
+      name, ready: loaded === total, failed: failed > 0 && loaded + failed === total,
+      detail: loaded + ' / ' + total, percent: Math.floor(loaded / total * 100),
+    })
+  }
   return items
 })
 </script>

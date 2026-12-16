@@ -57,6 +57,8 @@ pnpm dev:frontend
 
 浏览器渲染和 Admin SVG 预览默认从 Typst 官方源下载外部包。可在「设置 → Typst」或 `typst.packages.endpoint` 指定镜像，例如 `https://cdn.example.org/typst/`。镜像须提供 `preview/包名-版本.tar.gz` 并允许跨域读取。相对路径按当前站点解析，需自行部署镜像；此设置不影响本机 Typst CLI。
 
+在 Admin 的文章「元数据」中点击「扫描依赖」并保存，浏览器即可提前并行下载本次扫描发现的外部包，包括间接依赖。未扫描的文章仍可按需加载。
+
 ## 文档与限制
 
 - [管理界面](packages/admin-frontend/README.md)：编辑、导入、版本和发布。
